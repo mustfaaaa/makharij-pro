@@ -1,0 +1,74 @@
+{
+  "what": "phoneme error rate against the canonical text; same clips, identical reference string, same rule (reuses compare_recognisers.py)",
+  "clips_shared": 773,
+  "clips_compared": 726,
+  "clips_excluded_reference_mismatch": 47,
+  "models": {
+    "current": {
+      "model": "quran-lab zipformer v3.1 int8 (in production)",
+      "clips_scored": 726,
+      "on_correct_clips": {
+        "clips": 329,
+        "median_per": 0.069,
+        "mean_per": 0.1173,
+        "pct_under_10pct_per": 62.6
+      },
+      "on_incorrect_clips": {
+        "clips": 397,
+        "median_per": 0.1818,
+        "mean_per": 0.2299
+      }
+    },
+    "muaalem": {
+      "model": "obadx/muaalem-model-v3_2",
+      "clips_scored": 726,
+      "on_correct_clips": {
+        "clips": 329,
+        "median_per": 0.1538,
+        "mean_per": 0.1955,
+        "pct_under_10pct_per": 31.6
+      },
+      "on_incorrect_clips": {
+        "clips": 397,
+        "median_per": 0.2857,
+        "mean_per": 0.3068
+      }
+    },
+    "hisnlabs": {
+      "model": "HisnLabs/tajweed-v2 (int8 onnx)",
+      "clips_scored": 726,
+      "on_correct_clips": {
+        "clips": 329,
+        "median_per": 0.1818,
+        "mean_per": 0.2014,
+        "pct_under_10pct_per": 28.3
+      },
+      "on_incorrect_clips": {
+        "clips": 397,
+        "median_per": 0.2759,
+        "mean_per": 0.303
+      }
+    }
+  },
+  "held_out_correct_clips": {
+    "current": {
+      "clips": 70,
+      "median_per": 0.0989,
+      "mean_per": 0.1328,
+      "pct_under_10pct_per": 50.0
+    },
+    "muaalem": {
+      "clips": 70,
+      "median_per": 0.2119,
+      "mean_per": 0.2365,
+      "pct_under_10pct_per": 31.4
+    },
+    "hisnlabs": {
+      "clips": 70,
+      "median_per": 0.2532,
+      "mean_per": 0.2575,
+      "pct_under_10pct_per": 22.9
+    }
+  },
+  "verdict": "tajweed-v2 starts behind production on correct learner recitation (median PER 0.1818 vs 0.069); fine-tuning must close this gap before any switch"
+}

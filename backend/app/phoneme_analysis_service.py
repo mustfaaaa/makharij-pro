@@ -22,6 +22,7 @@ point are reported as "not recited" rather than as errors.
 import io
 import json
 import logging
+import os
 import threading
 from dataclasses import dataclass
 from functools import lru_cache
@@ -63,6 +64,19 @@ SAMPLE_RATE = 16000
 # ml/eval/tajweed_rules/results/PADDING_STRATEGIES.md.
 END_PADDING = (np.random.default_rng(0).standard_normal(int(1.5 * SAMPLE_RATE))
                * 10 ** (-80 / 20)).astype(np.float32)
+
+# EXPERIMENT (off by default; ml/notebooks/12_onset_experiment.ipynb measures it).
+# The same quiet noise, but *before* the recording. On correctly recited learner
+# clips that open with a hamza (ٱلْحَمْدُ, ٱلرَّحْمَٰنِ, ٱهْدِنَا ...), the
+# decoder dropped that opening ء in 46 of 171 -- and a lost ء is reported as a
+# makhraj mistake on the very first word. If the cause is the streaming encoder
+# starting cold on speech with no context before it, a short lead-in should
+# recover it. Timestamps are shifted back so callers still see recording time.
+# Only the upload path (_decode) uses it; the live socket would need the same
+# change before this is switched on in production.
+LEAD_PADDING_SECONDS = float(os.environ.get("MAKHARIJ_LEAD_PADDING_SECONDS", "0"))
+LEAD_PADDING = (np.random.default_rng(1).standard_normal(int(LEAD_PADDING_SECONDS * SAMPLE_RATE))
+                * 10 ** (-80 / 20)).astype(np.float32)
 
 # A word counts as actually heard when at least this fraction of its expected
 # phoneme characters matched, and at least this many characters matched
@@ -376,8 +390,13 @@ class PhonemeAnalysisService:
     def _decode(self, audio_bytes: bytes) -> tuple[list[str], list[float]]:
         y, _ = librosa.load(io.BytesIO(audio_bytes), sr=SAMPLE_RATE, mono=True)
         stream = self.recognizer.create_stream()
+        if LEAD_PADDING.size:
+            stream.accept_waveform(SAMPLE_RATE, LEAD_PADDING)
         stream.accept_waveform(SAMPLE_RATE, y.astype(np.float32))
-        return self.finish_stream(stream)
+        tokens, times = self.finish_stream(stream)
+        if LEAD_PADDING.size:
+            times = [max(0.0, t - LEAD_PADDING_SECONDS) for t in times]
+        return tokens, times
 
     def finish_stream(self, stream) -> tuple[list[str], list[float]]:
         """Finish a stream that has been given all of a recording -- in one go
@@ -923,6 +942,7 @@ class PhonemeAnalysisService:
                 expected_word,
                 predicted_word,
                 include_duration_candidates=True,
+                opens_recitation=(i == first_heard),
             )
             duration_evidence = None
             if any(f.needs_duration_confirmation for f in findings):

@@ -24,6 +24,7 @@ they fire on a *dropped* or *grossly* wrong elongation, not on the recognizer's
 own +/-2 count jitter. False negatives are recoverable here; false positives
 destroy the user's trust in every other verdict on the screen.
 """
+import os
 from dataclasses import dataclass
 
 # Vowel-lengthening carriers. A run of N of these means "held for N counts".
@@ -106,6 +107,17 @@ GARBLED_FINDING_COUNT = 4
 # recognizer that holds up on those voices -- see ml/eval/README.md.
 MAKHRAJ_MIN_FINDINGS = 1
 
+# EXPERIMENT (off by default; ml/notebooks/12_onset_experiment.ipynb measures it).
+# The glottal stop that opens a recitation (ٱلْحَمْدُ said from a stop is ءَلحَمدُ)
+# is the first sound in the recording, and the decoder lost it on 46 of 171
+# correctly recited learner clips that start with one. Missing it is reported as
+# a makhraj mistake on the first word -- an accusation the learner cannot act on,
+# because they did say it. When on, a missing opening ء on the recitation's
+# first word is not reported; everything else about that word still is, and a
+# ء anywhere else is judged as before.
+ONSET_HAMZA = "ء"
+ONSET_HAMZA_TOLERANT = os.environ.get("MAKHARIJ_ONSET_HAMZA_TOLERANT", "0") == "1"
+
 
 @dataclass
 class Finding:
@@ -178,11 +190,16 @@ def _kind(ch: str, count: int) -> str:
 
 
 def classify(display_word: str, expected: str, predicted: str, *,
-             include_duration_candidates: bool = False) -> list[Finding]:
+             include_duration_candidates: bool = False,
+             opens_recitation: bool = False) -> list[Finding]:
     """Diff one word's expected vs. predicted phonemes into typed findings.
 
     An empty `predicted` means the word was not heard at all. Returns [] when
     nothing exceeded the tolerances above -- i.e. the word counts as correct.
+
+    `opens_recitation`: this is the first word the user recited. With
+    ONSET_HAMZA_TOLERANT on, a missing *opening* ء on that word alone is not
+    reported (see the constant).
     """
     if not expected:
         return []
@@ -212,6 +229,9 @@ def classify(display_word: str, expected: str, predicted: str, *,
 
         if p_ch is None:
             # Expected run heard nowhere.
+            if (ONSET_HAMZA_TOLERANT and opens_recitation and ei == 0
+                    and e_ch == ONSET_HAMZA):
+                continue
             if kind == MADD:
                 findings.append(Finding(
                     MADD,
