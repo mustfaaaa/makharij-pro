@@ -102,7 +102,7 @@ lighter surfaces for elevation, no shadows.
 | Rattil | reciter plate + listening card | prompts → composer |
 | Progress | streak and Quran map | trend → rules → milestones → history |
 | Qaida | the lesson list, in the order of the book | stage headings → the lesson to continue → locked lessons |
-| Qaida lesson | the letter or word, large, in the Quran font | Qari · Visual · Say it → lesson accuracy against the 80% mark → next lesson |
+| Qaida lesson | the letter or word, large, in the Quran font; or, on Full page, the whole lesson as a page of the book | One by one · Full page → lesson accuracy against the 80% mark → (one by one) Qari · Visual · Say it, or (full page) tap to hear, hold to see where it is made → next lesson |
 
 ## Decisions log
 
@@ -199,3 +199,17 @@ lighter surfaces for elevation, no shadows.
   which need the whole head. The same widget animates the rule screens (qalqalah, madd, ghunnah, ikhfa;
   the areas for Makharij) and each Tajweed item's Visual pane; madd and ghunnah fill one bar per count.
   With animations turned off it shows a still frame.
+- 2026-12-07 A Qaida lesson can be seen whole, as a page of the book: "One by one · Full page" at the
+  top, remembered for every lesson. The page runs right to left in rows (five across for single letters,
+  fewer as items grow); a tap plays the Qari's recording, or says it has not been added yet; a long press
+  opens the item's Visual in a sheet, with "Practise this one" to take it one by one. One by one stays
+  where items are recorded and compared.
+- 2026-12-07 The makhraj diagram draws what each letter touches: the upper and lower front teeth, the
+  gums behind them, the hard and soft palate with the uvula, the upper back teeth (faint, being at the
+  side), the epiglottis and the voice box, and lips in section. The tongue takes its own shape for each
+  makhraj of the tongue -- its tip on the roots of the upper front teeth for ت د ط, on their tips for
+  ث ذ ظ, by the lower teeth for ص ز س, on the gums for ل ن ر; its middle on the hard palate for ج ش ي;
+  its back on the soft palate for ق and a little forward for ك; its side on the back teeth for ض -- and
+  for ف the lower lip rises under the upper teeth. What it touches lights in the area's colour, and is
+  named over it with a line down to the point. Letters of the tongue's tip and the lips get a closer
+  view than the mouth's, since they differ by a tooth's width.

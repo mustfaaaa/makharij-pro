@@ -6,12 +6,14 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:record/record.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../core/errors/app_exception.dart';
 import '../../../../data/makharij.dart';
 import '../../../../dummy/dummy_surahs.dart';
 import '../../../../routes/route_names.dart';
 import '../../../../shared/ui/geometric_pattern.dart';
+import '../../../../shared/widgets/feedback/app_snackbar.dart';
 import '../../../../shared/widgets/loading/app_loading_indicator.dart';
 import '../../../../shared/widgets/makhraj/makhraj_head.dart';
 import '../../../../theme/app_colors.dart';
@@ -29,9 +31,16 @@ const _maxTake = Duration(seconds: 8);
 
 enum _Mode { listen, visual, say }
 
+/// How a lesson is laid out: an item at a time, or the whole page (the takhti)
+/// at once, as it is in the book.
+enum _View { single, page }
+
+const _viewKey = 'qaida.lessonView';
+
 /// One lesson of the Qaida: an item at a time, heard from the Qari, seen in
 /// the head where it is made, and said by the learner, whose take is compared
-/// with the Qari's recording.
+/// with the Qari's recording. Or the whole page at once: tap an item to hear
+/// it, hold it to see where it is made.
 class QaidaLessonScreen extends StatefulWidget {
   final String lessonId;
   const QaidaLessonScreen({super.key, required this.lessonId});
@@ -43,9 +52,13 @@ class QaidaLessonScreen extends StatefulWidget {
 class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
   final _service = QaidaService.instance;
   late final Future<QaidaContent> _content = QaidaContent.load();
-  final PageController _pages = PageController();
+  PageController _pages = PageController();
   int _index = 0;
   _Mode _mode = _Mode.listen;
+  _View _view = _View.single;
+
+  /// The page's item being fetched or played, when one was tapped there.
+  String? _pageItem;
 
   // Listening.
   final AudioPlayer _player = AudioPlayer();
@@ -76,6 +89,9 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
       final lesson = c.lesson(widget.lessonId);
       if (lesson != null) _service.visit(lesson);
     });
+    SharedPreferences.getInstance().then((p) {
+      if (mounted && p.getString(_viewKey) == _View.page.name) setState(() => _view = _View.page);
+    });
     _playerSubs
       ..add(_player.onPositionChanged.listen((p) {
         if (mounted) setState(() => _position = p);
@@ -87,6 +103,7 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
         if (!mounted) return;
         setState(() {
           _playing = false;
+          _pageItem = null;
           _position = _duration;
         });
       }));
@@ -118,6 +135,7 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
       _recording = false;
       _checking = false;
       _playing = false;
+      _pageItem = null;
       _loadingClip = false;
       _clipMissing = false;
       _position = Duration.zero;
@@ -161,6 +179,138 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
     } catch (_) {
       if (mounted) setState(() => _playing = false);
     }
+  }
+
+  /// Switches between one item at a time and the whole page, and remembers
+  /// the choice for every lesson. [at] opens one-at-a-time on that item.
+  Future<void> _setView(_View view, {int? at}) async {
+    if (view == _view && at == null) return;
+    await _resetForItem();
+    if (!mounted) return;
+    setState(() {
+      if (at != null) _index = at;
+      if (view == _View.single && _view != _View.single) {
+        // The item cards are not built on the page view, so they start again
+        // on the item that was open.
+        _pages.dispose();
+        _pages = PageController(initialPage: _index);
+      } else if (view == _View.single && at != null && _pages.hasClients) {
+        _pages.jumpToPage(at);
+      }
+      _view = view;
+    });
+    (await SharedPreferences.getInstance()).setString(_viewKey, view.name);
+  }
+
+  /// A tap on the page: plays the Qari's recording of [item], or says why it can't.
+  Future<void> _playFromPage(QaidaItem item) async {
+    if (!_service.hasAudio(item)) {
+      AppSnackbar.show(
+        context,
+        _service.audioUnreachable
+            ? 'The server could not be reached, so the recording cannot play.'
+            : "The Qari's recording of ${item.reading} has not been added yet. Hold it to see where it is made.",
+      );
+      return;
+    }
+    await _player.stop();
+    if (!mounted) return;
+    setState(() {
+      _pageItem = item.id;
+      _playing = false;
+    });
+    final bytes = await _service.clip(item);
+    if (!mounted || _pageItem != item.id) return;
+    if (bytes == null) {
+      setState(() => _pageItem = null);
+      AppSnackbar.show(context, 'The recording could not be fetched from the server. Check that it is running.');
+      return;
+    }
+    setState(() {
+      _playing = true;
+      _position = Duration.zero;
+    });
+    try {
+      await _player.play(BytesSource(bytes, mimeType: 'audio/mpeg'));
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _playing = false;
+          _pageItem = null;
+        });
+      }
+    }
+  }
+
+  /// A long press on the page: where [lesson]'s item [i] is made, in a sheet.
+  void _showOnPage(QaidaLesson lesson, int i) {
+    final item = lesson.items[i];
+    final textTheme = Theme.of(context).textTheme;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: AppColors.surface,
+      builder: (sheet) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(AppSpacing.screenPadding, 0, AppSpacing.screenPadding, AppSpacing.lg),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(item.reading, style: textTheme.titleLarge),
+                        if (item.nameAr != null)
+                          Text(item.nameAr!,
+                              textDirection: TextDirection.rtl,
+                              style: AppTypography.arabicWord(fontSize: 20, color: AppColors.goldInk, weight: FontWeight.w700)
+                                  .copyWith(height: 1.4)),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.md),
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(item.text,
+                          textDirection: TextDirection.rtl,
+                          style: AppTypography.quran(fontSize: 52, color: AppColors.textPrimary, height: 1.5)),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              _visualPanel(sheet, item),
+              const SizedBox(height: AppSpacing.md),
+              Row(
+                children: [
+                  if (_service.hasAudio(item))
+                    FilledButton.tonalIcon(
+                      onPressed: () => _playFromPage(item),
+                      icon: const Icon(Icons.play_arrow_rounded, size: 20),
+                      label: const Text('Play'),
+                    ),
+                  const Spacer(),
+                  TextButton.icon(
+                    onPressed: () {
+                      Navigator.of(sheet).pop();
+                      _setView(_View.single, at: i);
+                    },
+                    icon: const Icon(Icons.mic_none_rounded, size: 18),
+                    label: const Text('Practise this one'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _startTake() async {
@@ -289,7 +439,8 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
           Padding(
             padding: const EdgeInsets.only(right: AppSpacing.md),
             child: Center(
-              child: Text('${_index + 1} / ${lesson.items.length}',
+              child: Text(
+                  _view == _View.single ? '${_index + 1} / ${lesson.items.length}' : '${lesson.items.length} items',
                   style: AppTypography.numeric(fontSize: 13, color: AppColors.textSecondary)),
             ),
           ),
@@ -298,10 +449,98 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(AppSpacing.screenPadding, AppSpacing.xs, AppSpacing.screenPadding, AppSpacing.xl),
         children: [
+          SegmentedButton<_View>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(value: _View.single, icon: Icon(Icons.view_carousel_outlined, size: 18), label: Text('One by one')),
+              ButtonSegment(value: _View.page, icon: Icon(Icons.grid_view_rounded, size: 18), label: Text('Full page')),
+            ],
+            selected: {_view},
+            onSelectionChanged: (v) => _setView(v.first),
+          ),
+          const SizedBox(height: AppSpacing.md),
           Text(lesson.intro, style: textTheme.bodyMedium?.copyWith(color: AppColors.textSecondary)),
           const SizedBox(height: AppSpacing.md),
           _AccuracyBar(accuracy: _service.accuracy(lesson), scored: _service.scored(lesson).length),
           const SizedBox(height: AppSpacing.md),
+          if (_view == _View.page) ...[
+            _pageOfItems(context, lesson),
+            const SizedBox(height: AppSpacing.md),
+            _NextLesson(
+              next: next,
+              open: next != null && _service.isOpen(content, next),
+              onOpen: next == null ? null : () => context.pushReplacement(RoutePaths.qaidaLessonPath(next.id)),
+            ),
+          ] else
+            ..._oneByOne(context, content, lesson, item, next),
+        ],
+      ),
+    );
+  }
+
+  /// The whole lesson as a page of the book: right to left, row by row.
+  Widget _pageOfItems(BuildContext context, QaidaLesson lesson) {
+    final textTheme = Theme.of(context).textTheme;
+    final anyAudio = lesson.items.any(_service.hasAudio);
+    final longest = lesson.items.map((i) => _letterCount(i.text)).fold(0, math.max);
+    final columns = longest <= 2 ? 5 : longest <= 4 ? 4 : longest <= 8 ? 3 : longest <= 14 ? 2 : 1;
+    final fontSize = switch (columns) { 5 => 34.0, 4 => 30.0, 3 => 27.0, _ => 25.0 };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.touch_app_outlined, size: 18, color: AppColors.textSecondary),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                anyAudio
+                    ? 'Tap to hear the Qari. Hold to see where it is made.'
+                    : "Hold any item to see where it is made. The Qari's recordings for this page have not been added "
+                        'yet, so tapping cannot play them.',
+                style: textTheme.bodySmall?.copyWith(color: AppColors.textSecondary),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.md),
+        LayoutBuilder(
+          builder: (context, box) {
+            const gap = 8.0;
+            final width = (box.maxWidth - gap * (columns - 1)) / columns;
+            final height = columns >= 4 ? math.max(width * 1.18, 76.0) : 88.0;
+            return Directionality(
+              textDirection: TextDirection.rtl,
+              child: Wrap(
+                spacing: gap,
+                runSpacing: gap,
+                children: [
+                  for (var i = 0; i < lesson.items.length; i++)
+                    SizedBox(
+                      width: width,
+                      height: height,
+                      child: _PageTile(
+                        item: lesson.items[i],
+                        fontSize: fontSize,
+                        active: _pageItem == lesson.items[i].id,
+                        playing: _pageItem == lesson.items[i].id && _playing,
+                        passed: _service.passed(lesson.items[i].id),
+                        onTap: () => _playFromPage(lesson.items[i]),
+                        onLongPress: () => _showOnPage(lesson, i),
+                      ),
+                    ),
+                ],
+              ),
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  List<Widget> _oneByOne(BuildContext context, QaidaContent content, QaidaLesson lesson, QaidaItem item, QaidaLesson? next) {
+    return [
           SizedBox(
             height: 196,
             child: Stack(
@@ -378,9 +617,7 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
             open: next != null && _service.isOpen(content, next),
             onOpen: next == null ? null : () => context.pushReplacement(RoutePaths.qaidaLessonPath(next.id)),
           ),
-        ],
-      ),
-    );
+    ];
   }
 
   // ── panels ────────────────────────────────────────────────────────────────
@@ -728,9 +965,12 @@ class _AccuracyBar extends StatelessWidget {
   }
 }
 
+/// The Arabic letters in [text], leaving out its marks and spaces.
+int _letterCount(String text) => text.runes.where((r) => r >= 0x0621 && r <= 0x064A || r == 0x0671).length;
+
 /// How large to write an item: a letter large, an ayah small enough to fit.
 double _itemSize(String text) {
-  final letters = text.runes.where((r) => r >= 0x0621 && r <= 0x064A || r == 0x0671).length;
+  final letters = _letterCount(text);
   if (letters <= 2) return 92;
   if (letters <= 5) return 64;
   if (letters <= 12) return 46;
@@ -816,6 +1056,101 @@ class _ItemCard extends StatelessWidget {
                       Text('${(b * 100).round()}%', style: AppTypography.numeric(fontSize: 12, color: AppColors.textSecondary)),
                     ],
                   ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One item on the page view: tap to hear it, hold to see where it is made.
+class _PageTile extends StatelessWidget {
+  final QaidaItem item;
+  final double fontSize;
+
+  /// Tapped, and being fetched or played.
+  final bool active;
+  final bool playing;
+  final bool passed;
+  final VoidCallback onTap;
+  final VoidCallback onLongPress;
+  const _PageTile({
+    required this.item,
+    required this.fontSize,
+    required this.active,
+    required this.playing,
+    required this.passed,
+    required this.onTap,
+    required this.onLongPress,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Semantics(
+      button: true,
+      label: '${item.reading}${passed ? ', matched' : ''}. Tap to hear it, hold to see where it is made.',
+      excludeSemantics: true,
+      child: Material(
+        color: active ? AppColors.goldWash : AppColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: AppRadii.mdRadius,
+          side: BorderSide(color: active ? AppColors.gold : AppColors.border, width: active ? 1.6 : 1),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          onLongPress: onLongPress,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 2, 4, 18),
+                  child: Center(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        item.text,
+                        textAlign: TextAlign.center,
+                        textDirection: TextDirection.rtl,
+                        style: AppTypography.quran(fontSize: fontSize, color: AppColors.textPrimary, height: 1.5),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 3,
+                right: 3,
+                bottom: 4,
+                child: Text(
+                  item.reading,
+                  textAlign: TextAlign.center,
+                  textDirection: TextDirection.ltr,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.labelSmall?.copyWith(color: AppColors.textSecondary),
+                ),
+              ),
+              if (playing)
+                PositionedDirectional(
+                  top: 4,
+                  end: 4,
+                  child: Icon(Icons.graphic_eq_rounded, size: 14, color: AppColors.goldInk),
+                )
+              else if (active)
+                PositionedDirectional(
+                  top: 5,
+                  end: 5,
+                  child: SizedBox(width: 11, height: 11, child: CircularProgressIndicator(strokeWidth: 1.6, color: AppColors.goldInk)),
+                )
+              else if (passed)
+                PositionedDirectional(
+                  top: 4,
+                  end: 4,
+                  child: Icon(Icons.check_circle_rounded, size: 13, color: AppColors.success),
                 ),
             ],
           ),
