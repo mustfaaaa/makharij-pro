@@ -87,12 +87,17 @@ class SurahDetailsScreen extends StatefulWidget {
   final int? initialToAyah;
   final int? scrollToAyah;
 
+  /// Existing session to improve when Result opens the passage via
+  /// "Try again". Null for an ordinary new recitation.
+  final String? reattemptSessionId;
+
   const SurahDetailsScreen({
     super.key,
     required this.surahNumber,
     this.initialFromAyah,
     this.initialToAyah,
     this.scrollToAyah,
+    this.reattemptSessionId,
   });
 
   @override
@@ -166,7 +171,10 @@ class _SurahDetailsScreenState extends State<SurahDetailsScreen> {
     });
     // The cubit owns the canonical ayah list (the recitation flow reads it
     // too), so take it from there rather than loading a second copy.
-    context.read<RecitationCubit>().beginSession(widget.surahNumber);
+    context.read<RecitationCubit>().beginSession(
+          widget.surahNumber,
+          reattemptSessionId: widget.reattemptSessionId,
+        );
     _player.addListener(_onPlayer);
     if (!_scriptsReady) {
       QuranScriptRepository.instance.ensureLoaded().then((_) {

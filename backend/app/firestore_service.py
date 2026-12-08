@@ -648,6 +648,7 @@ def apply_reattempt(uid: str, session_id: str, results,
             still_wrong.append({
                 **entry,
                 "errorType": result.error_type,
+                "explanation": result.explanation,
                 "reviewStatus": verdict_policy.status_of(result),
             })
 

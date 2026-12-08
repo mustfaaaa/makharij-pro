@@ -36,9 +36,9 @@ class TryWordAgainButton extends StatefulWidget {
   final int ayahNumber;
   final int wordIndex;
 
-  /// Called when the retake settled the word, so the results screen can stop
-  /// showing it as a mistake.
-  final VoidCallback? onCorrected;
+  /// Called after every judged retake so the result screen immediately shows
+  /// either the cleared flag or the latest rule/explanation.
+  final ValueChanged<ReattemptOutcome>? onCompleted;
 
   const TryWordAgainButton({
     super.key,
@@ -46,7 +46,7 @@ class TryWordAgainButton extends StatefulWidget {
     required this.surahNumber,
     required this.ayahNumber,
     required this.wordIndex,
-    this.onCorrected,
+    this.onCompleted,
   });
 
   @override
@@ -129,7 +129,7 @@ class _TryWordAgainButtonState extends State<TryWordAgainButton> {
         _phase = _corrected ? _Phase.done : _Phase.idle;
         _message = _outcomeMessage(outcome);
       });
-      if (_corrected) widget.onCorrected?.call();
+      widget.onCompleted?.call(outcome);
     } catch (_) {
       if (!mounted) return;
       setState(() {

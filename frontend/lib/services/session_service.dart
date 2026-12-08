@@ -142,6 +142,15 @@ abstract class SessionService {
     int? wordIndex,
     required Uint8List audioPcm,
   });
+
+  /// Re-recites the complete passage from Result's "Try again" action while
+  /// keeping and improving the same stored session.
+  Future<ReattemptOutcome> reattemptPassage({
+    required String sessionId,
+    required RecitationSpan span,
+    required Uint8List audioPcm,
+    Duration durationRecorded = Duration.zero,
+  });
 }
 
 /// Word-highlighting preview data for [DummySessionService] only -- it has no
@@ -171,6 +180,88 @@ List<TajweedError> _errorsFromVerdicts(List<WordVerdict> verdicts) {
             explanation: v.explanation ?? 'This word sounded different from what was expected.',
           ))
       .toList();
+}
+
+/// Applies the backend's correction summary to the result already on screen.
+/// The backend deliberately preserves the first attempt's phoneme evidence,
+/// so unchanged word timings and explanations stay attached to that attempt.
+SessionResult resultAfterReattempt(
+  SessionResult original,
+  ReattemptOutcome outcome, {
+  int? hasanahEarned,
+}) {
+  final corrected = {
+    for (final w in outcome.corrected)
+      (w.surahNumber ?? original.surahNumber, w.ayahNumber, w.wordIndex),
+  };
+  final stillWrong = {
+    for (final w in outcome.stillWrong)
+      (w.surahNumber ?? original.surahNumber, w.ayahNumber, w.wordIndex): w,
+  };
+  final verdicts = original.wordVerdicts
+      ?.map((v) {
+        final key = (v.surahNumber ?? original.surahNumber, v.ayahNumber, v.wordIndex);
+        if (corrected.contains(key)) {
+          return WordVerdict(
+            surahNumber: v.surahNumber,
+            ayahNumber: v.ayahNumber,
+            wordIndex: v.wordIndex,
+            word: v.word,
+            startSec: v.startSec,
+            endSec: v.endSec,
+            distance: v.distance,
+            confidence: v.confidence,
+            recited: v.recited,
+            flagged: false,
+            reviewStatus: 'correct',
+            countsTowardScore: true,
+            durationEvidence: v.durationEvidence,
+            evidenceCount: v.evidenceCount,
+          );
+        }
+        final retry = stillWrong[key];
+        if (retry == null) return v;
+        return WordVerdict(
+          surahNumber: v.surahNumber,
+          ayahNumber: v.ayahNumber,
+          wordIndex: v.wordIndex,
+          word: retry.word ?? v.word,
+          startSec: v.startSec,
+          endSec: v.endSec,
+          distance: v.distance,
+          confidence: v.confidence,
+          recited: v.recited,
+          flagged: true,
+          reviewStatus: retry.reviewStatus ?? v.reviewStatus,
+          countsTowardScore: retry.reviewStatus == null
+              ? v.countsTowardScore
+              : retry.reviewStatus != 'needs_review',
+          durationEvidence: v.durationEvidence,
+          evidenceCount: v.evidenceCount,
+          errorType: tajweedErrorTypeFromId(retry.errorType) ?? v.errorType,
+          explanation: retry.explanation ?? v.explanation,
+        );
+      })
+      .toList();
+
+  return SessionResult(
+    id: original.id,
+    surahName: original.surahName,
+    surahNumber: original.surahNumber,
+    dateTime: original.dateTime,
+    accuracyScore: outcome.accuracyScore,
+    duration: original.duration,
+    errors: verdicts == null ? original.errors : _errorsFromVerdicts(verdicts),
+    wordVerdicts: verdicts,
+    wordsRecited: outcome.wordsRecited == 0 ? original.wordsRecited : outcome.wordsRecited,
+    totalWords: original.totalWords,
+    audioPcm: original.audioPcm,
+    hasanahEarned: hasanahEarned ?? original.hasanahEarned,
+    fromAyah: original.fromAyah,
+    toAyah: original.toAyah,
+    endSurah: original.endSurah,
+    reached: original.reached,
+  );
 }
 
 /// The same mistakes, read back from a stored session. History keeps the
@@ -268,6 +359,24 @@ class DummySessionService implements SessionService {
       corrected: [ReattemptWord(ayahNumber: ayahNumber, wordIndex: wordIndex ?? 0)],
       stillWrong: const [],
       notReached: const [],
+      accuracyScore: 0,
+      wordsCorrect: 0,
+      wordsRecited: 0,
+    );
+  }
+
+  @override
+  Future<ReattemptOutcome> reattemptPassage({
+    required String sessionId,
+    required RecitationSpan span,
+    required Uint8List audioPcm,
+    Duration durationRecorded = Duration.zero,
+  }) async {
+    await Future.delayed(const Duration(milliseconds: 700));
+    return const ReattemptOutcome(
+      corrected: [],
+      stillWrong: [],
+      notReached: [],
       accuracyScore: 0,
       wordsCorrect: 0,
       wordsRecited: 0,
@@ -461,7 +570,34 @@ class ApiSessionService implements SessionService {
       },
     );
     _forgetHistory();
-    return ReattemptOutcome.fromJson(json);
+    final outcome = ReattemptOutcome.fromJson(json);
+    final current = _lastResult;
+    if (current != null && current.id == sessionId) {
+      _lastResult = resultAfterReattempt(current, outcome);
+    }
+    return outcome;
+  }
+
+  @override
+  Future<ReattemptOutcome> reattemptPassage({
+    required String sessionId,
+    required RecitationSpan span,
+    required Uint8List audioPcm,
+    Duration durationRecorded = Duration.zero,
+  }) async {
+    final json = await _client.postAudio(
+      '/api/v1/sessions/$sessionId/reattempt',
+      pcm16ToWav(audioPcm),
+      fields: analysisFields(span),
+      timeout: uploadTimeoutFor(durationRecorded),
+    );
+    _forgetHistory();
+    final outcome = ReattemptOutcome.fromJson(json);
+    final current = _lastResult;
+    if (current != null && current.id == sessionId) {
+      _lastResult = resultAfterReattempt(current, outcome, hasanahEarned: 0);
+    }
+    return outcome;
   }
 
   SessionResult _sessionFromHistoryJson(Map<String, dynamic> json) {

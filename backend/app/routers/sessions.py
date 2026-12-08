@@ -248,6 +248,7 @@ async def reattempt(
     surah_number: int = Form(...),
     from_ayah: int = Form(1),
     to_ayah: int | None = Form(None),
+    end_surah: int | None = Form(None),
     ayah_number: int | None = Form(None),
     word_index: int | None = Form(None),
     uid: str = Depends(get_current_uid),
@@ -280,6 +281,7 @@ async def reattempt(
     scope = None
     if ayah_number is not None:
         from_ayah = to_ayah = ayah_number
+        end_surah = None
         scope = (ayah_number, word_index)
     elif word_index is not None:
         raise HTTPException(
@@ -290,7 +292,7 @@ async def reattempt(
     try:
         results, quality, enhancement = await run_in_threadpool(
             _analyze_with_quality, service, audio_bytes, surah_number, from_ayah,
-            surah_number, to_ayah)
+            end_surah or surah_number, to_ayah)
     except audio_quality.UnusableAudioError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
     except ValueError as exc:

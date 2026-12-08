@@ -15,6 +15,7 @@ import '../../../../models/ayah.dart';
 import '../../../../models/quran_position.dart';
 import '../../../../models/quran_script.dart';
 import '../../../../models/recitation_span.dart';
+import '../../../../models/reattempt_outcome.dart';
 import '../../../../models/session_result.dart';
 import '../../../../models/tajweed_error.dart';
 import '../../../../models/tajweed_word_info.dart';
@@ -23,6 +24,7 @@ import '../../../../routes/route_names.dart';
 import '../../../../services/quran_script_repository.dart';
 import '../../../../services/quran_text_repository.dart';
 import '../../../../services/service_locator.dart';
+import '../../../../services/session_service.dart' show resultAfterReattempt;
 import '../../../../shared/ui/ornaments.dart';
 import '../../../../shared/ui/tajweed_marks.dart';
 import '../../../../shared/widgets/hasanah/hasanah_earned_banner.dart';
@@ -67,6 +69,12 @@ class _ResultScreenState extends State<ResultScreen> {
   SessionResult? _result;
   RecitationSpan? _span;
 
+  /// The last result object adopted from the shared cubit. A word re-attempt
+  /// updates [_result] locally while the cubit still holds the original
+  /// object; tracking the source separately prevents the next rebuild from
+  /// copying that stale object back and making the cleared word reappear.
+  SessionResult? _adoptedCubitResult;
+
   /// The text of the passage recited, surah by surah: from where the
   /// recitation began to the end of the surah it stopped in. Loaded here
   /// rather than taken from the reading page, which may not have shown a
@@ -87,7 +95,18 @@ class _ResultScreenState extends State<ResultScreen> {
     final surah = span?.start.surah ?? widget.surahNumber;
     final from = span?.start.ayah ?? result.fromAyah;
     final to = span == null ? result.toAyahInOwnSurah : span.end?.ayah;
-    context.pushReplacement(RoutePaths.surahDetailsPath(surah, from: from, to: to));
+    context.pushReplacement(RoutePaths.surahDetailsPath(
+      surah,
+      from: from,
+      to: to,
+      reattemptSessionId: result.id,
+    ));
+  }
+
+  void _applyReattempt(ReattemptOutcome outcome) {
+    final current = _result;
+    if (current == null || !mounted) return;
+    setState(() => _result = resultAfterReattempt(current, outcome));
   }
 
   static Future<_Recited> _load(SessionResult result, RecitationSpan? span) async {
@@ -149,7 +168,8 @@ class _ResultScreenState extends State<ResultScreen> {
   @override
   Widget build(BuildContext context) {
     final recitationState = context.watch<RecitationCubit>().state;
-    if (recitationState.result != null && !identical(recitationState.result, _result)) {
+    if (recitationState.result != null && !identical(recitationState.result, _adoptedCubitResult)) {
+      _adoptedCubitResult = recitationState.result;
       _result = recitationState.result;
       _span = recitationState.span;
       _recited = _load(_result!, _span);
@@ -225,7 +245,12 @@ class _ResultScreenState extends State<ResultScreen> {
             children: [
               Expanded(
                 child: verdicts != null && verdicts.isNotEmpty
-                    ? _VerdictResults(result: result, sections: sections, verdicts: verdicts)
+                    ? _VerdictResults(
+                        result: result,
+                        sections: sections,
+                        verdicts: verdicts,
+                        onReattempt: _applyReattempt,
+                      )
                     : _ErrorListResults(result: result, surahNumber: widget.surahNumber),
               ),
               _ActionBar(
@@ -332,11 +357,13 @@ class _VerdictResults extends StatelessWidget {
   /// The passage recited, surah by surah.
   final List<PassageSurah> sections;
   final List<WordVerdict> verdicts;
+  final ValueChanged<ReattemptOutcome> onReattempt;
 
   const _VerdictResults({
     required this.result,
     required this.sections,
     required this.verdicts,
+    required this.onReattempt,
   });
 
   int _surahOf(WordVerdict v) => v.surahNumber ?? result.surahNumber;
@@ -403,6 +430,7 @@ class _VerdictResults extends StatelessWidget {
           surahNumber: _surahOf(v),
           sessionId: result.id,
           audioPcm: result.audioPcm,
+          onCompleted: onReattempt,
         );
 
     return CustomScrollView(
@@ -670,6 +698,7 @@ class WordReviewSheet extends StatelessWidget {
   final int surahNumber;
   final String? sessionId;
   final Uint8List? audioPcm;
+  final ValueChanged<ReattemptOutcome>? onCompleted;
 
   const WordReviewSheet({
     super.key,
@@ -677,6 +706,7 @@ class WordReviewSheet extends StatelessWidget {
     required this.surahNumber,
     this.sessionId,
     this.audioPcm,
+    this.onCompleted,
   });
 
   static Future<void> show(
@@ -685,6 +715,7 @@ class WordReviewSheet extends StatelessWidget {
     required int surahNumber,
     String? sessionId,
     Uint8List? audioPcm,
+    ValueChanged<ReattemptOutcome>? onCompleted,
   }) {
     return showModalBottomSheet<void>(
       context: context,
@@ -694,6 +725,7 @@ class WordReviewSheet extends StatelessWidget {
         surahNumber: surahNumber,
         sessionId: sessionId,
         audioPcm: audioPcm,
+        onCompleted: onCompleted,
       ),
     );
   }
@@ -762,6 +794,7 @@ class WordReviewSheet extends StatelessWidget {
                 surahNumber: surahNumber,
                 ayahNumber: verdict.ayahNumber,
                 wordIndex: verdict.wordIndex,
+                onCompleted: onCompleted,
               ),
               SaidItRightButton(
                 sessionId: sessionId,

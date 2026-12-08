@@ -117,6 +117,7 @@ final GoRouter appRouter = GoRouter(
             initialFromAyah: int.tryParse(s.uri.queryParameters['from'] ?? ''),
             initialToAyah: int.tryParse(s.uri.queryParameters['to'] ?? ''),
             scrollToAyah: int.tryParse(s.uri.queryParameters['ayah'] ?? ''),
+            reattemptSessionId: s.uri.queryParameters['reattempt'],
           ),
         ),
       ),

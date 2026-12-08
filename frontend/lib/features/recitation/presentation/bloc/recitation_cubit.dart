@@ -13,7 +13,7 @@ import '../../../../models/session_result.dart';
 import '../../../../services/live_recitation_channel.dart';
 import '../../../../services/quran_text_repository.dart';
 import '../../../../services/service_locator.dart';
-import '../../../../services/session_service.dart' show finishTimeoutFor;
+import '../../../../services/session_service.dart' show finishTimeoutFor, resultAfterReattempt;
 import 'recitation_state.dart';
 
 /// The model expects 16 kHz mono; capturing at that rate avoids a resample on
@@ -62,6 +62,11 @@ class RecitationCubit extends Cubit<RecitationState> {
   Uint8List? _unjudged;
   Duration _unjudgedLength = Duration.zero;
 
+  /// Set only when Result's "Try again" reopened the passage. The new take
+  /// then improves this session instead of creating a second session.
+  String? _reattemptSessionId;
+  SessionResult? _reattemptBase;
+
   /// Counts recordings being judged. One that was cancelled -- the reciter
   /// left the wait -- must not come back later and show its result, or be
   /// uploaded once the socket it was waiting on has closed.
@@ -72,7 +77,14 @@ class RecitationCubit extends Cubit<RecitationState> {
 
   /// Opens [surahNumber] for reading and recitation, beginning at [span]'s
   /// start (ayah 1 when not given).
-  Future<void> beginSession(int surahNumber, {RecitationSpan? span}) async {
+  Future<void> beginSession(
+    int surahNumber, {
+    RecitationSpan? span,
+    String? reattemptSessionId,
+  }) async {
+    final current = state.result;
+    _reattemptSessionId = reattemptSessionId;
+    _reattemptBase = reattemptSessionId != null && current?.id == reattemptSessionId ? current : null;
     emit(RecitationState(
       status: RecitationStatus.idle,
       surahNumber: surahNumber,
@@ -226,7 +238,7 @@ class RecitationCubit extends Cubit<RecitationState> {
     ));
 
     final live = _live;
-    if (live != null && live.canFinish) {
+    if (_reattemptSessionId == null && live != null && live.canFinish) {
       final progress = live.analysisProgress.listen((fraction) {
         if (run == _run) emit(state.copyWith(analysisProgress: fraction));
       });
@@ -267,11 +279,25 @@ class RecitationCubit extends Cubit<RecitationState> {
     final pcm = _unjudged;
     if (pcm == null) return;
     try {
-      final result = await Services.session.generateSessionResult(
-        span,
-        pcm,
-        durationRecorded: _unjudgedLength,
-      );
+      final retryId = _reattemptSessionId;
+      final retryBase = _reattemptBase;
+      final SessionResult result;
+      if (retryId != null && retryBase != null) {
+        final outcome = await Services.session.reattemptPassage(
+          sessionId: retryId,
+          span: span,
+          audioPcm: pcm,
+          durationRecorded: _unjudgedLength,
+        );
+        result = resultAfterReattempt(retryBase, outcome, hasanahEarned: 0);
+        _reattemptBase = result;
+      } else {
+        result = await Services.session.generateSessionResult(
+          span,
+          pcm,
+          durationRecorded: _unjudgedLength,
+        );
+      }
       if (run != _run) return;
       _unjudged = null;
       emit(state.copyWith(status: RecitationStatus.result, result: result));
@@ -348,6 +374,8 @@ class RecitationCubit extends Cubit<RecitationState> {
     // tells its server not to store it.
     _run++;
     _unjudged = null;
+    _reattemptSessionId = null;
+    _reattemptBase = null;
     unawaited(_closeLive());
     emit(const RecitationState());
   }

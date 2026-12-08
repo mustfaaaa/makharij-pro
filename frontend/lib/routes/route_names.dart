@@ -83,11 +83,18 @@ abstract class RoutePaths {
 
   /// The reader for [number]. [from]/[to] preselect a practice range and
   /// [ayah] scrolls to one ayah; all optional, so existing links still work.
-  static String surahDetailsPath(int number, {int? from, int? to, int? ayah}) {
+  static String surahDetailsPath(
+    int number, {
+    int? from,
+    int? to,
+    int? ayah,
+    String? reattemptSessionId,
+  }) {
     final query = <String, String>{
       if (from != null) 'from': '$from',
       if (to != null) 'to': '$to',
       if (ayah != null) 'ayah': '$ayah',
+      'reattempt': ?reattemptSessionId,
     };
     return Uri(path: '/surah/$number', queryParameters: query.isEmpty ? null : query).toString();
   }

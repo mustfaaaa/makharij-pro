@@ -55,6 +55,7 @@ class ReattemptOutcome {
 }
 
 class ReattemptWord {
+  final int? surahNumber;
   final int ayahNumber;
   final int wordIndex;
 
@@ -62,18 +63,26 @@ class ReattemptWord {
   /// from, only the coordinates it was asked about.
   final String? word;
   final String? errorType;
+  final String? explanation;
+  final String? reviewStatus;
 
   const ReattemptWord({
+    this.surahNumber,
     required this.ayahNumber,
     required this.wordIndex,
     this.word,
     this.errorType,
+    this.explanation,
+    this.reviewStatus,
   });
 
   factory ReattemptWord.fromJson(Map<String, dynamic> json) => ReattemptWord(
+        surahNumber: json['surahNumber'] as int?,
         ayahNumber: (json['ayahNumber'] as int?) ?? 0,
         wordIndex: (json['wordIndex'] as int?) ?? 0,
         word: json['word'] as String?,
         errorType: json['errorType'] as String?,
+        explanation: json['explanation'] as String?,
+        reviewStatus: json['reviewStatus'] as String?,
       );
 }
