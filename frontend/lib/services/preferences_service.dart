@@ -164,16 +164,6 @@ class PreferencesService {
       await _prefs?.setString(_kBackendBaseUrl, value);
     }
   }
-
-  // The day the full launch animation last played (yyyy-mm-dd). It plays once
-  // a day; the other launches get the short version.
-  static const _kLastFullLaunchDay = 'pref.launch.lastFullDay';
-
-  String? get lastFullLaunchDay => _prefs?.getString(_kLastFullLaunchDay);
-
-  Future<void> setLastFullLaunchDay(String day) async {
-    await _prefs?.setString(_kLastFullLaunchDay, day);
-  }
 }
 
 enum TranslationMode { off, onTap, always }

@@ -8,9 +8,10 @@ import '../widgets/makharij_launch.dart';
 
 /// The first screen: the makharij launch, then straight on.
 ///
-/// The whole sequence plays on the first launch of each day; every other
-/// launch gets the short version, because an animation seen many times a day
-/// stops being a welcome and becomes a wait. A tap skips it either way.
+/// A fresh app process always plays the whole sequence. Returning from the
+/// background does not rebuild the router or this screen, so it resumes exactly
+/// where the user left it rather than interrupting them with another launch.
+/// A tap skips the animation.
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
 
@@ -19,16 +20,6 @@ class SplashScreen extends StatefulWidget {
 }
 
 class _SplashScreenState extends State<SplashScreen> {
-  late final bool _full = _takeFullLaunch();
-
-  static bool _takeFullLaunch() {
-    final now = DateTime.now();
-    final today = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
-    if (Services.prefs.lastFullLaunchDay == today) return false;
-    Services.prefs.setLastFullLaunchDay(today);
-    return true;
-  }
-
   void _next() {
     if (!mounted) return;
     final String next;
@@ -47,9 +38,7 @@ class _SplashScreenState extends State<SplashScreen> {
     // Dark ground, so the status bar's icons go light for the launch.
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
-      child: Scaffold(
-        body: MakharijLaunch(full: _full, onDone: _next),
-      ),
+      child: Scaffold(body: MakharijLaunch(full: true, onDone: _next)),
     );
   }
 }
