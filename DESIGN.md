@@ -94,13 +94,15 @@ lighter surfaces for elevation, no shadows.
 
 | Screen | Focal point | Then |
 |---|---|---|
-| Home | photo header with greeting and Hijri date | continue-recitation block → practise / read / listen → progress glance → ayah to reflect on |
+| Home | photo header with greeting and Hijri date | continue-recitation block → practise → learn to read (Qaida) → read / listen → progress glance → ayah to reflect on |
 | Quran | continue banner | Surah · Juz switch → search → surah list, or the thirty juz |
 | Reader | the Quran text on a page | ayah selector → cartouche → start marker → dock (passage · recite · listen) |
 | Recording | the recited words inking in | live level ring + timer in the dock |
 | Results | "N of M words matched" | rules to review → marked passage → review list → Try again |
 | Rattil | reciter plate + listening card | prompts → composer |
 | Progress | streak and Quran map | trend → rules → milestones → history |
+| Qaida | the lesson list, in the order of the book | stage headings → the lesson to continue → locked lessons |
+| Qaida lesson | the letter or word, large, in the Quran font; or, on Full page, the whole lesson as a page of the book | One by one · Full page → lesson accuracy against the 80% mark → (one by one) Qari · Visual · Say it, or (full page) tap to hear, hold to see where it is made → next lesson |
 
 ## Decisions log
 
@@ -175,3 +177,39 @@ lighter surfaces for elevation, no shadows.
   names the surah at the top of the page; the bookmark shows only while that is the surah opened. Results
   list every surah the recitation covered, each after the first under its name in gold, and name the surah
   wherever it is not the one begun in ("Aal-E-Imran 2 · word 3", "Continue from Aal-E-Imran 4").
+- 2026-12-05 Noorani Qaida, from single letters to Tajweed: five stages of lessons with a mashq after
+  each, bundled as assets/qaida/qaida.json (built by scripts/build_qaida_content.py). Each item has
+  three panes under one SegmentedButton: Qari (the recording), Visual (where it is made) and Say it
+  (record, then compared with the Qari). The comparison is DTW over MFCCs against the Qari's recording
+  and is labelled "N% similar, compared with the Qari's recording", never accuracy or a verdict on
+  pronunciation; the result shows both recordings' real loudness envelopes from the server.
+- 2026-12-05 Qaida lessons open in order: the next opens when 80% of a lesson's scored items match the
+  Qari (shown as "23 of 29 matched · 79%" against a gold 80% mark). An item is scored only when its
+  recording exists: the letter lessons use the owner's own recordings (one take per lesson, cut by
+  scripts/split_qaida_takes.py; the reading script is docs/Noorani-Qaida-recording-script.pdf), and until
+  one is added the item says so and the lesson does not hold the next back. The Tajweed lessons use
+  words cut from Sudais's recitation of surahs 1 and 101–114, which the backend already holds. Best
+  similarity per item is kept on the device and in the user's own document (users/{uid}.qaidaProgress).
+- 2026-12-05 Home gains a "Learn to read" card between practise and read: the "ا ب ت" tile, and
+  "Start lesson 1" until the learner begins, then "Continue lesson N". The drawer has a Noorani Qaida entry.
+- 2026-12-05 The makhraj diagram (shared/widgets/makhraj) is a side view of the head drawn on the
+  launch-screen geometry, in five legend colours: jawf orange, halq rose (three bands), lisaan blue,
+  shafatain red, khayshum teal. These are diagram colours, not tokens, and appear nowhere else. A letter
+  is shown as a pulse on its point, in a rounded close-up of the mouth except for throat and jawf letters,
+  which need the whole head. The same widget animates the rule screens (qalqalah, madd, ghunnah, ikhfa;
+  the areas for Makharij) and each Tajweed item's Visual pane; madd and ghunnah fill one bar per count.
+  With animations turned off it shows a still frame.
+- 2026-12-07 A Qaida lesson can be seen whole, as a page of the book: "One by one · Full page" at the
+  top, remembered for every lesson. The page runs right to left in rows (five across for single letters,
+  fewer as items grow); a tap plays the Qari's recording, or says it has not been added yet; a long press
+  opens the item's Visual in a sheet, with "Practise this one" to take it one by one. One by one stays
+  where items are recorded and compared.
+- 2026-12-07 The makhraj diagram draws what each letter touches: the upper and lower front teeth, the
+  gums behind them, the hard and soft palate with the uvula, the upper back teeth (faint, being at the
+  side), the epiglottis and the voice box, and lips in section. The tongue takes its own shape for each
+  makhraj of the tongue -- its tip on the roots of the upper front teeth for ت د ط, on their tips for
+  ث ذ ظ, by the lower teeth for ص ز س, on the gums for ل ن ر; its middle on the hard palate for ج ش ي;
+  its back on the soft palate for ق and a little forward for ك; its side on the back teeth for ض -- and
+  for ف the lower lip rises under the upper teeth. What it touches lights in the area's colour, and is
+  named over it with a line down to the point. Letters of the tongue's tip and the lips get a closer
+  view than the mouth's, since they differ by a tooth's width.

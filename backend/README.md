@@ -92,6 +92,37 @@ Until you do this, the public endpoints (Rattil, the Tajweed reference) keep wor
 - `GET /api/v1/rattil/recitation?qari_id=...&surah=...&ayah_start=...&ayah_end=...` — playable
   clip URLs for a surah or ayah range (FR-17). Omit `ayah_start`/`ayah_end` for the whole surah.
   Unknown qari/surah/ayah returns a `404`/`400` listing what IS available (REL-3), not a bare error.
+- `GET /api/v1/qaida/audio` — which Noorani Qaida lesson items have a Qari recording, as
+  `{item_id: url}`, plus the pass mark. No auth. Items not listed have no recording yet; the app
+  says so and does not score them (see "Noorani Qaida recordings" below).
+- `POST /api/v1/qaida/compare` — how similar a take sounds to the Qari's recording of one item
+  (multipart: `audio`, and either `item_id` or `surah` + `ayah` + `word_index`, 0-based as
+  `/rattil/word` takes it). Returns `similarity` (0..1) and `passed`; or `compared: false` with a
+  `reason` (`no_speech`, `too_quiet`, `too_long`, `clipped`). MFCC + DTW against the reference
+  (`app/voice_compare.py`): it compares sound with sound and does not recognise which letter was
+  said. No auth, and nothing is stored.
+
+## Noorani Qaida recordings
+
+A letter on its own, a syllable or a joined form is not in any ayah, so the Qaida's letter
+lessons need their own Qari recordings. Put one file per lesson item in `app/static/qaida/`,
+named after the item's `id` in `frontend/assets/qaida/qaida.json` (e.g. `mufradaat-baa.mp3`;
+`.mp3 .m4a .wav .ogg .opus .flac` all work). No restart is needed. The Tajweed-rule lessons use
+words from the 15 surahs above through `/rattil/word`, so they work without any recordings.
+
+The quicker way is one take per lesson, read from `docs/Noorani-Qaida-recording-script.pdf` (the
+12 lessons to record, items in order, and how to read them). Put the takes in `qaida_takes/`
+(git-ignored) as `<lesson id>.m4a` and run, from the repository root,
+`backend/.venv/Scripts/python.exe -I scripts/split_qaida_takes.py`. It cuts each take at its
+N−1 longest pauses into one MP3 per item, and cuts nothing from a take whose pauses cannot be
+told apart from the breaths inside an item; `--status` lists what is still missing. The PDF is
+rebuilt with `scripts/qaida_pdf/build_html.py` and then `node scripts/qaida_pdf/print_pdf.mjs`.
+
+Similarity is mapped from the DTW cost by a curve fitted with
+`scripts/calibrate_voice_compare.py` on the repository's own recordings (the same word by two
+different Qaris, against different words of similar length); its numbers are in the constants of
+`app/voice_compare.py`. A learner on a phone differs from a Qari by more than one Qari differs from
+another, so those rates are a best case.
 
 ## Rattil AI repository
 

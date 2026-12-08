@@ -1,0 +1,3507 @@
+{
+ "about": "The Noorani Qaida's lessons, in the order of the book. Built by scripts/build_qaida_content.py; edit that, not this file. A Quran item's text is its words in assets/quran/quran_scripts.json (Uthmani), without pause marks.",
+ "audioSurahs": [
+  1,
+  101,
+  102,
+  103,
+  104,
+  105,
+  106,
+  107,
+  108,
+  109,
+  110,
+  111,
+  112,
+  113,
+  114
+ ],
+ "stages": [
+  {
+   "id": "basics",
+   "title": "Basics",
+   "label": "Stage 1",
+   "lessons": [
+    {
+     "id": "mufradaat",
+     "number": 1,
+     "mashq": false,
+     "title": "Huroof Mufradaat",
+     "subtitle": "Single letters",
+     "intro": "The 29 letters, one at a time. Hear each name, see where the letter is made, then say it.",
+     "say": "Say the letter's name, as the Qari does.",
+     "items": [
+      {
+       "id": "mufradaat-alif",
+       "text": "ا",
+       "reading": "Alif",
+       "makhraj": [
+        "jawf"
+       ],
+       "nameAr": "أَلِف"
+      },
+      {
+       "id": "mufradaat-baa",
+       "text": "ب",
+       "reading": "Baa",
+       "makhraj": [
+        "ash_shafatain"
+       ],
+       "nameAr": "بَاء"
+      },
+      {
+       "id": "mufradaat-taa",
+       "text": "ت",
+       "reading": "Taa",
+       "makhraj": [
+        "taraf_al_lisan_tdt"
+       ],
+       "nameAr": "تَاء"
+      },
+      {
+       "id": "mufradaat-thaa",
+       "text": "ث",
+       "reading": "Thaa",
+       "makhraj": [
+        "taraf_al_lisan_thdhz"
+       ],
+       "nameAr": "ثَاء"
+      },
+      {
+       "id": "mufradaat-jeem",
+       "text": "ج",
+       "reading": "Jeem",
+       "makhraj": [
+        "wasat_al_lisan"
+       ],
+       "nameAr": "جِيم"
+      },
+      {
+       "id": "mufradaat-hhaa",
+       "text": "ح",
+       "reading": "Haa",
+       "makhraj": [
+        "wasat_al_halq"
+       ],
+       "nameAr": "حَاء"
+      },
+      {
+       "id": "mufradaat-khaa",
+       "text": "خ",
+       "reading": "Khaa",
+       "makhraj": [
+        "adnal_halq"
+       ],
+       "nameAr": "خَاء"
+      },
+      {
+       "id": "mufradaat-daal",
+       "text": "د",
+       "reading": "Daal",
+       "makhraj": [
+        "taraf_al_lisan_tdt"
+       ],
+       "nameAr": "دَال"
+      },
+      {
+       "id": "mufradaat-dhaal",
+       "text": "ذ",
+       "reading": "Dhaal",
+       "makhraj": [
+        "taraf_al_lisan_thdhz"
+       ],
+       "nameAr": "ذَال"
+      },
+      {
+       "id": "mufradaat-raa",
+       "text": "ر",
+       "reading": "Raa",
+       "makhraj": [
+        "taraf_al_lisan_reh"
+       ],
+       "nameAr": "رَاء"
+      },
+      {
+       "id": "mufradaat-zaay",
+       "text": "ز",
+       "reading": "Zaay",
+       "makhraj": [
+        "taraf_al_lisan_szs"
+       ],
+       "nameAr": "زَاي"
+      },
+      {
+       "id": "mufradaat-seen",
+       "text": "س",
+       "reading": "Seen",
+       "makhraj": [
+        "taraf_al_lisan_szs"
+       ],
+       "nameAr": "سِين"
+      },
+      {
+       "id": "mufradaat-sheen",
+       "text": "ش",
+       "reading": "Sheen",
+       "makhraj": [
+        "wasat_al_lisan"
+       ],
+       "nameAr": "شِين"
+      },
+      {
+       "id": "mufradaat-saad",
+       "text": "ص",
+       "reading": "Saad",
+       "makhraj": [
+        "taraf_al_lisan_szs"
+       ],
+       "nameAr": "صَاد"
+      },
+      {
+       "id": "mufradaat-daad",
+       "text": "ض",
+       "reading": "Daad",
+       "makhraj": [
+        "janib_al_lisan"
+       ],
+       "nameAr": "ضَاد"
+      },
+      {
+       "id": "mufradaat-ttaa",
+       "text": "ط",
+       "reading": "Taa",
+       "makhraj": [
+        "taraf_al_lisan_tdt"
+       ],
+       "nameAr": "طَاء"
+      },
+      {
+       "id": "mufradaat-zzaa",
+       "text": "ظ",
+       "reading": "Zaa",
+       "makhraj": [
+        "taraf_al_lisan_thdhz"
+       ],
+       "nameAr": "ظَاء"
+      },
+      {
+       "id": "mufradaat-ain",
+       "text": "ع",
+       "reading": "Ain",
+       "makhraj": [
+        "wasat_al_halq"
+       ],
+       "nameAr": "عَيْن"
+      },
+      {
+       "id": "mufradaat-ghain",
+       "text": "غ",
+       "reading": "Ghain",
+       "makhraj": [
+        "adnal_halq"
+       ],
+       "nameAr": "غَيْن"
+      },
+      {
+       "id": "mufradaat-faa",
+       "text": "ف",
+       "reading": "Faa",
+       "makhraj": [
+        "batn_ush_shafah"
+       ],
+       "nameAr": "فَاء"
+      },
+      {
+       "id": "mufradaat-qaaf",
+       "text": "ق",
+       "reading": "Qaaf",
+       "makhraj": [
+        "aqsal_lisan_qaf"
+       ],
+       "nameAr": "قَاف"
+      },
+      {
+       "id": "mufradaat-kaaf",
+       "text": "ك",
+       "reading": "Kaaf",
+       "makhraj": [
+        "aqsal_lisan_kaf"
+       ],
+       "nameAr": "كَاف"
+      },
+      {
+       "id": "mufradaat-laam",
+       "text": "ل",
+       "reading": "Laam",
+       "makhraj": [
+        "taraf_al_lisan_lam"
+       ],
+       "nameAr": "لَام"
+      },
+      {
+       "id": "mufradaat-meem",
+       "text": "م",
+       "reading": "Meem",
+       "makhraj": [
+        "ash_shafatain"
+       ],
+       "nameAr": "مِيم"
+      },
+      {
+       "id": "mufradaat-noon",
+       "text": "ن",
+       "reading": "Noon",
+       "makhraj": [
+        "taraf_al_lisan_noon"
+       ],
+       "nameAr": "نُون"
+      },
+      {
+       "id": "mufradaat-waw",
+       "text": "و",
+       "reading": "Waw",
+       "makhraj": [
+        "ash_shafatain"
+       ],
+       "nameAr": "وَاو"
+      },
+      {
+       "id": "mufradaat-haa",
+       "text": "ه",
+       "reading": "Haa",
+       "makhraj": [
+        "aqsal_halq"
+       ],
+       "nameAr": "هَاء"
+      },
+      {
+       "id": "mufradaat-hamzah",
+       "text": "ء",
+       "reading": "Hamzah",
+       "makhraj": [
+        "aqsal_halq"
+       ],
+       "nameAr": "هَمْزَة"
+      },
+      {
+       "id": "mufradaat-yaa",
+       "text": "ي",
+       "reading": "Yaa",
+       "makhraj": [
+        "wasat_al_lisan"
+       ],
+       "nameAr": "يَاء"
+      }
+     ]
+    },
+    {
+     "id": "murakkabaat",
+     "number": 2,
+     "mashq": false,
+     "title": "Murakkabaat",
+     "subtitle": "Joined letters",
+     "intro": "Letters change shape when they join. Read each joined form by the names of its letters.",
+     "say": "Say the letters' names, as the Qari does.",
+     "items": [
+      {
+       "id": "murakkabaat-la",
+       "text": "لا",
+       "reading": "Laam alif",
+       "makhraj": [
+        "taraf_al_lisan_lam"
+       ]
+      },
+      {
+       "id": "murakkabaat-baaa",
+       "text": "با",
+       "reading": "Baa alif",
+       "makhraj": [
+        "ash_shafatain"
+       ]
+      },
+      {
+       "id": "murakkabaat-taaa",
+       "text": "تا",
+       "reading": "Taa alif",
+       "makhraj": [
+        "taraf_al_lisan_tdt"
+       ]
+      },
+      {
+       "id": "murakkabaat-thaaa",
+       "text": "ثا",
+       "reading": "Thaa alif",
+       "makhraj": [
+        "taraf_al_lisan_thdhz"
+       ]
+      },
+      {
+       "id": "murakkabaat-jeema",
+       "text": "جا",
+       "reading": "Jeem alif",
+       "makhraj": [
+        "wasat_al_lisan"
+       ]
+      },
+      {
+       "id": "murakkabaat-hhaaa",
+       "text": "حا",
+       "reading": "Haa alif",
+       "makhraj": [
+        "wasat_al_halq"
+       ]
+      },
+      {
+       "id": "murakkabaat-khaaa",
+       "text": "خا",
+       "reading": "Khaa alif",
+       "makhraj": [
+        "adnal_halq"
+       ]
+      },
+      {
+       "id": "murakkabaat-seena",
+       "text": "سا",
+       "reading": "Seen alif",
+       "makhraj": [
+        "taraf_al_lisan_szs"
+       ]
+      },
+      {
+       "id": "murakkabaat-sheena",
+       "text": "شا",
+       "reading": "Sheen alif",
+       "makhraj": [
+        "wasat_al_lisan"
+       ]
+      },
+      {
+       "id": "murakkabaat-saada",
+       "text": "صا",
+       "reading": "Saad alif",
+       "makhraj": [
+        "taraf_al_lisan_szs"
+       ]
+      },
+      {
+       "id": "murakkabaat-daada",
+       "text": "ضا",
+       "reading": "Daad alif",
+       "makhraj": [
+        "janib_al_lisan"
+       ]
+      },
+      {
+       "id": "murakkabaat-ttaaa",
+       "text": "طا",
+       "reading": "Taa alif",
+       "makhraj": [
+        "taraf_al_lisan_tdt"
+       ]
+      },
+      {
+       "id": "murakkabaat-zzaaa",
+       "text": "ظا",
+       "reading": "Zaa alif",
+       "makhraj": [
+        "taraf_al_lisan_thdhz"
+       ]
+      },
+      {
+       "id": "murakkabaat-aina",
+       "text": "عا",
+       "reading": "Ain alif",
+       "makhraj": [
+        "wasat_al_halq"
+       ]
+      },
+      {
+       "id": "murakkabaat-ghaina",
+       "text": "غا",
+       "reading": "Ghain alif",
+       "makhraj": [
+        "adnal_halq"
+       ]
+      },
+      {
+       "id": "murakkabaat-faaa",
+       "text": "فا",
+       "reading": "Faa alif",
+       "makhraj": [
+        "batn_ush_shafah"
+       ]
+      },
+      {
+       "id": "murakkabaat-qaafa",
+       "text": "قا",
+       "reading": "Qaaf alif",
+       "makhraj": [
+        "aqsal_lisan_qaf"
+       ]
+      },
+      {
+       "id": "murakkabaat-kaafa",
+       "text": "كا",
+       "reading": "Kaaf alif",
+       "makhraj": [
+        "aqsal_lisan_kaf"
+       ]
+      },
+      {
+       "id": "murakkabaat-meema",
+       "text": "ما",
+       "reading": "Meem alif",
+       "makhraj": [
+        "ash_shafatain"
+       ]
+      },
+      {
+       "id": "murakkabaat-noona",
+       "text": "نا",
+       "reading": "Noon alif",
+       "makhraj": [
+        "taraf_al_lisan_noon"
+       ]
+      },
+      {
+       "id": "murakkabaat-haaa",
+       "text": "ها",
+       "reading": "Haa alif",
+       "makhraj": [
+        "aqsal_halq"
+       ]
+      },
+      {
+       "id": "murakkabaat-yaaa",
+       "text": "يا",
+       "reading": "Yaa alif",
+       "makhraj": [
+        "wasat_al_lisan"
+       ]
+      },
+      {
+       "id": "murakkabaat-baa-taa-thaa",
+       "text": "بتث",
+       "reading": "Baa Taa Thaa",
+       "makhraj": [
+        "ash_shafatain"
+       ]
+      },
+      {
+       "id": "murakkabaat-jeem-hhaa-khaa",
+       "text": "جحخ",
+       "reading": "Jeem Haa Khaa",
+       "makhraj": [
+        "wasat_al_lisan"
+       ]
+      },
+      {
+       "id": "murakkabaat-seen-sheen-saad",
+       "text": "سشص",
+       "reading": "Seen Sheen Saad",
+       "makhraj": [
+        "taraf_al_lisan_szs"
+       ]
+      },
+      {
+       "id": "murakkabaat-daad-ttaa-zzaa",
+       "text": "ضطظ",
+       "reading": "Daad Taa Zaa",
+       "makhraj": [
+        "janib_al_lisan"
+       ]
+      },
+      {
+       "id": "murakkabaat-ain-ghain-faa",
+       "text": "عغف",
+       "reading": "Ain Ghain Faa",
+       "makhraj": [
+        "wasat_al_halq"
+       ]
+      },
+      {
+       "id": "murakkabaat-qaaf-kaaf-laam",
+       "text": "قكل",
+       "reading": "Qaaf Kaaf Laam",
+       "makhraj": [
+        "aqsal_lisan_qaf"
+       ]
+      },
+      {
+       "id": "murakkabaat-meem-noon-haa",
+       "text": "منه",
+       "reading": "Meem Noon Haa",
+       "makhraj": [
+        "ash_shafatain"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "muqattaat",
+     "number": 3,
+     "mashq": false,
+     "title": "Muqatta'aat",
+     "subtitle": "Disjoined letters",
+     "intro": "The letters that open some surahs, each read by its name.",
+     "say": "Say it as the Qari does.",
+     "items": [
+      {
+       "id": "muqattaat-alif-laam-meem",
+       "quran": {
+        "surah": 2,
+        "ayah": 1,
+        "word": 0,
+        "count": 1
+       },
+       "audio": "qaida",
+       "reading": "Alif Laam Meem",
+       "makhraj": [
+        "jawf"
+       ],
+       "text": "الٓمٓ"
+      },
+      {
+       "id": "muqattaat-alif-laam-meem-saad",
+       "quran": {
+        "surah": 7,
+        "ayah": 1,
+        "word": 0,
+        "count": 1
+       },
+       "audio": "qaida",
+       "reading": "Alif Laam Meem Saad",
+       "makhraj": [
+        "jawf"
+       ],
+       "text": "الٓمٓصٓ"
+      },
+      {
+       "id": "muqattaat-alif-laam-raa",
+       "quran": {
+        "surah": 10,
+        "ayah": 1,
+        "word": 0,
+        "count": 1
+       },
+       "audio": "qaida",
+       "reading": "Alif Laam Raa",
+       "makhraj": [
+        "jawf"
+       ],
+       "text": "الٓر"
+      },
+      {
+       "id": "muqattaat-alif-laam-meem-raa",
+       "quran": {
+        "surah": 13,
+        "ayah": 1,
+        "word": 0,
+        "count": 1
+       },
+       "audio": "qaida",
+       "reading": "Alif Laam Meem Raa",
+       "makhraj": [
+        "jawf"
+       ],
+       "text": "الٓمٓر"
+      },
+      {
+       "id": "muqattaat-kaaf-haa-yaa-ain-saad",
+       "quran": {
+        "surah": 19,
+        "ayah": 1,
+        "word": 0,
+        "count": 1
+       },
+       "audio": "qaida",
+       "reading": "Kaaf Haa Yaa Ain Saad",
+       "makhraj": [
+        "aqsal_lisan_kaf"
+       ],
+       "text": "كٓهيعٓصٓ"
+      },
+      {
+       "id": "muqattaat-taa-haa",
+       "quran": {
+        "surah": 20,
+        "ayah": 1,
+        "word": 0,
+        "count": 1
+       },
+       "audio": "qaida",
+       "reading": "Taa Haa",
+       "makhraj": [
+        "taraf_al_lisan_tdt"
+       ],
+       "text": "طه"
+      },
+      {
+       "id": "muqattaat-taa-seen-meem",
+       "quran": {
+        "surah": 26,
+        "ayah": 1,
+        "word": 0,
+        "count": 1
+       },
+       "audio": "qaida",
+       "reading": "Taa Seen Meem",
+       "makhraj": [
+        "taraf_al_lisan_tdt"
+       ],
+       "text": "طسٓمٓ"
+      },
+      {
+       "id": "muqattaat-taa-seen",
+       "quran": {
+        "surah": 27,
+        "ayah": 1,
+        "word": 0,
+        "count": 1
+       },
+       "audio": "qaida",
+       "reading": "Taa Seen",
+       "makhraj": [
+        "taraf_al_lisan_tdt"
+       ],
+       "text": "طسٓ"
+      },
+      {
+       "id": "muqattaat-yaa-seen",
+       "quran": {
+        "surah": 36,
+        "ayah": 1,
+        "word": 0,
+        "count": 1
+       },
+       "audio": "qaida",
+       "reading": "Yaa Seen",
+       "makhraj": [
+        "wasat_al_lisan"
+       ],
+       "text": "يسٓ"
+      },
+      {
+       "id": "muqattaat-saad",
+       "quran": {
+        "surah": 38,
+        "ayah": 1,
+        "word": 0,
+        "count": 1
+       },
+       "audio": "qaida",
+       "reading": "Saad",
+       "makhraj": [
+        "taraf_al_lisan_szs"
+       ],
+       "text": "صٓ"
+      },
+      {
+       "id": "muqattaat-haa-meem",
+       "quran": {
+        "surah": 40,
+        "ayah": 1,
+        "word": 0,
+        "count": 1
+       },
+       "audio": "qaida",
+       "reading": "Haa Meem",
+       "makhraj": [
+        "wasat_al_halq"
+       ],
+       "text": "حمٓ"
+      },
+      {
+       "id": "muqattaat-ain-seen-qaaf",
+       "quran": {
+        "surah": 42,
+        "ayah": 2,
+        "word": 0,
+        "count": 1
+       },
+       "audio": "qaida",
+       "reading": "Ain Seen Qaaf",
+       "makhraj": [
+        "wasat_al_halq"
+       ],
+       "text": "عٓسٓقٓ"
+      },
+      {
+       "id": "muqattaat-qaaf",
+       "quran": {
+        "surah": 50,
+        "ayah": 1,
+        "word": 0,
+        "count": 1
+       },
+       "audio": "qaida",
+       "reading": "Qaaf",
+       "makhraj": [
+        "aqsal_lisan_qaf"
+       ],
+       "text": "قٓ"
+      },
+      {
+       "id": "muqattaat-noon",
+       "quran": {
+        "surah": 68,
+        "ayah": 1,
+        "word": 0,
+        "count": 1
+       },
+       "audio": "qaida",
+       "reading": "Noon",
+       "makhraj": [
+        "taraf_al_lisan_noon"
+       ],
+       "text": "نٓ"
+      }
+     ]
+    },
+    {
+     "id": "mashq-1",
+     "number": null,
+     "mashq": true,
+     "title": "Mashq",
+     "subtitle": "Practise the stage",
+     "intro": "Letters that sound alike, side by side. Listen for where each one is made.",
+     "say": "Say both letters' names, as the Qari does.",
+     "items": [
+      {
+       "id": "mashq1-seen-saad",
+       "text": "س  ص",
+       "reading": "Seen, Saad",
+       "makhraj": [
+        "taraf_al_lisan_szs",
+        "taraf_al_lisan_szs"
+       ]
+      },
+      {
+       "id": "mashq1-taa-ttaa",
+       "text": "ت  ط",
+       "reading": "Taa, Taa",
+       "makhraj": [
+        "taraf_al_lisan_tdt",
+        "taraf_al_lisan_tdt"
+       ]
+      },
+      {
+       "id": "mashq1-dhaal-zaay-zzaa",
+       "text": "ذ  ز  ظ",
+       "reading": "Dhaal, Zaay, Zaa",
+       "makhraj": [
+        "taraf_al_lisan_thdhz",
+        "taraf_al_lisan_szs",
+        "taraf_al_lisan_thdhz"
+       ]
+      },
+      {
+       "id": "mashq1-hhaa-haa",
+       "text": "ح  ه",
+       "reading": "Haa, Haa",
+       "makhraj": [
+        "wasat_al_halq",
+        "aqsal_halq"
+       ]
+      },
+      {
+       "id": "mashq1-hamzah-ain",
+       "text": "ء  ع",
+       "reading": "Hamzah, Ain",
+       "makhraj": [
+        "aqsal_halq",
+        "wasat_al_halq"
+       ]
+      },
+      {
+       "id": "mashq1-kaaf-qaaf",
+       "text": "ك  ق",
+       "reading": "Kaaf, Qaaf",
+       "makhraj": [
+        "aqsal_lisan_kaf",
+        "aqsal_lisan_qaf"
+       ]
+      },
+      {
+       "id": "mashq1-daal-daad",
+       "text": "د  ض",
+       "reading": "Daal, Daad",
+       "makhraj": [
+        "taraf_al_lisan_tdt",
+        "janib_al_lisan"
+       ]
+      },
+      {
+       "id": "mashq1-thaa-seen",
+       "text": "ث  س",
+       "reading": "Thaa, Seen",
+       "makhraj": [
+        "taraf_al_lisan_thdhz",
+        "taraf_al_lisan_szs"
+       ]
+      },
+      {
+       "id": "mashq1-khaa-ghain",
+       "text": "خ  غ",
+       "reading": "Khaa, Ghain",
+       "makhraj": [
+        "adnal_halq",
+        "adnal_halq"
+       ]
+      },
+      {
+       "id": "mashq1-jeem-zaay",
+       "text": "ج  ز",
+       "reading": "Jeem, Zaay",
+       "makhraj": [
+        "wasat_al_lisan",
+        "taraf_al_lisan_szs"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "harakaat",
+   "title": "Harakaat",
+   "label": "Stage 2",
+   "lessons": [
+    {
+     "id": "harakaat",
+     "number": 4,
+     "mashq": false,
+     "title": "Zabar, zer, pesh",
+     "subtitle": "The short vowels",
+     "intro": "Zabar reads a, zer reads i, pesh reads u, each short.",
+     "say": "Say it as the Qari does.",
+     "items": [
+      {
+       "id": "harakaat-alif",
+       "text": "أَ  إِ  أُ",
+       "reading": "a i u",
+       "makhraj": [
+        "jawf"
+       ]
+      },
+      {
+       "id": "harakaat-baa",
+       "text": "بَ  بِ  بُ",
+       "reading": "ba bi bu",
+       "makhraj": [
+        "ash_shafatain"
+       ]
+      },
+      {
+       "id": "harakaat-taa",
+       "text": "تَ  تِ  تُ",
+       "reading": "ta ti tu",
+       "makhraj": [
+        "taraf_al_lisan_tdt"
+       ]
+      },
+      {
+       "id": "harakaat-thaa",
+       "text": "ثَ  ثِ  ثُ",
+       "reading": "tha thi thu",
+       "makhraj": [
+        "taraf_al_lisan_thdhz"
+       ]
+      },
+      {
+       "id": "harakaat-jeem",
+       "text": "جَ  جِ  جُ",
+       "reading": "ja ji ju",
+       "makhraj": [
+        "wasat_al_lisan"
+       ]
+      },
+      {
+       "id": "harakaat-hhaa",
+       "text": "حَ  حِ  حُ",
+       "reading": "ha hi hu",
+       "makhraj": [
+        "wasat_al_halq"
+       ]
+      },
+      {
+       "id": "harakaat-khaa",
+       "text": "خَ  خِ  خُ",
+       "reading": "kha khi khu",
+       "makhraj": [
+        "adnal_halq"
+       ]
+      },
+      {
+       "id": "harakaat-daal",
+       "text": "دَ  دِ  دُ",
+       "reading": "da di du",
+       "makhraj": [
+        "taraf_al_lisan_tdt"
+       ]
+      },
+      {
+       "id": "harakaat-dhaal",
+       "text": "ذَ  ذِ  ذُ",
+       "reading": "dha dhi dhu",
+       "makhraj": [
+        "taraf_al_lisan_thdhz"
+       ]
+      },
+      {
+       "id": "harakaat-raa",
+       "text": "رَ  رِ  رُ",
+       "reading": "ra ri ru",
+       "makhraj": [
+        "taraf_al_lisan_reh"
+       ]
+      },
+      {
+       "id": "harakaat-zaay",
+       "text": "زَ  زِ  زُ",
+       "reading": "za zi zu",
+       "makhraj": [
+        "taraf_al_lisan_szs"
+       ]
+      },
+      {
+       "id": "harakaat-seen",
+       "text": "سَ  سِ  سُ",
+       "reading": "sa si su",
+       "makhraj": [
+        "taraf_al_lisan_szs"
+       ]
+      },
+      {
+       "id": "harakaat-sheen",
+       "text": "شَ  شِ  شُ",
+       "reading": "sha shi shu",
+       "makhraj": [
+        "wasat_al_lisan"
+       ]
+      },
+      {
+       "id": "harakaat-saad",
+       "text": "صَ  صِ  صُ",
+       "reading": "sa si su",
+       "makhraj": [
+        "taraf_al_lisan_szs"
+       ]
+      },
+      {
+       "id": "harakaat-daad",
+       "text": "ضَ  ضِ  ضُ",
+       "reading": "da di du",
+       "makhraj": [
+        "janib_al_lisan"
+       ]
+      },
+      {
+       "id": "harakaat-ttaa",
+       "text": "طَ  طِ  طُ",
+       "reading": "ta ti tu",
+       "makhraj": [
+        "taraf_al_lisan_tdt"
+       ]
+      },
+      {
+       "id": "harakaat-zzaa",
+       "text": "ظَ  ظِ  ظُ",
+       "reading": "za zi zu",
+       "makhraj": [
+        "taraf_al_lisan_thdhz"
+       ]
+      },
+      {
+       "id": "harakaat-ain",
+       "text": "عَ  عِ  عُ",
+       "reading": "'a 'i 'u",
+       "makhraj": [
+        "wasat_al_halq"
+       ]
+      },
+      {
+       "id": "harakaat-ghain",
+       "text": "غَ  غِ  غُ",
+       "reading": "gha ghi ghu",
+       "makhraj": [
+        "adnal_halq"
+       ]
+      },
+      {
+       "id": "harakaat-faa",
+       "text": "فَ  فِ  فُ",
+       "reading": "fa fi fu",
+       "makhraj": [
+        "batn_ush_shafah"
+       ]
+      },
+      {
+       "id": "harakaat-qaaf",
+       "text": "قَ  قِ  قُ",
+       "reading": "qa qi qu",
+       "makhraj": [
+        "aqsal_lisan_qaf"
+       ]
+      },
+      {
+       "id": "harakaat-kaaf",
+       "text": "كَ  كِ  كُ",
+       "reading": "ka ki ku",
+       "makhraj": [
+        "aqsal_lisan_kaf"
+       ]
+      },
+      {
+       "id": "harakaat-laam",
+       "text": "لَ  لِ  لُ",
+       "reading": "la li lu",
+       "makhraj": [
+        "taraf_al_lisan_lam"
+       ]
+      },
+      {
+       "id": "harakaat-meem",
+       "text": "مَ  مِ  مُ",
+       "reading": "ma mi mu",
+       "makhraj": [
+        "ash_shafatain"
+       ]
+      },
+      {
+       "id": "harakaat-noon",
+       "text": "نَ  نِ  نُ",
+       "reading": "na ni nu",
+       "makhraj": [
+        "taraf_al_lisan_noon"
+       ]
+      },
+      {
+       "id": "harakaat-waw",
+       "text": "وَ  وِ  وُ",
+       "reading": "wa wi wu",
+       "makhraj": [
+        "ash_shafatain"
+       ]
+      },
+      {
+       "id": "harakaat-haa",
+       "text": "هَ  هِ  هُ",
+       "reading": "ha hi hu",
+       "makhraj": [
+        "aqsal_halq"
+       ]
+      },
+      {
+       "id": "harakaat-yaa",
+       "text": "يَ  يِ  يُ",
+       "reading": "ya yi yu",
+       "makhraj": [
+        "wasat_al_lisan"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "tanween",
+     "number": 5,
+     "mashq": false,
+     "title": "Tanween",
+     "subtitle": "Double vowels",
+     "intro": "Two zabar read an, two zer in, two pesh un.",
+     "say": "Say it as the Qari does.",
+     "items": [
+      {
+       "id": "tanween-alif",
+       "text": "أً  إٍ  أٌ",
+       "reading": "an in un",
+       "makhraj": [
+        "jawf"
+       ]
+      },
+      {
+       "id": "tanween-baa",
+       "text": "بً  بٍ  بٌ",
+       "reading": "ban bin bun",
+       "makhraj": [
+        "ash_shafatain"
+       ]
+      },
+      {
+       "id": "tanween-taa",
+       "text": "تً  تٍ  تٌ",
+       "reading": "tan tin tun",
+       "makhraj": [
+        "taraf_al_lisan_tdt"
+       ]
+      },
+      {
+       "id": "tanween-thaa",
+       "text": "ثً  ثٍ  ثٌ",
+       "reading": "than thin thun",
+       "makhraj": [
+        "taraf_al_lisan_thdhz"
+       ]
+      },
+      {
+       "id": "tanween-jeem",
+       "text": "جً  جٍ  جٌ",
+       "reading": "jan jin jun",
+       "makhraj": [
+        "wasat_al_lisan"
+       ]
+      },
+      {
+       "id": "tanween-hhaa",
+       "text": "حً  حٍ  حٌ",
+       "reading": "han hin hun",
+       "makhraj": [
+        "wasat_al_halq"
+       ]
+      },
+      {
+       "id": "tanween-khaa",
+       "text": "خً  خٍ  خٌ",
+       "reading": "khan khin khun",
+       "makhraj": [
+        "adnal_halq"
+       ]
+      },
+      {
+       "id": "tanween-daal",
+       "text": "دً  دٍ  دٌ",
+       "reading": "dan din dun",
+       "makhraj": [
+        "taraf_al_lisan_tdt"
+       ]
+      },
+      {
+       "id": "tanween-dhaal",
+       "text": "ذً  ذٍ  ذٌ",
+       "reading": "dhan dhin dhun",
+       "makhraj": [
+        "taraf_al_lisan_thdhz"
+       ]
+      },
+      {
+       "id": "tanween-raa",
+       "text": "رً  رٍ  رٌ",
+       "reading": "ran rin run",
+       "makhraj": [
+        "taraf_al_lisan_reh"
+       ]
+      },
+      {
+       "id": "tanween-zaay",
+       "text": "زً  زٍ  زٌ",
+       "reading": "zan zin zun",
+       "makhraj": [
+        "taraf_al_lisan_szs"
+       ]
+      },
+      {
+       "id": "tanween-seen",
+       "text": "سً  سٍ  سٌ",
+       "reading": "san sin sun",
+       "makhraj": [
+        "taraf_al_lisan_szs"
+       ]
+      },
+      {
+       "id": "tanween-sheen",
+       "text": "شً  شٍ  شٌ",
+       "reading": "shan shin shun",
+       "makhraj": [
+        "wasat_al_lisan"
+       ]
+      },
+      {
+       "id": "tanween-saad",
+       "text": "صً  صٍ  صٌ",
+       "reading": "san sin sun",
+       "makhraj": [
+        "taraf_al_lisan_szs"
+       ]
+      },
+      {
+       "id": "tanween-daad",
+       "text": "ضً  ضٍ  ضٌ",
+       "reading": "dan din dun",
+       "makhraj": [
+        "janib_al_lisan"
+       ]
+      },
+      {
+       "id": "tanween-ttaa",
+       "text": "طً  طٍ  طٌ",
+       "reading": "tan tin tun",
+       "makhraj": [
+        "taraf_al_lisan_tdt"
+       ]
+      },
+      {
+       "id": "tanween-zzaa",
+       "text": "ظً  ظٍ  ظٌ",
+       "reading": "zan zin zun",
+       "makhraj": [
+        "taraf_al_lisan_thdhz"
+       ]
+      },
+      {
+       "id": "tanween-ain",
+       "text": "عً  عٍ  عٌ",
+       "reading": "'an 'in 'un",
+       "makhraj": [
+        "wasat_al_halq"
+       ]
+      },
+      {
+       "id": "tanween-ghain",
+       "text": "غً  غٍ  غٌ",
+       "reading": "ghan ghin ghun",
+       "makhraj": [
+        "adnal_halq"
+       ]
+      },
+      {
+       "id": "tanween-faa",
+       "text": "فً  فٍ  فٌ",
+       "reading": "fan fin fun",
+       "makhraj": [
+        "batn_ush_shafah"
+       ]
+      },
+      {
+       "id": "tanween-qaaf",
+       "text": "قً  قٍ  قٌ",
+       "reading": "qan qin qun",
+       "makhraj": [
+        "aqsal_lisan_qaf"
+       ]
+      },
+      {
+       "id": "tanween-kaaf",
+       "text": "كً  كٍ  كٌ",
+       "reading": "kan kin kun",
+       "makhraj": [
+        "aqsal_lisan_kaf"
+       ]
+      },
+      {
+       "id": "tanween-laam",
+       "text": "لً  لٍ  لٌ",
+       "reading": "lan lin lun",
+       "makhraj": [
+        "taraf_al_lisan_lam"
+       ]
+      },
+      {
+       "id": "tanween-meem",
+       "text": "مً  مٍ  مٌ",
+       "reading": "man min mun",
+       "makhraj": [
+        "ash_shafatain"
+       ]
+      },
+      {
+       "id": "tanween-noon",
+       "text": "نً  نٍ  نٌ",
+       "reading": "nan nin nun",
+       "makhraj": [
+        "taraf_al_lisan_noon"
+       ]
+      },
+      {
+       "id": "tanween-waw",
+       "text": "وً  وٍ  وٌ",
+       "reading": "wan win wun",
+       "makhraj": [
+        "ash_shafatain"
+       ]
+      },
+      {
+       "id": "tanween-haa",
+       "text": "هً  هٍ  هٌ",
+       "reading": "han hin hun",
+       "makhraj": [
+        "aqsal_halq"
+       ]
+      },
+      {
+       "id": "tanween-yaa",
+       "text": "يً  يٍ  يٌ",
+       "reading": "yan yin yun",
+       "makhraj": [
+        "wasat_al_lisan"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "khari",
+     "number": 6,
+     "mashq": false,
+     "title": "Khari harakaat",
+     "subtitle": "Standing vowels",
+     "intro": "The standing zabar, zer and pesh are held for two counts.",
+     "say": "Say it as the Qari does.",
+     "items": [
+      {
+       "id": "khari-alif",
+       "text": "أٰ  إٖ  أٗ",
+       "reading": "aa ee oo",
+       "makhraj": [
+        "jawf"
+       ]
+      },
+      {
+       "id": "khari-baa",
+       "text": "بٰ  بٖ  بٗ",
+       "reading": "baa bee boo",
+       "makhraj": [
+        "ash_shafatain"
+       ]
+      },
+      {
+       "id": "khari-taa",
+       "text": "تٰ  تٖ  تٗ",
+       "reading": "taa tee too",
+       "makhraj": [
+        "taraf_al_lisan_tdt"
+       ]
+      },
+      {
+       "id": "khari-thaa",
+       "text": "ثٰ  ثٖ  ثٗ",
+       "reading": "thaa thee thoo",
+       "makhraj": [
+        "taraf_al_lisan_thdhz"
+       ]
+      },
+      {
+       "id": "khari-jeem",
+       "text": "جٰ  جٖ  جٗ",
+       "reading": "jaa jee joo",
+       "makhraj": [
+        "wasat_al_lisan"
+       ]
+      },
+      {
+       "id": "khari-hhaa",
+       "text": "حٰ  حٖ  حٗ",
+       "reading": "haa hee hoo",
+       "makhraj": [
+        "wasat_al_halq"
+       ]
+      },
+      {
+       "id": "khari-khaa",
+       "text": "خٰ  خٖ  خٗ",
+       "reading": "khaa khee khoo",
+       "makhraj": [
+        "adnal_halq"
+       ]
+      },
+      {
+       "id": "khari-daal",
+       "text": "دٰ  دٖ  دٗ",
+       "reading": "daa dee doo",
+       "makhraj": [
+        "taraf_al_lisan_tdt"
+       ]
+      },
+      {
+       "id": "khari-dhaal",
+       "text": "ذٰ  ذٖ  ذٗ",
+       "reading": "dhaa dhee dhoo",
+       "makhraj": [
+        "taraf_al_lisan_thdhz"
+       ]
+      },
+      {
+       "id": "khari-raa",
+       "text": "رٰ  رٖ  رٗ",
+       "reading": "raa ree roo",
+       "makhraj": [
+        "taraf_al_lisan_reh"
+       ]
+      },
+      {
+       "id": "khari-zaay",
+       "text": "زٰ  زٖ  زٗ",
+       "reading": "zaa zee zoo",
+       "makhraj": [
+        "taraf_al_lisan_szs"
+       ]
+      },
+      {
+       "id": "khari-seen",
+       "text": "سٰ  سٖ  سٗ",
+       "reading": "saa see soo",
+       "makhraj": [
+        "taraf_al_lisan_szs"
+       ]
+      },
+      {
+       "id": "khari-sheen",
+       "text": "شٰ  شٖ  شٗ",
+       "reading": "shaa shee shoo",
+       "makhraj": [
+        "wasat_al_lisan"
+       ]
+      },
+      {
+       "id": "khari-saad",
+       "text": "صٰ  صٖ  صٗ",
+       "reading": "saa see soo",
+       "makhraj": [
+        "taraf_al_lisan_szs"
+       ]
+      },
+      {
+       "id": "khari-daad",
+       "text": "ضٰ  ضٖ  ضٗ",
+       "reading": "daa dee doo",
+       "makhraj": [
+        "janib_al_lisan"
+       ]
+      },
+      {
+       "id": "khari-ttaa",
+       "text": "طٰ  طٖ  طٗ",
+       "reading": "taa tee too",
+       "makhraj": [
+        "taraf_al_lisan_tdt"
+       ]
+      },
+      {
+       "id": "khari-zzaa",
+       "text": "ظٰ  ظٖ  ظٗ",
+       "reading": "zaa zee zoo",
+       "makhraj": [
+        "taraf_al_lisan_thdhz"
+       ]
+      },
+      {
+       "id": "khari-ain",
+       "text": "عٰ  عٖ  عٗ",
+       "reading": "'aa 'ee 'oo",
+       "makhraj": [
+        "wasat_al_halq"
+       ]
+      },
+      {
+       "id": "khari-ghain",
+       "text": "غٰ  غٖ  غٗ",
+       "reading": "ghaa ghee ghoo",
+       "makhraj": [
+        "adnal_halq"
+       ]
+      },
+      {
+       "id": "khari-faa",
+       "text": "فٰ  فٖ  فٗ",
+       "reading": "faa fee foo",
+       "makhraj": [
+        "batn_ush_shafah"
+       ]
+      },
+      {
+       "id": "khari-qaaf",
+       "text": "قٰ  قٖ  قٗ",
+       "reading": "qaa qee qoo",
+       "makhraj": [
+        "aqsal_lisan_qaf"
+       ]
+      },
+      {
+       "id": "khari-kaaf",
+       "text": "كٰ  كٖ  كٗ",
+       "reading": "kaa kee koo",
+       "makhraj": [
+        "aqsal_lisan_kaf"
+       ]
+      },
+      {
+       "id": "khari-laam",
+       "text": "لٰ  لٖ  لٗ",
+       "reading": "laa lee loo",
+       "makhraj": [
+        "taraf_al_lisan_lam"
+       ]
+      },
+      {
+       "id": "khari-meem",
+       "text": "مٰ  مٖ  مٗ",
+       "reading": "maa mee moo",
+       "makhraj": [
+        "ash_shafatain"
+       ]
+      },
+      {
+       "id": "khari-noon",
+       "text": "نٰ  نٖ  نٗ",
+       "reading": "naa nee noo",
+       "makhraj": [
+        "taraf_al_lisan_noon"
+       ]
+      },
+      {
+       "id": "khari-waw",
+       "text": "وٰ  وٖ  وٗ",
+       "reading": "waa wee woo",
+       "makhraj": [
+        "ash_shafatain"
+       ]
+      },
+      {
+       "id": "khari-haa",
+       "text": "هٰ  هٖ  هٗ",
+       "reading": "haa hee hoo",
+       "makhraj": [
+        "aqsal_halq"
+       ]
+      },
+      {
+       "id": "khari-yaa",
+       "text": "يٰ  يٖ  يٗ",
+       "reading": "yaa yee yoo",
+       "makhraj": [
+        "wasat_al_lisan"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "mashq-2",
+     "number": null,
+     "mashq": true,
+     "title": "Mashq",
+     "subtitle": "Practise the stage",
+     "intro": "Short words with zabar, zer, pesh and tanween.",
+     "say": "Say the word, as the Qari does.",
+     "items": [
+      {
+       "id": "mashq2-khalaqa",
+       "text": "خَلَقَ",
+       "reading": "khalaqa",
+       "makhraj": [
+        "adnal_halq"
+       ]
+      },
+      {
+       "id": "mashq2-kataba",
+       "text": "كَتَبَ",
+       "reading": "kataba",
+       "makhraj": [
+        "aqsal_lisan_kaf"
+       ]
+      },
+      {
+       "id": "mashq2-dhahaba",
+       "text": "ذَهَبَ",
+       "reading": "dhahaba",
+       "makhraj": [
+        "taraf_al_lisan_thdhz"
+       ]
+      },
+      {
+       "id": "mashq2-jaala",
+       "text": "جَعَلَ",
+       "reading": "ja'ala",
+       "makhraj": [
+        "wasat_al_lisan"
+       ]
+      },
+      {
+       "id": "mashq2-nasara",
+       "text": "نَصَرَ",
+       "reading": "nasara",
+       "makhraj": [
+        "taraf_al_lisan_noon"
+       ]
+      },
+      {
+       "id": "mashq2-fataha",
+       "text": "فَتَحَ",
+       "reading": "fataha",
+       "makhraj": [
+        "batn_ush_shafah"
+       ]
+      },
+      {
+       "id": "mashq2-alima",
+       "text": "عَلِمَ",
+       "reading": "'alima",
+       "makhraj": [
+        "wasat_al_halq"
+       ]
+      },
+      {
+       "id": "mashq2-hasiba",
+       "text": "حَسِبَ",
+       "reading": "hasiba",
+       "makhraj": [
+        "wasat_al_halq"
+       ]
+      },
+      {
+       "id": "mashq2-kutiba",
+       "text": "كُتِبَ",
+       "reading": "kutiba",
+       "makhraj": [
+        "aqsal_lisan_kaf"
+       ]
+      },
+      {
+       "id": "mashq2-rusulun",
+       "text": "رُسُلٌ",
+       "reading": "rusulun",
+       "makhraj": [
+        "taraf_al_lisan_reh"
+       ]
+      },
+      {
+       "id": "mashq2-kutubun",
+       "text": "كُتُبٌ",
+       "reading": "kutubun",
+       "makhraj": [
+        "aqsal_lisan_kaf"
+       ]
+      },
+      {
+       "id": "mashq2-ahadun",
+       "text": "أَحَدٌ",
+       "reading": "ahadun",
+       "makhraj": [
+        "aqsal_halq"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "madd-leen",
+   "title": "Madd and Leen",
+   "label": "Stage 3",
+   "lessons": [
+    {
+     "id": "madda",
+     "number": 7,
+     "mashq": false,
+     "title": "Huroof-e-madda",
+     "subtitle": "Letters that lengthen",
+     "intro": "Alif after zabar, yaa after zer and waw after pesh lengthen the sound to two counts.",
+     "say": "Say it as the Qari does.",
+     "items": [
+      {
+       "id": "madda-alif",
+       "text": "آ  إِي  أُو",
+       "reading": "aa ee oo",
+       "rule": "madd",
+       "counts": 2
+      },
+      {
+       "id": "madda-baa",
+       "text": "بَا  بِي  بُو",
+       "reading": "baa bee boo",
+       "rule": "madd",
+       "counts": 2
+      },
+      {
+       "id": "madda-taa",
+       "text": "تَا  تِي  تُو",
+       "reading": "taa tee too",
+       "rule": "madd",
+       "counts": 2
+      },
+      {
+       "id": "madda-thaa",
+       "text": "ثَا  ثِي  ثُو",
+       "reading": "thaa thee thoo",
+       "rule": "madd",
+       "counts": 2
+      },
+      {
+       "id": "madda-jeem",
+       "text": "جَا  جِي  جُو",
+       "reading": "jaa jee joo",
+       "rule": "madd",
+       "counts": 2
+      },
+      {
+       "id": "madda-hhaa",
+       "text": "حَا  حِي  حُو",
+       "reading": "haa hee hoo",
+       "rule": "madd",
+       "counts": 2
+      },
+      {
+       "id": "madda-khaa",
+       "text": "خَا  خِي  خُو",
+       "reading": "khaa khee khoo",
+       "rule": "madd",
+       "counts": 2
+      },
+      {
+       "id": "madda-daal",
+       "text": "دَا  دِي  دُو",
+       "reading": "daa dee doo",
+       "rule": "madd",
+       "counts": 2
+      },
+      {
+       "id": "madda-dhaal",
+       "text": "ذَا  ذِي  ذُو",
+       "reading": "dhaa dhee dhoo",
+       "rule": "madd",
+       "counts": 2
+      },
+      {
+       "id": "madda-raa",
+       "text": "رَا  رِي  رُو",
+       "reading": "raa ree roo",
+       "rule": "madd",
+       "counts": 2
+      },
+      {
+       "id": "madda-zaay",
+       "text": "زَا  زِي  زُو",
+       "reading": "zaa zee zoo",
+       "rule": "madd",
+       "counts": 2
+      },
+      {
+       "id": "madda-seen",
+       "text": "سَا  سِي  سُو",
+       "reading": "saa see soo",
+       "rule": "madd",
+       "counts": 2
+      },
+      {
+       "id": "madda-sheen",
+       "text": "شَا  شِي  شُو",
+       "reading": "shaa shee shoo",
+       "rule": "madd",
+       "counts": 2
+      },
+      {
+       "id": "madda-saad",
+       "text": "صَا  صِي  صُو",
+       "reading": "saa see soo",
+       "rule": "madd",
+       "counts": 2
+      },
+      {
+       "id": "madda-daad",
+       "text": "ضَا  ضِي  ضُو",
+       "reading": "daa dee doo",
+       "rule": "madd",
+       "counts": 2
+      },
+      {
+       "id": "madda-ttaa",
+       "text": "طَا  طِي  طُو",
+       "reading": "taa tee too",
+       "rule": "madd",
+       "counts": 2
+      },
+      {
+       "id": "madda-zzaa",
+       "text": "ظَا  ظِي  ظُو",
+       "reading": "zaa zee zoo",
+       "rule": "madd",
+       "counts": 2
+      },
+      {
+       "id": "madda-ain",
+       "text": "عَا  عِي  عُو",
+       "reading": "'aa 'ee 'oo",
+       "rule": "madd",
+       "counts": 2
+      },
+      {
+       "id": "madda-ghain",
+       "text": "غَا  غِي  غُو",
+       "reading": "ghaa ghee ghoo",
+       "rule": "madd",
+       "counts": 2
+      },
+      {
+       "id": "madda-faa",
+       "text": "فَا  فِي  فُو",
+       "reading": "faa fee foo",
+       "rule": "madd",
+       "counts": 2
+      },
+      {
+       "id": "madda-qaaf",
+       "text": "قَا  قِي  قُو",
+       "reading": "qaa qee qoo",
+       "rule": "madd",
+       "counts": 2
+      },
+      {
+       "id": "madda-kaaf",
+       "text": "كَا  كِي  كُو",
+       "reading": "kaa kee koo",
+       "rule": "madd",
+       "counts": 2
+      },
+      {
+       "id": "madda-laam",
+       "text": "لَا  لِي  لُو",
+       "reading": "laa lee loo",
+       "rule": "madd",
+       "counts": 2
+      },
+      {
+       "id": "madda-meem",
+       "text": "مَا  مِي  مُو",
+       "reading": "maa mee moo",
+       "rule": "madd",
+       "counts": 2
+      },
+      {
+       "id": "madda-noon",
+       "text": "نَا  نِي  نُو",
+       "reading": "naa nee noo",
+       "rule": "madd",
+       "counts": 2
+      },
+      {
+       "id": "madda-waw",
+       "text": "وَا  وِي  وُو",
+       "reading": "waa wee woo",
+       "rule": "madd",
+       "counts": 2
+      },
+      {
+       "id": "madda-haa",
+       "text": "هَا  هِي  هُو",
+       "reading": "haa hee hoo",
+       "rule": "madd",
+       "counts": 2
+      },
+      {
+       "id": "madda-yaa",
+       "text": "يَا  يِي  يُو",
+       "reading": "yaa yee yoo",
+       "rule": "madd",
+       "counts": 2
+      }
+     ]
+    },
+    {
+     "id": "leen",
+     "number": 8,
+     "mashq": false,
+     "title": "Huroof-e-leen",
+     "subtitle": "Soft letters",
+     "intro": "Waw and yaa with sukoon after a zabar are said softly.",
+     "say": "Say it as the Qari does.",
+     "items": [
+      {
+       "id": "leen-alif",
+       "text": "أَوْ  أَيْ",
+       "reading": "aw ay",
+       "makhraj": [
+        "jawf"
+       ]
+      },
+      {
+       "id": "leen-baa",
+       "text": "بَوْ  بَيْ",
+       "reading": "baw bay",
+       "makhraj": [
+        "ash_shafatain"
+       ]
+      },
+      {
+       "id": "leen-taa",
+       "text": "تَوْ  تَيْ",
+       "reading": "taw tay",
+       "makhraj": [
+        "taraf_al_lisan_tdt"
+       ]
+      },
+      {
+       "id": "leen-thaa",
+       "text": "ثَوْ  ثَيْ",
+       "reading": "thaw thay",
+       "makhraj": [
+        "taraf_al_lisan_thdhz"
+       ]
+      },
+      {
+       "id": "leen-jeem",
+       "text": "جَوْ  جَيْ",
+       "reading": "jaw jay",
+       "makhraj": [
+        "wasat_al_lisan"
+       ]
+      },
+      {
+       "id": "leen-hhaa",
+       "text": "حَوْ  حَيْ",
+       "reading": "haw hay",
+       "makhraj": [
+        "wasat_al_halq"
+       ]
+      },
+      {
+       "id": "leen-khaa",
+       "text": "خَوْ  خَيْ",
+       "reading": "khaw khay",
+       "makhraj": [
+        "adnal_halq"
+       ]
+      },
+      {
+       "id": "leen-daal",
+       "text": "دَوْ  دَيْ",
+       "reading": "daw day",
+       "makhraj": [
+        "taraf_al_lisan_tdt"
+       ]
+      },
+      {
+       "id": "leen-dhaal",
+       "text": "ذَوْ  ذَيْ",
+       "reading": "dhaw dhay",
+       "makhraj": [
+        "taraf_al_lisan_thdhz"
+       ]
+      },
+      {
+       "id": "leen-raa",
+       "text": "رَوْ  رَيْ",
+       "reading": "raw ray",
+       "makhraj": [
+        "taraf_al_lisan_reh"
+       ]
+      },
+      {
+       "id": "leen-zaay",
+       "text": "زَوْ  زَيْ",
+       "reading": "zaw zay",
+       "makhraj": [
+        "taraf_al_lisan_szs"
+       ]
+      },
+      {
+       "id": "leen-seen",
+       "text": "سَوْ  سَيْ",
+       "reading": "saw say",
+       "makhraj": [
+        "taraf_al_lisan_szs"
+       ]
+      },
+      {
+       "id": "leen-sheen",
+       "text": "شَوْ  شَيْ",
+       "reading": "shaw shay",
+       "makhraj": [
+        "wasat_al_lisan"
+       ]
+      },
+      {
+       "id": "leen-saad",
+       "text": "صَوْ  صَيْ",
+       "reading": "saw say",
+       "makhraj": [
+        "taraf_al_lisan_szs"
+       ]
+      },
+      {
+       "id": "leen-daad",
+       "text": "ضَوْ  ضَيْ",
+       "reading": "daw day",
+       "makhraj": [
+        "janib_al_lisan"
+       ]
+      },
+      {
+       "id": "leen-ttaa",
+       "text": "طَوْ  طَيْ",
+       "reading": "taw tay",
+       "makhraj": [
+        "taraf_al_lisan_tdt"
+       ]
+      },
+      {
+       "id": "leen-zzaa",
+       "text": "ظَوْ  ظَيْ",
+       "reading": "zaw zay",
+       "makhraj": [
+        "taraf_al_lisan_thdhz"
+       ]
+      },
+      {
+       "id": "leen-ain",
+       "text": "عَوْ  عَيْ",
+       "reading": "'aw 'ay",
+       "makhraj": [
+        "wasat_al_halq"
+       ]
+      },
+      {
+       "id": "leen-ghain",
+       "text": "غَوْ  غَيْ",
+       "reading": "ghaw ghay",
+       "makhraj": [
+        "adnal_halq"
+       ]
+      },
+      {
+       "id": "leen-faa",
+       "text": "فَوْ  فَيْ",
+       "reading": "faw fay",
+       "makhraj": [
+        "batn_ush_shafah"
+       ]
+      },
+      {
+       "id": "leen-qaaf",
+       "text": "قَوْ  قَيْ",
+       "reading": "qaw qay",
+       "makhraj": [
+        "aqsal_lisan_qaf"
+       ]
+      },
+      {
+       "id": "leen-kaaf",
+       "text": "كَوْ  كَيْ",
+       "reading": "kaw kay",
+       "makhraj": [
+        "aqsal_lisan_kaf"
+       ]
+      },
+      {
+       "id": "leen-laam",
+       "text": "لَوْ  لَيْ",
+       "reading": "law lay",
+       "makhraj": [
+        "taraf_al_lisan_lam"
+       ]
+      },
+      {
+       "id": "leen-meem",
+       "text": "مَوْ  مَيْ",
+       "reading": "maw may",
+       "makhraj": [
+        "ash_shafatain"
+       ]
+      },
+      {
+       "id": "leen-noon",
+       "text": "نَوْ  نَيْ",
+       "reading": "naw nay",
+       "makhraj": [
+        "taraf_al_lisan_noon"
+       ]
+      },
+      {
+       "id": "leen-waw",
+       "text": "وَوْ  وَيْ",
+       "reading": "waw way",
+       "makhraj": [
+        "ash_shafatain"
+       ]
+      },
+      {
+       "id": "leen-haa",
+       "text": "هَوْ  هَيْ",
+       "reading": "haw hay",
+       "makhraj": [
+        "aqsal_halq"
+       ]
+      },
+      {
+       "id": "leen-yaa",
+       "text": "يَوْ  يَيْ",
+       "reading": "yaw yay",
+       "makhraj": [
+        "wasat_al_lisan"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "mashq-3",
+     "number": null,
+     "mashq": true,
+     "title": "Mashq",
+     "subtitle": "Practise the stage",
+     "intro": "Words from Al-Fatihah and the last surahs, with madd and leen.",
+     "say": "Say the word, as the Qari does.",
+     "items": [
+      {
+       "id": "mashq3-maliki",
+       "quran": {
+        "surah": 1,
+        "ayah": 4,
+        "word": 0,
+        "count": 1
+       },
+       "audio": "word",
+       "reading": "maaliki",
+       "rule": "madd",
+       "note": "Natural madd: two counts.",
+       "text": "مَٰلِكِ"
+      },
+      {
+       "id": "mashq3-nastain",
+       "quran": {
+        "surah": 1,
+        "ayah": 5,
+        "word": 3,
+        "count": 1
+       },
+       "audio": "word",
+       "reading": "nasta'eenu",
+       "rule": "madd",
+       "text": "نَسۡتَعِينُ"
+      },
+      {
+       "id": "mashq3-alamin",
+       "quran": {
+        "surah": 1,
+        "ayah": 2,
+        "word": 3,
+        "count": 1
+       },
+       "audio": "word",
+       "reading": "al-'aalameen",
+       "rule": "madd",
+       "text": "ٱلۡعَٰلَمِينَ"
+      },
+      {
+       "id": "mashq3-sudur",
+       "quran": {
+        "surah": 114,
+        "ayah": 5,
+        "word": 3,
+        "count": 1
+       },
+       "audio": "word",
+       "reading": "sudoori",
+       "rule": "madd",
+       "text": "صُدُورِ"
+      },
+      {
+       "id": "mashq3-quraysh",
+       "quran": {
+        "surah": 106,
+        "ayah": 1,
+        "word": 1,
+        "count": 1
+       },
+       "audio": "word",
+       "reading": "quraysh",
+       "makhraj": [
+        "wasat_al_lisan"
+       ],
+       "note": "Leen: the yaa after a fatha, said softly.",
+       "text": "قُرَيۡشٍ"
+      },
+      {
+       "id": "mashq3-bayt",
+       "quran": {
+        "surah": 106,
+        "ayah": 3,
+        "word": 3,
+        "count": 1
+       },
+       "audio": "word",
+       "reading": "al-bayt",
+       "makhraj": [
+        "wasat_al_lisan"
+       ],
+       "text": "ٱلۡبَيۡتِ"
+      },
+      {
+       "id": "mashq3-khawf",
+       "quran": {
+        "surah": 106,
+        "ayah": 4,
+        "word": 6,
+        "count": 1
+       },
+       "audio": "word",
+       "reading": "khawf",
+       "makhraj": [
+        "ash_shafatain"
+       ],
+       "text": "خَوۡفِۭ"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sukoon-tashdeed",
+   "title": "Sukoon and Tashdeed",
+   "label": "Stage 4",
+   "lessons": [
+    {
+     "id": "jazm",
+     "number": 9,
+     "mashq": false,
+     "title": "Jazm",
+     "subtitle": "The resting letter",
+     "intro": "A letter with jazm (sukoon) joins the vowel before it.",
+     "say": "Say it as the Qari does.",
+     "items": [
+      {
+       "id": "jazm-baa",
+       "text": "أَبْ  إِبْ  أُبْ",
+       "reading": "ab ib ub",
+       "makhraj": [
+        "ash_shafatain"
+       ]
+      },
+      {
+       "id": "jazm-taa",
+       "text": "أَتْ  إِتْ  أُتْ",
+       "reading": "at it ut",
+       "makhraj": [
+        "taraf_al_lisan_tdt"
+       ]
+      },
+      {
+       "id": "jazm-thaa",
+       "text": "أَثْ  إِثْ  أُثْ",
+       "reading": "ath ith uth",
+       "makhraj": [
+        "taraf_al_lisan_thdhz"
+       ]
+      },
+      {
+       "id": "jazm-jeem",
+       "text": "أَجْ  إِجْ  أُجْ",
+       "reading": "aj ij uj",
+       "makhraj": [
+        "wasat_al_lisan"
+       ]
+      },
+      {
+       "id": "jazm-hhaa",
+       "text": "أَحْ  إِحْ  أُحْ",
+       "reading": "ah ih uh",
+       "makhraj": [
+        "wasat_al_halq"
+       ]
+      },
+      {
+       "id": "jazm-khaa",
+       "text": "أَخْ  إِخْ  أُخْ",
+       "reading": "akh ikh ukh",
+       "makhraj": [
+        "adnal_halq"
+       ]
+      },
+      {
+       "id": "jazm-daal",
+       "text": "أَدْ  إِدْ  أُدْ",
+       "reading": "ad id ud",
+       "makhraj": [
+        "taraf_al_lisan_tdt"
+       ]
+      },
+      {
+       "id": "jazm-dhaal",
+       "text": "أَذْ  إِذْ  أُذْ",
+       "reading": "adh idh udh",
+       "makhraj": [
+        "taraf_al_lisan_thdhz"
+       ]
+      },
+      {
+       "id": "jazm-raa",
+       "text": "أَرْ  إِرْ  أُرْ",
+       "reading": "ar ir ur",
+       "makhraj": [
+        "taraf_al_lisan_reh"
+       ]
+      },
+      {
+       "id": "jazm-zaay",
+       "text": "أَزْ  إِزْ  أُزْ",
+       "reading": "az iz uz",
+       "makhraj": [
+        "taraf_al_lisan_szs"
+       ]
+      },
+      {
+       "id": "jazm-seen",
+       "text": "أَسْ  إِسْ  أُسْ",
+       "reading": "as is us",
+       "makhraj": [
+        "taraf_al_lisan_szs"
+       ]
+      },
+      {
+       "id": "jazm-sheen",
+       "text": "أَشْ  إِشْ  أُشْ",
+       "reading": "ash ish ush",
+       "makhraj": [
+        "wasat_al_lisan"
+       ]
+      },
+      {
+       "id": "jazm-saad",
+       "text": "أَصْ  إِصْ  أُصْ",
+       "reading": "as is us",
+       "makhraj": [
+        "taraf_al_lisan_szs"
+       ]
+      },
+      {
+       "id": "jazm-daad",
+       "text": "أَضْ  إِضْ  أُضْ",
+       "reading": "ad id ud",
+       "makhraj": [
+        "janib_al_lisan"
+       ]
+      },
+      {
+       "id": "jazm-ttaa",
+       "text": "أَطْ  إِطْ  أُطْ",
+       "reading": "at it ut",
+       "makhraj": [
+        "taraf_al_lisan_tdt"
+       ]
+      },
+      {
+       "id": "jazm-zzaa",
+       "text": "أَظْ  إِظْ  أُظْ",
+       "reading": "az iz uz",
+       "makhraj": [
+        "taraf_al_lisan_thdhz"
+       ]
+      },
+      {
+       "id": "jazm-ain",
+       "text": "أَعْ  إِعْ  أُعْ",
+       "reading": "a' i' u'",
+       "makhraj": [
+        "wasat_al_halq"
+       ]
+      },
+      {
+       "id": "jazm-ghain",
+       "text": "أَغْ  إِغْ  أُغْ",
+       "reading": "agh igh ugh",
+       "makhraj": [
+        "adnal_halq"
+       ]
+      },
+      {
+       "id": "jazm-faa",
+       "text": "أَفْ  إِفْ  أُفْ",
+       "reading": "af if uf",
+       "makhraj": [
+        "batn_ush_shafah"
+       ]
+      },
+      {
+       "id": "jazm-qaaf",
+       "text": "أَقْ  إِقْ  أُقْ",
+       "reading": "aq iq uq",
+       "makhraj": [
+        "aqsal_lisan_qaf"
+       ]
+      },
+      {
+       "id": "jazm-kaaf",
+       "text": "أَكْ  إِكْ  أُكْ",
+       "reading": "ak ik uk",
+       "makhraj": [
+        "aqsal_lisan_kaf"
+       ]
+      },
+      {
+       "id": "jazm-laam",
+       "text": "أَلْ  إِلْ  أُلْ",
+       "reading": "al il ul",
+       "makhraj": [
+        "taraf_al_lisan_lam"
+       ]
+      },
+      {
+       "id": "jazm-meem",
+       "text": "أَمْ  إِمْ  أُمْ",
+       "reading": "am im um",
+       "makhraj": [
+        "ash_shafatain"
+       ]
+      },
+      {
+       "id": "jazm-noon",
+       "text": "أَنْ  إِنْ  أُنْ",
+       "reading": "an in un",
+       "makhraj": [
+        "taraf_al_lisan_noon"
+       ]
+      },
+      {
+       "id": "jazm-waw",
+       "text": "أَوْ  إِوْ  أُوْ",
+       "reading": "aw iw uw",
+       "makhraj": [
+        "ash_shafatain"
+       ]
+      },
+      {
+       "id": "jazm-haa",
+       "text": "أَهْ  إِهْ  أُهْ",
+       "reading": "ah ih uh",
+       "makhraj": [
+        "aqsal_halq"
+       ]
+      },
+      {
+       "id": "jazm-yaa",
+       "text": "أَيْ  إِيْ  أُيْ",
+       "reading": "ay iy uy",
+       "makhraj": [
+        "wasat_al_lisan"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "tashdeed",
+     "number": 10,
+     "mashq": false,
+     "title": "Tashdeed",
+     "subtitle": "The doubled letter",
+     "intro": "A letter with tashdeed is said twice: once resting, once with its vowel.",
+     "say": "Say it as the Qari does.",
+     "items": [
+      {
+       "id": "tashdeed-baa",
+       "text": "أَبَّ  إِبِّ  أُبُّ",
+       "reading": "abba ibbi ubbu",
+       "makhraj": [
+        "ash_shafatain"
+       ]
+      },
+      {
+       "id": "tashdeed-taa",
+       "text": "أَتَّ  إِتِّ  أُتُّ",
+       "reading": "atta itti uttu",
+       "makhraj": [
+        "taraf_al_lisan_tdt"
+       ]
+      },
+      {
+       "id": "tashdeed-thaa",
+       "text": "أَثَّ  إِثِّ  أُثُّ",
+       "reading": "aththa iththi uththu",
+       "makhraj": [
+        "taraf_al_lisan_thdhz"
+       ]
+      },
+      {
+       "id": "tashdeed-jeem",
+       "text": "أَجَّ  إِجِّ  أُجُّ",
+       "reading": "ajja ijji ujju",
+       "makhraj": [
+        "wasat_al_lisan"
+       ]
+      },
+      {
+       "id": "tashdeed-hhaa",
+       "text": "أَحَّ  إِحِّ  أُحُّ",
+       "reading": "ahha ihhi uhhu",
+       "makhraj": [
+        "wasat_al_halq"
+       ]
+      },
+      {
+       "id": "tashdeed-khaa",
+       "text": "أَخَّ  إِخِّ  أُخُّ",
+       "reading": "akhkha ikhkhi ukhkhu",
+       "makhraj": [
+        "adnal_halq"
+       ]
+      },
+      {
+       "id": "tashdeed-daal",
+       "text": "أَدَّ  إِدِّ  أُدُّ",
+       "reading": "adda iddi uddu",
+       "makhraj": [
+        "taraf_al_lisan_tdt"
+       ]
+      },
+      {
+       "id": "tashdeed-dhaal",
+       "text": "أَذَّ  إِذِّ  أُذُّ",
+       "reading": "adhdha idhdhi udhdhu",
+       "makhraj": [
+        "taraf_al_lisan_thdhz"
+       ]
+      },
+      {
+       "id": "tashdeed-raa",
+       "text": "أَرَّ  إِرِّ  أُرُّ",
+       "reading": "arra irri urru",
+       "makhraj": [
+        "taraf_al_lisan_reh"
+       ]
+      },
+      {
+       "id": "tashdeed-zaay",
+       "text": "أَزَّ  إِزِّ  أُزُّ",
+       "reading": "azza izzi uzzu",
+       "makhraj": [
+        "taraf_al_lisan_szs"
+       ]
+      },
+      {
+       "id": "tashdeed-seen",
+       "text": "أَسَّ  إِسِّ  أُسُّ",
+       "reading": "assa issi ussu",
+       "makhraj": [
+        "taraf_al_lisan_szs"
+       ]
+      },
+      {
+       "id": "tashdeed-sheen",
+       "text": "أَشَّ  إِشِّ  أُشُّ",
+       "reading": "ashsha ishshi ushshu",
+       "makhraj": [
+        "wasat_al_lisan"
+       ]
+      },
+      {
+       "id": "tashdeed-saad",
+       "text": "أَصَّ  إِصِّ  أُصُّ",
+       "reading": "assa issi ussu",
+       "makhraj": [
+        "taraf_al_lisan_szs"
+       ]
+      },
+      {
+       "id": "tashdeed-daad",
+       "text": "أَضَّ  إِضِّ  أُضُّ",
+       "reading": "adda iddi uddu",
+       "makhraj": [
+        "janib_al_lisan"
+       ]
+      },
+      {
+       "id": "tashdeed-ttaa",
+       "text": "أَطَّ  إِطِّ  أُطُّ",
+       "reading": "atta itti uttu",
+       "makhraj": [
+        "taraf_al_lisan_tdt"
+       ]
+      },
+      {
+       "id": "tashdeed-zzaa",
+       "text": "أَظَّ  إِظِّ  أُظُّ",
+       "reading": "azza izzi uzzu",
+       "makhraj": [
+        "taraf_al_lisan_thdhz"
+       ]
+      },
+      {
+       "id": "tashdeed-ain",
+       "text": "أَعَّ  إِعِّ  أُعُّ",
+       "reading": "a''a i''i u''u",
+       "makhraj": [
+        "wasat_al_halq"
+       ]
+      },
+      {
+       "id": "tashdeed-ghain",
+       "text": "أَغَّ  إِغِّ  أُغُّ",
+       "reading": "aghgha ighghi ughghu",
+       "makhraj": [
+        "adnal_halq"
+       ]
+      },
+      {
+       "id": "tashdeed-faa",
+       "text": "أَفَّ  إِفِّ  أُفُّ",
+       "reading": "affa iffi uffu",
+       "makhraj": [
+        "batn_ush_shafah"
+       ]
+      },
+      {
+       "id": "tashdeed-qaaf",
+       "text": "أَقَّ  إِقِّ  أُقُّ",
+       "reading": "aqqa iqqi uqqu",
+       "makhraj": [
+        "aqsal_lisan_qaf"
+       ]
+      },
+      {
+       "id": "tashdeed-kaaf",
+       "text": "أَكَّ  إِكِّ  أُكُّ",
+       "reading": "akka ikki ukku",
+       "makhraj": [
+        "aqsal_lisan_kaf"
+       ]
+      },
+      {
+       "id": "tashdeed-laam",
+       "text": "أَلَّ  إِلِّ  أُلُّ",
+       "reading": "alla illi ullu",
+       "makhraj": [
+        "taraf_al_lisan_lam"
+       ]
+      },
+      {
+       "id": "tashdeed-meem",
+       "text": "أَمَّ  إِمِّ  أُمُّ",
+       "reading": "amma immi ummu",
+       "rule": "ghunnah"
+      },
+      {
+       "id": "tashdeed-noon",
+       "text": "أَنَّ  إِنِّ  أُنُّ",
+       "reading": "anna inni unnu",
+       "rule": "ghunnah"
+      },
+      {
+       "id": "tashdeed-waw",
+       "text": "أَوَّ  إِوِّ  أُوُّ",
+       "reading": "awwa iwwi uwwu",
+       "makhraj": [
+        "ash_shafatain"
+       ]
+      },
+      {
+       "id": "tashdeed-haa",
+       "text": "أَهَّ  إِهِّ  أُهُّ",
+       "reading": "ahha ihhi uhhu",
+       "makhraj": [
+        "aqsal_halq"
+       ]
+      },
+      {
+       "id": "tashdeed-yaa",
+       "text": "أَيَّ  إِيِّ  أُيُّ",
+       "reading": "ayya iyyi uyyu",
+       "makhraj": [
+        "wasat_al_lisan"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "tashdeed-sukoon",
+     "number": 11,
+     "mashq": false,
+     "title": "Tashdeed with sukoon",
+     "subtitle": "Both together",
+     "intro": "Words from the Quran with a doubled letter and a resting letter.",
+     "say": "Say the word, as the Qari does.",
+     "items": [
+      {
+       "id": "tashsuk-tabbat",
+       "quran": {
+        "surah": 111,
+        "ayah": 1,
+        "word": 0,
+        "count": 1
+       },
+       "audio": "word",
+       "reading": "tabbat",
+       "text": "تَبَّتۡ"
+      },
+      {
+       "id": "tashsuk-inna-atayna",
+       "quran": {
+        "surah": 108,
+        "ayah": 1,
+        "word": 0,
+        "count": 2
+       },
+       "audio": "word",
+       "reading": "innaa a'taynaaka",
+       "text": "إِنَّآ أَعۡطَيۡنَٰكَ"
+      },
+      {
+       "id": "tashsuk-qul-auzu",
+       "quran": {
+        "surah": 113,
+        "ayah": 1,
+        "word": 0,
+        "count": 3
+       },
+       "audio": "word",
+       "reading": "qul a'oodhu birabbi",
+       "text": "قُلۡ أَعُوذُ بِرَبِّ"
+      },
+      {
+       "id": "tashsuk-min-sharri",
+       "quran": {
+        "surah": 113,
+        "ayah": 2,
+        "word": 0,
+        "count": 2
+       },
+       "audio": "word",
+       "reading": "min sharri",
+       "text": "مِن شَرِّ"
+      },
+      {
+       "id": "tashsuk-fasalli",
+       "quran": {
+        "surah": 108,
+        "ayah": 2,
+        "word": 0,
+        "count": 3
+       },
+       "audio": "word",
+       "reading": "fasalli lirabbika wanhar",
+       "text": "فَصَلِّ لِرَبِّكَ وَٱنۡحَرۡ"
+      }
+     ]
+    },
+    {
+     "id": "mashq-4",
+     "number": null,
+     "mashq": true,
+     "title": "Mashq",
+     "subtitle": "Practise the stage",
+     "intro": "Words from the last surahs with jazm and tashdeed.",
+     "say": "Say the word, as the Qari does.",
+     "items": [
+      {
+       "id": "mashq4-qul",
+       "quran": {
+        "surah": 112,
+        "ayah": 1,
+        "word": 0,
+        "count": 1
+       },
+       "audio": "word",
+       "reading": "qul",
+       "text": "قُلۡ"
+      },
+      {
+       "id": "mashq4-alhamdu",
+       "quran": {
+        "surah": 1,
+        "ayah": 2,
+        "word": 0,
+        "count": 1
+       },
+       "audio": "word",
+       "reading": "al-hamdu",
+       "text": "ٱلۡحَمۡدُ"
+      },
+      {
+       "id": "mashq4-thumma",
+       "quran": {
+        "surah": 102,
+        "ayah": 4,
+        "word": 0,
+        "count": 1
+       },
+       "audio": "word",
+       "reading": "thumma",
+       "rule": "ghunnah",
+       "text": "ثُمَّ"
+      },
+      {
+       "id": "mashq4-kalla",
+       "quran": {
+        "surah": 102,
+        "ayah": 3,
+        "word": 0,
+        "count": 1
+       },
+       "audio": "word",
+       "reading": "kallaa",
+       "text": "كـَلَّا"
+      },
+      {
+       "id": "mashq4-alqariah",
+       "quran": {
+        "surah": 101,
+        "ayah": 1,
+        "word": 0,
+        "count": 1
+       },
+       "audio": "word",
+       "reading": "al-qaari'ah",
+       "text": "ٱلۡقَارِعَةُ"
+      },
+      {
+       "id": "mashq4-wal-asr",
+       "quran": {
+        "surah": 103,
+        "ayah": 1,
+        "word": 0,
+        "count": 1
+       },
+       "audio": "word",
+       "reading": "wal-'asr",
+       "text": "وَٱلۡعَصۡرِ"
+      },
+      {
+       "id": "mashq4-yalid",
+       "quran": {
+        "surah": 112,
+        "ayah": 3,
+        "word": 1,
+        "count": 1
+       },
+       "audio": "word",
+       "reading": "yalid",
+       "rule": "qalqalah",
+       "text": "يَلِدۡ"
+      },
+      {
+       "id": "mashq4-assamad",
+       "quran": {
+        "surah": 112,
+        "ayah": 2,
+        "word": 1,
+        "count": 1
+       },
+       "audio": "word",
+       "reading": "as-samad",
+       "text": "ٱلصَّمَدُ"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "tajweed",
+   "title": "Tajweed rules",
+   "label": "Stage 5",
+   "lessons": [
+    {
+     "id": "izhar",
+     "number": 12,
+     "mashq": false,
+     "title": "Izhar",
+     "subtitle": "Noon sakin, said clearly",
+     "intro": "Before a throat letter, noon sakin and tanween are said clearly.",
+     "say": "Say the word, as the Qari does.",
+     "items": [
+      {
+       "id": "izhar-anamta",
+       "quran": {
+        "surah": 1,
+        "ayah": 7,
+        "word": 2,
+        "count": 1
+       },
+       "audio": "word",
+       "reading": "an'amta",
+       "makhraj": [
+        "taraf_al_lisan_noon"
+       ],
+       "note": "Noon sakin before ع: the noon is said clearly, no ghunnah.",
+       "text": "أَنۡعَمۡتَ"
+      },
+      {
+       "id": "izhar-anhu",
+       "quran": {
+        "surah": 111,
+        "ayah": 2,
+        "word": 2,
+        "count": 1
+       },
+       "audio": "word",
+       "reading": "'anhu",
+       "makhraj": [
+        "taraf_al_lisan_noon"
+       ],
+       "text": "عَنۡهُ"
+      },
+      {
+       "id": "izhar-man-khaffat",
+       "quran": {
+        "surah": 101,
+        "ayah": 8,
+        "word": 1,
+        "count": 2
+       },
+       "audio": "word",
+       "reading": "man khaffat",
+       "makhraj": [
+        "taraf_al_lisan_noon"
+       ],
+       "text": "مَنۡ خَفَّتۡ"
+      },
+      {
+       "id": "izhar-narun-hamiyah",
+       "quran": {
+        "surah": 101,
+        "ayah": 11,
+        "word": 0,
+        "count": 2
+       },
+       "audio": "word",
+       "reading": "naarun haamiyah",
+       "makhraj": [
+        "taraf_al_lisan_noon"
+       ],
+       "note": "Tanween before ح: said clearly.",
+       "text": "نَارٌ حَامِيَةُۢ"
+      }
+     ]
+    },
+    {
+     "id": "ikhfa",
+     "number": 13,
+     "mashq": false,
+     "title": "Ikhfa",
+     "subtitle": "Noon sakin, hidden",
+     "intro": "Before fifteen letters, the noon is hidden in the nose, with ghunnah.",
+     "say": "Say the word, as the Qari does.",
+     "items": [
+      {
+       "id": "ikhfa-insan",
+       "quran": {
+        "surah": 103,
+        "ayah": 2,
+        "word": 1,
+        "count": 1
+       },
+       "audio": "word",
+       "reading": "al-insaan",
+       "rule": "ikhfa",
+       "note": "Noon sakin before س: hidden in the nose.",
+       "text": "ٱلۡإِنسَٰنَ"
+      },
+      {
+       "id": "ikhfa-antum",
+       "quran": {
+        "surah": 109,
+        "ayah": 3,
+        "word": 1,
+        "count": 1
+       },
+       "audio": "word",
+       "reading": "antum",
+       "rule": "ikhfa",
+       "text": "أَنتُمۡ"
+      },
+      {
+       "id": "ikhfa-manfush",
+       "quran": {
+        "surah": 101,
+        "ayah": 5,
+        "word": 3,
+        "count": 1
+       },
+       "audio": "word",
+       "reading": "al-manfoosh",
+       "rule": "ikhfa",
+       "text": "ٱلۡمَنفُوشِ"
+      },
+      {
+       "id": "ikhfa-an-salatihim",
+       "quran": {
+        "surah": 107,
+        "ayah": 5,
+        "word": 2,
+        "count": 2
+       },
+       "audio": "word",
+       "reading": "'an salaatihim",
+       "rule": "ikhfa",
+       "text": "عَن صَلَاتِهِمۡ"
+      },
+      {
+       "id": "ikhfa-min-jui",
+       "quran": {
+        "surah": 106,
+        "ayah": 4,
+        "word": 2,
+        "count": 2
+       },
+       "audio": "word",
+       "reading": "min joo'",
+       "rule": "ikhfa",
+       "text": "مِّن جُوعٖ"
+      }
+     ]
+    },
+    {
+     "id": "idgham",
+     "number": 14,
+     "mashq": false,
+     "title": "Idgham",
+     "subtitle": "Noon sakin, merged",
+     "intro": "Before ي ر م ل و ن, the noon merges into the next letter.",
+     "say": "Say the word, as the Qari does.",
+     "items": [
+      {
+       "id": "idgham-amadin-mumaddadah",
+       "quran": {
+        "surah": 104,
+        "ayah": 9,
+        "word": 1,
+        "count": 2
+       },
+       "audio": "word",
+       "reading": "'amadim mumaddadah",
+       "rule": "idgham",
+       "note": "Tanween before م: merged, with ghunnah.",
+       "text": "عَمَدٖ مُّمَدَّدَةِۭ"
+      },
+      {
+       "id": "idgham-malan-wa-addadah",
+       "quran": {
+        "surah": 104,
+        "ayah": 2,
+        "word": 2,
+        "count": 2
+       },
+       "audio": "word",
+       "reading": "maalaw wa 'addadah",
+       "rule": "idgham",
+       "note": "Tanween before و: merged, with ghunnah.",
+       "text": "مَالٗا وَعَدَّدَهُۥ"
+      },
+      {
+       "id": "idgham-hablun-min",
+       "quran": {
+        "surah": 111,
+        "ayah": 5,
+        "word": 2,
+        "count": 2
+       },
+       "audio": "word",
+       "reading": "hablum mim",
+       "rule": "idgham",
+       "text": "حَبۡلٞ مِّن"
+      },
+      {
+       "id": "idgham-yakun-lahu",
+       "quran": {
+        "surah": 112,
+        "ayah": 4,
+        "word": 1,
+        "count": 2
+       },
+       "audio": "word",
+       "reading": "yakul lahu",
+       "rule": "idgham",
+       "note": "Noon before ل: merged without ghunnah.",
+       "text": "يَكُن لَّهُۥ"
+      }
+     ]
+    },
+    {
+     "id": "iqlab",
+     "number": 15,
+     "mashq": false,
+     "title": "Iqlab",
+     "subtitle": "Noon sakin, turned",
+     "intro": "Before ب, the noon turns to meem and the lips close.",
+     "say": "Say the word, as the Qari does.",
+     "items": [
+      {
+       "id": "iqlab-layunbadhanna",
+       "quran": {
+        "surah": 104,
+        "ayah": 4,
+        "word": 2,
+        "count": 1
+       },
+       "audio": "word",
+       "reading": "layumbadhanna",
+       "rule": "iqlab",
+       "note": "Noon sakin before ب: it turns to meem, the lips close, with ghunnah.",
+       "text": "لَيُنۢبَذَنَّ"
+      }
+     ]
+    },
+    {
+     "id": "meem-sakin",
+     "number": 16,
+     "mashq": false,
+     "title": "Meem sakin",
+     "subtitle": "Three ways",
+     "intro": "Meem sakin is hidden before ب, merged before م, and clear before the rest.",
+     "say": "Say the word, as the Qari does.",
+     "items": [
+      {
+       "id": "meem-tarmihim-bihijarah",
+       "quran": {
+        "surah": 105,
+        "ayah": 4,
+        "word": 0,
+        "count": 2
+       },
+       "audio": "word",
+       "reading": "tarmeehim bihijaarah",
+       "rule": "iqlab",
+       "note": "Ikhfa shafawi: meem sakin before ب, the lips close softly, with ghunnah.",
+       "text": "تَرۡمِيهِم بِحِجَارَةٖ"
+      },
+      {
+       "id": "meem-atamahum-min",
+       "quran": {
+        "surah": 106,
+        "ayah": 4,
+        "word": 1,
+        "count": 2
+       },
+       "audio": "word",
+       "reading": "at'amahum min",
+       "rule": "ghunnah",
+       "note": "Idgham shafawi: meem sakin before م, one meem with ghunnah.",
+       "text": "أَطۡعَمَهُم مِّن"
+      },
+      {
+       "id": "meem-lakum-dinukum",
+       "quran": {
+        "surah": 109,
+        "ayah": 6,
+        "word": 0,
+        "count": 2
+       },
+       "audio": "word",
+       "reading": "lakum deenukum",
+       "makhraj": [
+        "ash_shafatain"
+       ],
+       "note": "Izhar shafawi: meem sakin before any other letter, said clearly.",
+       "text": "لَكُمۡ دِينُكُمۡ"
+      }
+     ]
+    },
+    {
+     "id": "qalqalah",
+     "number": 17,
+     "mashq": false,
+     "title": "Qalqalah",
+     "subtitle": "The bounce",
+     "intro": "ق ط ب ج د with sukoon bounce as they are released.",
+     "say": "Say the word, as the Qari does.",
+     "items": [
+      {
+       "id": "qalqalah-ahad",
+       "quran": {
+        "surah": 112,
+        "ayah": 1,
+        "word": 3,
+        "count": 1
+       },
+       "audio": "word",
+       "reading": "ahad",
+       "rule": "qalqalah",
+       "note": "د at a stop: a strong bounce.",
+       "text": "أَحَدٌ"
+      },
+      {
+       "id": "qalqalah-falaq",
+       "quran": {
+        "surah": 113,
+        "ayah": 1,
+        "word": 3,
+        "count": 1
+       },
+       "audio": "word",
+       "reading": "al-falaq",
+       "rule": "qalqalah",
+       "text": "ٱلۡفَلَقِ"
+      },
+      {
+       "id": "qalqalah-lahab",
+       "quran": {
+        "surah": 111,
+        "ayah": 1,
+        "word": 3,
+        "count": 1
+       },
+       "audio": "word",
+       "reading": "lahab",
+       "rule": "qalqalah",
+       "text": "لَهَبٖ"
+      },
+      {
+       "id": "qalqalah-yajal",
+       "quran": {
+        "surah": 105,
+        "ayah": 2,
+        "word": 1,
+        "count": 1
+       },
+       "audio": "word",
+       "reading": "yaj'al",
+       "rule": "qalqalah",
+       "note": "ج sakin in the middle: a small bounce.",
+       "text": "يَجۡعَلۡ"
+      },
+      {
+       "id": "qalqalah-adraka",
+       "quran": {
+        "surah": 101,
+        "ayah": 3,
+        "word": 1,
+        "count": 1
+       },
+       "audio": "word",
+       "reading": "adraaka",
+       "rule": "qalqalah",
+       "text": "أَدۡرَىٰكَ"
+      }
+     ]
+    },
+    {
+     "id": "ghunnah",
+     "number": 18,
+     "mashq": false,
+     "title": "Ghunnah",
+     "subtitle": "Two counts in the nose",
+     "intro": "Noon and meem with shaddah are held for two counts in the nose.",
+     "say": "Say the word, as the Qari does.",
+     "items": [
+      {
+       "id": "ghunnah-inna",
+       "quran": {
+        "surah": 108,
+        "ayah": 3,
+        "word": 0,
+        "count": 1
+       },
+       "audio": "word",
+       "reading": "inna",
+       "rule": "ghunnah",
+       "note": "Noon with shaddah: held for two counts in the nose.",
+       "text": "إِنَّ"
+      },
+      {
+       "id": "ghunnah-annas",
+       "quran": {
+        "surah": 101,
+        "ayah": 4,
+        "word": 2,
+        "count": 1
+       },
+       "audio": "word",
+       "reading": "an-naas",
+       "rule": "ghunnah",
+       "text": "ٱلنَّاسُ"
+      },
+      {
+       "id": "ghunnah-thumma",
+       "quran": {
+        "surah": 102,
+        "ayah": 4,
+        "word": 0,
+        "count": 1
+       },
+       "audio": "word",
+       "reading": "thumma",
+       "rule": "ghunnah",
+       "note": "Meem with shaddah: two counts.",
+       "text": "ثُمَّ"
+      },
+      {
+       "id": "ghunnah-faummuhu",
+       "quran": {
+        "surah": 101,
+        "ayah": 9,
+        "word": 0,
+        "count": 1
+       },
+       "audio": "word",
+       "reading": "fa-ummuhu",
+       "rule": "ghunnah",
+       "text": "فَأُمُّهُۥ"
+      },
+      {
+       "id": "ghunnah-innaa",
+       "quran": {
+        "surah": 108,
+        "ayah": 1,
+        "word": 0,
+        "count": 1
+       },
+       "audio": "word",
+       "reading": "innaa",
+       "rule": "ghunnah",
+       "text": "إِنَّآ"
+      }
+     ]
+    },
+    {
+     "id": "madd",
+     "number": 19,
+     "mashq": false,
+     "title": "Madd",
+     "subtitle": "Two, four or six",
+     "intro": "How long a madd is held depends on what follows it.",
+     "say": "Say the word, as the Qari does.",
+     "items": [
+      {
+       "id": "madd-maliki",
+       "quran": {
+        "surah": 1,
+        "ayah": 4,
+        "word": 0,
+        "count": 1
+       },
+       "audio": "word",
+       "reading": "maaliki",
+       "rule": "madd",
+       "note": "Natural madd: two counts.",
+       "counts": 2,
+       "text": "مَٰلِكِ"
+      },
+      {
+       "id": "madd-jaa",
+       "quran": {
+        "surah": 110,
+        "ayah": 1,
+        "word": 1,
+        "count": 1
+       },
+       "audio": "word",
+       "reading": "jaa'a",
+       "rule": "madd",
+       "note": "Madd muttasil: hamzah in the same word, four or five counts.",
+       "counts": 4,
+       "text": "جَآءَ"
+      },
+      {
+       "id": "madd-dallin",
+       "quran": {
+        "surah": 1,
+        "ayah": 7,
+        "word": 8,
+        "count": 1
+       },
+       "audio": "word",
+       "reading": "ad-daalleen",
+       "rule": "madd",
+       "note": "Madd lazim: six counts.",
+       "counts": 6,
+       "text": "ٱلضَّآلِّينَ"
+      },
+      {
+       "id": "madd-alamin",
+       "quran": {
+        "surah": 1,
+        "ayah": 2,
+        "word": 3,
+        "count": 1
+       },
+       "audio": "word",
+       "reading": "al-'aalameen",
+       "rule": "madd",
+       "note": "At a stop: two, four or six counts.",
+       "counts": 6,
+       "text": "ٱلۡعَٰلَمِينَ"
+      }
+     ]
+    },
+    {
+     "id": "mashq-5",
+     "number": null,
+     "mashq": true,
+     "title": "Mashq",
+     "subtitle": "Practise the stage",
+     "intro": "Whole ayahs of Al-Ikhlas and Al-Kawthar.",
+     "say": "Recite it, as the Qari does.",
+     "items": [
+      {
+       "id": "mashq5-ikhlas-1",
+       "quran": {
+        "surah": 112,
+        "ayah": 1,
+        "word": 0,
+        "count": 4
+       },
+       "audio": "word",
+       "reading": "qul huwa allaahu ahad",
+       "text": "قُلۡ هُوَ ٱللَّهُ أَحَدٌ"
+      },
+      {
+       "id": "mashq5-ikhlas-2",
+       "quran": {
+        "surah": 112,
+        "ayah": 2,
+        "word": 0,
+        "count": 2
+       },
+       "audio": "word",
+       "reading": "allaahu s-samad",
+       "text": "ٱللَّهُ ٱلصَّمَدُ"
+      },
+      {
+       "id": "mashq5-ikhlas-3",
+       "quran": {
+        "surah": 112,
+        "ayah": 3,
+        "word": 0,
+        "count": 4
+       },
+       "audio": "word",
+       "reading": "lam yalid wa lam yoolad",
+       "text": "لَمۡ يَلِدۡ وَلَمۡ يُولَدۡ"
+      },
+      {
+       "id": "mashq5-ikhlas-4",
+       "quran": {
+        "surah": 112,
+        "ayah": 4,
+        "word": 0,
+        "count": 5
+       },
+       "audio": "word",
+       "reading": "wa lam yakul lahu kufuwan ahad",
+       "text": "وَلَمۡ يَكُن لَّهُۥ كُفُوًا أَحَدُۢ"
+      },
+      {
+       "id": "mashq5-kawthar-1",
+       "quran": {
+        "surah": 108,
+        "ayah": 1,
+        "word": 0,
+        "count": 3
+       },
+       "audio": "word",
+       "reading": "innaa a'taynaaka l-kawthar",
+       "text": "إِنَّآ أَعۡطَيۡنَٰكَ ٱلۡكَوۡثَرَ"
+      },
+      {
+       "id": "mashq5-kawthar-2",
+       "quran": {
+        "surah": 108,
+        "ayah": 2,
+        "word": 0,
+        "count": 3
+       },
+       "audio": "word",
+       "reading": "fasalli lirabbika wanhar",
+       "text": "فَصَلِّ لِرَبِّكَ وَٱنۡحَرۡ"
+      },
+      {
+       "id": "mashq5-kawthar-3",
+       "quran": {
+        "surah": 108,
+        "ayah": 3,
+        "word": 0,
+        "count": 4
+       },
+       "audio": "word",
+       "reading": "inna shaani'aka huwa l-abtar",
+       "text": "إِنَّ شَانِئَكَ هُوَ ٱلۡأَبۡتَرُ"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

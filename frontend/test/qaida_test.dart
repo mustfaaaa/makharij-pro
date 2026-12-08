@@ -1,0 +1,138 @@
+// The Noorani Qaida: its bundled lessons, the rule that opens them in order,
+// and the head diagram that shows where each letter is made.
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:frontend/data/makharij.dart';
+import 'package:frontend/features/qaida/data/qaida_content.dart';
+import 'package:frontend/features/qaida/data/qaida_service.dart';
+import 'package:frontend/shared/widgets/makhraj/makhraj_head.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late QaidaContent content;
+  setUpAll(() async => content = await QaidaContent.load());
+  final service = QaidaService.instance;
+
+  group('lessons', () {
+    test('load in the order of the book, every item written and unique', () {
+      expect(content.stages, hasLength(5));
+      expect(content.lessons.first.id, 'mufradaat');
+      expect(content.lessons.first.items, hasLength(29));
+      final ids = <String>{};
+      for (final lesson in content.lessons) {
+        expect(lesson.items, isNotEmpty, reason: lesson.id);
+        for (final item in lesson.items) {
+          expect(ids.add(item.id), isTrue, reason: 'duplicate ${item.id}');
+          expect(item.text.trim(), isNotEmpty, reason: item.id);
+          // Pause marks belong to a running ayah, never to a word taken out of it.
+          expect(RegExp('[ۖ-ۜ]').hasMatch(item.text), isFalse, reason: item.id);
+        }
+      }
+    });
+
+    test('every makhraj an item names is one the diagram can draw', () {
+      for (final item in content.lessons.expand((l) => l.items)) {
+        for (final id in item.makhraj) {
+          expect(makharij.containsKey(id), isTrue, reason: '${item.id} names $id');
+        }
+        if (item.rule != null && item.rule != 'izhar') {
+          expect(MakhrajSceneCaption.forRule(item.rule), isNotNull, reason: '${item.id} rule ${item.rule}');
+        }
+      }
+    });
+
+    test('Quran words come from the reciters the backend holds', () {
+      for (final item in content.lessons.expand((l) => l.items)) {
+        if (item.audio != QaidaAudioSource.word) continue;
+        final q = item.quran!;
+        expect(q.surah == 1 || (q.surah >= 101 && q.surah <= 114), isTrue, reason: item.id);
+      }
+    });
+  });
+
+  group('opening lessons', () {
+    QaidaLesson lesson(String id) => content.lesson(id)!;
+
+    test('a lesson with no Qari recordings yet does not hold the next back', () {
+      service.debugReset(audio: const {});
+      expect(service.accuracy(lesson('mufradaat')), isNull);
+      expect(service.isOpen(content, lesson('murakkabaat')), isTrue);
+      // Lessons of Quran words always have a recording, so the first of them
+      // (stage 3's mashq) is scored and gates the lesson after it.
+      expect(service.isOpen(content, lesson('mashq-3')), isTrue);
+      expect(service.accuracy(lesson('mashq-3')), 0);
+      expect(service.isOpen(content, lesson('jazm')), isFalse);
+    });
+
+    test('a scored lesson opens the next at 80% of its items matched', () {
+      final letters = lesson('mufradaat').items;
+      service.debugReset(audio: {for (final i in letters) i.id: '/media/qaida/${i.id}.mp3'});
+      expect(service.isOpen(content, lesson('murakkabaat')), isFalse);
+
+      // 23 of 29 is 79%: not yet.
+      service.debugReset(
+        audio: {for (final i in letters) i.id: '/media/qaida/${i.id}.mp3'},
+        best: {for (final i in letters.take(23)) i.id: 0.9},
+      );
+      expect(service.accuracy(lesson('mufradaat')), closeTo(23 / 29, 1e-9));
+      expect(service.isOpen(content, lesson('murakkabaat')), isFalse);
+
+      // 24 of 29 is 83%, and a take below the pass mark does not count.
+      service.debugReset(
+        audio: {for (final i in letters) i.id: '/media/qaida/${i.id}.mp3'},
+        best: {for (final i in letters.take(24)) i.id: 0.9, letters.last.id: 0.5},
+      );
+      expect(service.isOpen(content, lesson('murakkabaat')), isTrue);
+    });
+
+    test('Continue points at the first lesson still to do', () {
+      service.debugReset(audio: const {});
+      expect(service.started, isFalse);
+      expect(service.current(content).id, 'mufradaat');
+      service.debugReset(audio: const {}, visited: {'mufradaat', 'murakkabaat'});
+      expect(service.started, isTrue);
+      expect(service.current(content).id, 'muqattaat');
+    });
+  });
+
+  group('makhraj diagram', () {
+    for (final scene in MakhrajScene.values) {
+      testWidgets('draws ${scene.name} through a full cycle', (tester) async {
+        await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 260,
+                height: 360,
+                child: MakhrajHead(
+                  scene: scene,
+                  makhraj: scene == MakhrajScene.letter ? makharij.keys.toList() : const [],
+                  counts: scene == MakhrajScene.madd || scene == MakhrajScene.ghunnah ? 2 : null,
+                  legend: scene == MakhrajScene.areas,
+                ),
+              ),
+            ),
+          ),
+        ));
+        for (var i = 0; i < 40; i++) {
+          await tester.pump(const Duration(milliseconds: 250));
+        }
+        expect(tester.takeException(), isNull);
+        // Replace it, so its ticker is disposed before the test ends.
+        await tester.pumpWidget(const SizedBox());
+      });
+    }
+
+    testWidgets('shows a still frame when animations are off', (tester) async {
+      await tester.pumpWidget(const MediaQuery(
+        data: MediaQueryData(disableAnimations: true),
+        child: MaterialApp(home: Scaffold(body: MakhrajHead(scene: MakhrajScene.ghunnah, counts: 2))),
+      ));
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.hasRunningAnimations, isFalse);
+      expect(find.text('Hold for 2 counts'), findsOneWidget);
+    });
+  });
+}

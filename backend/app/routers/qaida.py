@@ -1,0 +1,138 @@
+"""Noorani Qaida: which Qari recordings exist, and how close a take is to one.
+
+No auth, like the Rattil router: a reference recording is nobody's personal
+data, and the comparison keeps nothing -- the take is compared in memory and
+dropped. The app keeps the learner's lesson progress itself.
+"""
+import io
+
+import librosa
+import numpy as np
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
+
+from .. import voice_compare
+from ..audio_quality import assess, decode_audio
+
+router = APIRouter()
+
+# A letter, a syllable or a word: a take longer than this is not one.
+MAX_TAKE_SEC = 10.0
+MAX_UPLOAD_BYTES = 4 * 1024 * 1024
+
+_REASON_MESSAGES = {
+    "no_speech": "Nothing was heard. Say it clearly, close to the phone, then tap when done.",
+    "too_quiet": "That was too quiet to compare. Hold the phone closer and try again.",
+    "too_long": "That take was longer than one letter or word. Say just this one, then tap when done.",
+    "clipped": "That take was too loud and distorted. Hold the phone a little further away.",
+}
+
+
+def _qaida_audio(request: Request):
+    return request.app.state.qaida_audio
+
+
+@router.get("/qaida/audio")
+async def list_qaida_audio(request: Request):
+    """Which lesson items have a Qari recording, with a playable URL for each.
+
+    Items not listed have no recording yet: the app shows that, and does not
+    score them.
+    """
+    base_url = str(request.base_url).rstrip("/")
+    available = _qaida_audio(request).available()
+    return {
+        "items": {item: f"{base_url}/media/qaida/{name}" for item, name in available.items()},
+        "pass_mark": voice_compare.PASS_MARK,
+    }
+
+
+def _reference_samples(request: Request, item_id: str | None, surah: int | None, ayah: int | None,
+                       word_index: int | None, word_count: int, qari_id: str) -> np.ndarray:
+    if item_id:
+        samples = _qaida_audio(request).samples(item_id)
+        if samples is None:
+            raise HTTPException(status_code=404,
+                                detail=f"No Qari recording has been added for '{item_id}' yet.")
+        return samples
+    if surah is None or ayah is None or word_index is None:
+        raise HTTPException(status_code=400,
+                            detail="Send either item_id, or surah, ayah and word_index.")
+    words = getattr(request.app.state, "reference_words", None)
+    if words is None:
+        raise HTTPException(status_code=503,
+                            detail="Reference audio isn't available on this server (phoneme model not loaded).")
+    if not words.has(qari_id, surah, ayah):
+        raise HTTPException(status_code=404,
+                            detail=f"No reference audio for {qari_id} surah {surah} ayah {ayah}.")
+    if not 1 <= word_count <= 8:
+        raise HTTPException(status_code=400, detail="word_count must be between 1 and 8.")
+    wav = words.word_wav(qari_id, surah, ayah, word_index, word_count)
+    if wav is None:
+        raise HTTPException(status_code=404,
+                            detail=f"Word {word_index} could not be located in surah {surah} ayah {ayah}.")
+    samples, _ = librosa.load(io.BytesIO(wav), sr=voice_compare.SAMPLE_RATE, mono=True)
+    return samples
+
+
+def _not_compared(reason: str) -> dict:
+    return {"compared": False, "reason": reason, "message": _REASON_MESSAGES[reason],
+            "similarity": None, "passed": False, "pass_mark": voice_compare.PASS_MARK}
+
+
+@router.post("/qaida/compare")
+async def compare_take(
+    request: Request,
+    audio: UploadFile = File(...),
+    item_id: str | None = Form(None),
+    surah: int | None = Form(None),
+    ayah: int | None = Form(None),
+    word_index: int | None = Form(None),
+    word_count: int = Form(1),
+    qari_id: str = Form("abdurrahmaan_as_sudais"),
+):
+    """How similar a take sounds to the Qari's recording of the same item.
+
+    The reference is a Qaida recording (item_id) or words of a reference
+    recitation (surah, ayah, word_index -- 0-based, as /rattil/word takes it --
+    and word_count for a run of words).
+    The answer is a similarity, 0..1, and whether it reaches the pass mark. It
+    compares sound with sound; it does not recognise which letter was said.
+    """
+    reference = _reference_samples(request, item_id, surah, ayah, word_index, word_count, qari_id)
+
+    body = await audio.read()
+    if len(body) > MAX_UPLOAD_BYTES:
+        return _not_compared("too_long")
+    try:
+        take = decode_audio(body)
+    except Exception:
+        raise HTTPException(status_code=400, detail="That recording could not be read.")
+
+    if take.size > MAX_TAKE_SEC * voice_compare.SAMPLE_RATE:
+        return _not_compared("too_long")
+    quality = assess(take)
+    if "no_audible_speech" in quality.reasons or "empty_audio" in quality.reasons:
+        return _not_compared("no_speech")
+    if "severe_clipping" in quality.reasons:
+        return _not_compared("clipped")
+
+    try:
+        result = voice_compare.compare(reference, take)
+    except voice_compare.NoSpeechError as error:
+        if str(error) == "reference":
+            raise HTTPException(status_code=500, detail="The Qari's recording for this item is silent.")
+        return _not_compared("too_quiet" if "very_quiet" in quality.reasons else "no_speech")
+
+    return {
+        "compared": True,
+        "reason": None,
+        "message": None,
+        "similarity": round(result.similarity, 3),
+        "passed": result.passed,
+        "pass_mark": voice_compare.PASS_MARK,
+        # The real loudness shapes of both recordings, for drawing them side by side.
+        "envelopes": {
+            "reference": voice_compare.envelope(reference),
+            "attempt": voice_compare.envelope(take),
+        },
+    }

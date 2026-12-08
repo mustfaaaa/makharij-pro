@@ -2,6 +2,10 @@
 __pycache__/
 *.pyc
 
+# Raw Noorani Qaida takes, one per lesson, before scripts/split_qaida_takes.py cuts them
+# into app/static/qaida/. Large, and the cut clips are what the app serves.
+qaida_takes/
+
 # Firebase service account credentials -- never commit, ever. This is an admin
 # private key: whoever holds it can read and write the entire Firestore
 # database and mint a token as any user. The repository is public.

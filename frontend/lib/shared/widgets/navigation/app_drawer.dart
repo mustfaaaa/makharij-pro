@@ -81,6 +81,7 @@ class AppDrawer extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           _DrawerItem(icon: Icons.checklist_rounded, label: 'Practice plan', onTap: () => context.push(RoutePaths.practicePlan)),
+          _DrawerItem(icon: Icons.school_outlined, label: 'Noorani Qaida', onTap: () => context.push(RoutePaths.qaida)),
           _DrawerItem(icon: Icons.menu_book_rounded, label: 'Tajweed rules', onTap: () => context.push(RoutePaths.tajweedRules)),
           _DrawerItem(icon: Icons.bookmark_outline_rounded, label: 'Saved', onTap: () => context.push(RoutePaths.bookmarks)),
           _DrawerItem(icon: Icons.notifications_none_rounded, label: 'Notifications', onTap: () => context.push(RoutePaths.notifications)),
