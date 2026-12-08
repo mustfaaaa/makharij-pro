@@ -71,13 +71,17 @@ async def get_recitation(request: Request, qari_id: str, surah: int,
 
 @router.get("/rattil/word")
 async def get_reference_word(request: Request, surah: int, ayah: int, word_index: int,
-                             qari_id: str = "abdurrahmaan_as_sudais"):
+                             qari_id: str = "abdurrahmaan_as_sudais", word_count: int = 1):
     """One word of a reference recitation, as a playable WAV.
 
     Lets the results screen put the reciter's own word next to a Qari saying the
     same word -- being told an elongation was short means much more beside the
     sound of it done properly. No auth, matching the rest of this router: a
     reference recitation isn't anyone's personal data.
+
+    word_count > 1 returns that many words from word_index on as one clip,
+    for rules that work across a word boundary (the Noorani Qaida's idgham and
+    iqlab lessons).
 
     Coverage is the 15 surahs the repository holds audio for (Al-Fatihah and
     101-114). Anything else gets a 404 that says so.
@@ -96,7 +100,9 @@ async def get_reference_word(request: Request, surah: int, ayah: int, word_index
                    f"Available surahs: {sorted(SURAH_AYAH_COUNTS)}",
         )
 
-    wav = service.word_wav(qari_id, surah, ayah, word_index)
+    if not 1 <= word_count <= 8:
+        raise HTTPException(status_code=400, detail="word_count must be between 1 and 8.")
+    wav = service.word_wav(qari_id, surah, ayah, word_index, word_count)
     if wav is None:
         raise HTTPException(
             status_code=404,

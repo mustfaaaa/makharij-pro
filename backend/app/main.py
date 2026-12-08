@@ -8,12 +8,13 @@ from fastapi.staticfiles import StaticFiles
 
 from .firebase_admin_setup import init_firebase
 from .phoneme_analysis_service import PhonemeAnalysisService
+from .qaida_audio import QaidaAudio
 from .reference_words import ReferenceWordAudio
 from .tajweed_reference import TajweedReference
 from . import config
 from .analysis_metadata import ANALYSIS_VERSION, AUDIO_QUALITY_VERSION, PHONEME_MODEL_ID
 from .rattil_assistant import AssistantUnavailable, FirestoreAssistantData, GeminiClient, RattilAssistant
-from .routers import assistant, live, rattil, sessions, tajweed
+from .routers import assistant, live, qaida, rattil, sessions, tajweed
 
 logging.basicConfig(level=logging.INFO)
 
@@ -74,6 +75,10 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="MakharijPro AI Backend", lifespan=lifespan)
 
+# The Noorani Qaida's Qari recordings (static/qaida/, added by hand). Plain files,
+# no model: set here rather than in lifespan so it is there in every app instance.
+app.state.qaida_audio = QaidaAudio()
+
 # The Flutter web build runs on localhost/127.0.0.1 at whatever port `flutter run`
 # happens to pick, which differs from the backend's own origin (127.0.0.1:8000) --
 # without this, the browser blocks every request before it reaches the server at
@@ -90,6 +95,7 @@ app.include_router(sessions.router, prefix="/api/v1")
 app.include_router(rattil.router, prefix="/api/v1")
 app.include_router(assistant.router, prefix="/api/v1")
 app.include_router(tajweed.router, prefix="/api/v1")
+app.include_router(qaida.router, prefix="/api/v1")
 # Live word-position streaming (WebSocket) for highlighting words as the
 # user recites -- see routers/live.py for the protocol.
 app.include_router(live.router, prefix="/api/v1")

@@ -1,0 +1,16 @@
+{
+  "model": "HisnLabs/tajweed-v2",
+  "clips_attempted": 773,
+  "clips_decoded": 773,
+  "clips_failed": [],
+  "clips_over_30s": 0,
+  "hear_input_mode": "array",
+  "alphabet_check": {
+    "unknown_symbols": [
+      "ز",
+      "ظ"
+    ],
+    "ok": false
+  },
+  "seconds_total": 226.7
+}

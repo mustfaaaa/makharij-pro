@@ -93,18 +93,26 @@ class ReferenceWordAudio:
             logger.warning("Could not write the reference word-timing cache")
         return timings
 
-    def word_wav(self, qari_id: str, surah: int, ayah: int, word_index: int) -> bytes | None:
-        """That word as a standalone WAV, or None if it can't be located."""
+    def word_wav(self, qari_id: str, surah: int, ayah: int, word_index: int,
+                 word_count: int = 1) -> bytes | None:
+        """That word as a standalone WAV, or None if it can't be located.
+
+        word_count > 1 gives the run of words from word_index on, as one
+        unbroken clip: a rule that works across a word boundary (idgham,
+        iqlab, ikhfa shafawi) is only heard when the two words are not cut
+        apart.
+        """
         timings = self.timings(qari_id, surah, ayah)
-        if not 0 <= word_index < len(timings):
+        last = word_index + max(1, word_count) - 1
+        if not 0 <= word_index <= last < len(timings):
             return None
-        t = timings[word_index]
-        if t["end_sec"] <= t["start_sec"]:
+        first_t, last_t = timings[word_index], timings[last]
+        if last_t["end_sec"] <= first_t["start_sec"]:
             return None
 
         y, _ = librosa.load(str(self.clip_path(qari_id, surah, ayah)), sr=SAMPLE_RATE, mono=True)
-        start = max(0, int((t["start_sec"] - PADDING_SEC) * SAMPLE_RATE))
-        end = min(len(y), int((t["end_sec"] + PADDING_SEC) * SAMPLE_RATE))
+        start = max(0, int((first_t["start_sec"] - PADDING_SEC) * SAMPLE_RATE))
+        end = min(len(y), int((last_t["end_sec"] + PADDING_SEC) * SAMPLE_RATE))
         if end - start < MIN_LENGTH_SEC * SAMPLE_RATE:
             return None
 

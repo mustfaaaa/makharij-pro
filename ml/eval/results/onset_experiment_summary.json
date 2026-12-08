@@ -1,0 +1,50 @@
+{
+ "what": "notebook 12 on Kaggle, 773 labelled learner clips, measure_false_alarms.py per configuration",
+ "configs": [
+  {
+   "config": "baseline",
+   "false_alarm_pct": 40.2,
+   "caught_pct": 72.9,
+   "words_wrongly_flagged_pct": 16.5,
+   "clips_with_a_wrongly_unread_word_pct": 11.9,
+   "S1:2_flagged_pct": 71.4,
+   "S1:3_flagged_pct": 72.2,
+   "S1:6_flagged_pct": 60.0,
+   "balanced_accuracy_pct": 66.35
+  },
+  {
+   "config": "lead",
+   "false_alarm_pct": 38.0,
+   "caught_pct": 67.4,
+   "words_wrongly_flagged_pct": 15.2,
+   "clips_with_a_wrongly_unread_word_pct": 11.3,
+   "S1:2_flagged_pct": 67.9,
+   "S1:3_flagged_pct": 61.1,
+   "S1:6_flagged_pct": 57.1,
+   "balanced_accuracy_pct": 64.7
+  },
+  {
+   "config": "onset",
+   "false_alarm_pct": 36.5,
+   "caught_pct": 71.0,
+   "words_wrongly_flagged_pct": 15.1,
+   "clips_with_a_wrongly_unread_word_pct": 11.9,
+   "S1:2_flagged_pct": 53.6,
+   "S1:3_flagged_pct": 55.6,
+   "S1:6_flagged_pct": 60.0,
+   "balanced_accuracy_pct": 67.25
+  },
+  {
+   "config": "lead+onset",
+   "false_alarm_pct": 34.0,
+   "caught_pct": 64.8,
+   "words_wrongly_flagged_pct": 13.9,
+   "clips_with_a_wrongly_unread_word_pct": 11.3,
+   "S1:2_flagged_pct": 46.4,
+   "S1:3_flagged_pct": 47.2,
+   "S1:6_flagged_pct": 57.1,
+   "balanced_accuracy_pct": 65.4
+  }
+ ],
+ "decision": "onset ON (default); lead padding OFF"
+}
