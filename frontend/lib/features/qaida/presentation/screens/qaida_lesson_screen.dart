@@ -16,6 +16,7 @@ import '../../../../shared/ui/geometric_pattern.dart';
 import '../../../../shared/widgets/feedback/app_snackbar.dart';
 import '../../../../shared/widgets/loading/app_loading_indicator.dart';
 import '../../../../shared/widgets/makhraj/makhraj_head.dart';
+import '../../../../shared/widgets/makhraj/spoken_word.dart';
 import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_radii.dart';
 import '../../../../theme/app_spacing.dart';
@@ -683,55 +684,7 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
 
   static String _clock(Duration d) => '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
 
-  Widget _visualPanel(BuildContext context, QaidaItem item) {
-    final textTheme = Theme.of(context).textTheme;
-    final ruleScene = MakhrajSceneCaption.forRule(item.rule);
-    final scene = ruleScene ?? (item.makhraj.isNotEmpty ? MakhrajScene.letter : MakhrajScene.areas);
-    final places = [for (final id in item.makhraj) if (makharij[id] != null) makharij[id]!];
-    final counts = scene == MakhrajScene.madd ? (item.counts ?? 2) : scene == MakhrajScene.ghunnah ? 2 : null;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('Where it is made', style: textTheme.titleMedium),
-        const SizedBox(height: AppSpacing.sm),
-        Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 260, maxHeight: 300),
-            child: Container(
-              decoration: BoxDecoration(color: AppColors.surfaceAlt, borderRadius: AppRadii.mdRadius),
-              padding: const EdgeInsets.all(6),
-              child: MakhrajHead(scene: scene, makhraj: item.makhraj, counts: counts, legend: scene == MakhrajScene.areas),
-            ),
-          ),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        if (scene == MakhrajScene.letter)
-          for (final m in places.take(3))
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Wrap(
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 10,
-                children: [
-                  Text(m.name, style: textTheme.titleSmall),
-                  Text(m.nameAr,
-                      textDirection: TextDirection.rtl,
-                      style: AppTypography.arabicWord(fontSize: 20, color: AppColors.goldInk, weight: FontWeight.w700).copyWith(height: 1.3)),
-                  Text(m.letters,
-                      textDirection: TextDirection.rtl,
-                      style: AppTypography.arabicWord(fontSize: 17, color: AppColors.textSecondary).copyWith(height: 1.3)),
-                ],
-              ),
-            )
-        else
-          Text(scene.caption, style: textTheme.titleSmall),
-        if (item.note != null) ...[
-          const SizedBox(height: 6),
-          Text(item.note!, style: textTheme.bodySmall?.copyWith(color: AppColors.textSecondary)),
-        ],
-      ],
-    );
-  }
+  Widget _visualPanel(BuildContext context, QaidaItem item) => _VisualPanel(key: ValueKey(item.id), item: item);
 
   Widget _sayPanel(BuildContext context, QaidaLesson lesson, QaidaItem item) {
     final textTheme = Theme.of(context).textTheme;
@@ -870,6 +823,109 @@ class _Panel extends StatelessWidget {
         border: Border.all(color: AppColors.border),
       ),
       child: child,
+    );
+  }
+}
+
+/// How an item is said, sound by sound in the head, or where it is made (or
+/// the rule it teaches), the learner switching between the two.
+class _VisualPanel extends StatefulWidget {
+  final QaidaItem item;
+  const _VisualPanel({super.key, required this.item});
+
+  @override
+  State<_VisualPanel> createState() => _VisualPanelState();
+}
+
+class _VisualPanelState extends State<_VisualPanel> {
+  late final bool _canSay = spokenSounds(widget.item.text, quran: widget.item.quran != null, reading: widget.item.reading).isNotEmpty;
+  late bool _how = _canSay;
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.item;
+    final textTheme = Theme.of(context).textTheme;
+    final ruleScene = MakhrajSceneCaption.forRule(item.rule);
+    final scene = ruleScene ?? (item.makhraj.isNotEmpty ? MakhrajScene.letter : MakhrajScene.areas);
+    final places = [for (final id in item.makhraj) if (makharij[id] != null) makharij[id]!];
+    final counts = scene == MakhrajScene.madd ? (item.counts ?? 2) : scene == MakhrajScene.ghunnah ? 2 : null;
+    final where = ruleScene != null ? 'The rule' : 'Where it is made';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (_canSay)
+          Center(
+            child: SegmentedButton<bool>(
+              showSelectedIcon: false,
+              style: const ButtonStyle(visualDensity: VisualDensity.compact),
+              segments: [
+                const ButtonSegment(value: true, label: Text('How it is said')),
+                ButtonSegment(value: false, label: Text(where)),
+              ],
+              selected: {_how},
+              onSelectionChanged: (v) => setState(() => _how = v.first),
+            ),
+          )
+        else
+          Text(where, style: textTheme.titleMedium),
+        const SizedBox(height: AppSpacing.sm),
+        if (_how) ...[
+          Text('The mouth for each sound in turn. Tap a sound to stop on it.',
+              style: textTheme.bodySmall?.copyWith(color: AppColors.textSecondary)),
+          const SizedBox(height: AppSpacing.sm),
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 300, maxHeight: 470),
+              child: Container(
+                decoration: BoxDecoration(color: AppColors.surfaceAlt, borderRadius: AppRadii.mdRadius),
+                padding: const EdgeInsets.all(6),
+                child: MakhrajHead(
+                  scene: MakhrajScene.word,
+                  word: item.text,
+                  quran: item.quran != null,
+                  reading: item.reading,
+                ),
+              ),
+            ),
+          ),
+        ] else ...[
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 260, maxHeight: 300),
+              child: Container(
+                decoration: BoxDecoration(color: AppColors.surfaceAlt, borderRadius: AppRadii.mdRadius),
+                padding: const EdgeInsets.all(6),
+                child: MakhrajHead(scene: scene, makhraj: item.makhraj, counts: counts, legend: scene == MakhrajScene.areas),
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          if (scene == MakhrajScene.letter)
+            for (final m in places.take(3))
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 10,
+                  children: [
+                    Text(m.name, style: textTheme.titleSmall),
+                    Text(m.nameAr,
+                        textDirection: TextDirection.rtl,
+                        style: AppTypography.arabicWord(fontSize: 20, color: AppColors.goldInk, weight: FontWeight.w700).copyWith(height: 1.3)),
+                    Text(m.letters,
+                        textDirection: TextDirection.rtl,
+                        style: AppTypography.arabicWord(fontSize: 17, color: AppColors.textSecondary).copyWith(height: 1.3)),
+                  ],
+                ),
+              )
+          else
+            Text(scene.caption, style: textTheme.titleSmall),
+        ],
+        if (item.note != null) ...[
+          const SizedBox(height: 6),
+          Text(item.note!, style: textTheme.bodySmall?.copyWith(color: AppColors.textSecondary)),
+        ],
+      ],
     );
   }
 }

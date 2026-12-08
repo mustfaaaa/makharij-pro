@@ -8,18 +8,23 @@ import 'package:flutter/scheduler.dart';
 import '../../../data/makharij.dart';
 import '../../../theme/app_colors.dart';
 import '../../../theme/app_typography.dart';
+import 'spoken_word.dart';
 
 /// What the head in profile shows.
 ///
-/// [letter] lights the makhraj of one letter (or cycles through several); the
+/// [letter] lights the makhraj of one letter (or cycles through several);
+/// [word] says a written word sound by sound -- the mouth opening for a
+/// vowel, the tongue going to each letter's place, the lips closing; the
 /// others act out a rule: where the sound goes and what moves.
-enum MakhrajScene { areas, letter, qalqalah, madd, ghunnah, ikhfa, idgham, iqlab, izhar }
+enum MakhrajScene { areas, letter, word, qalqalah, madd, ghunnah, ikhfa, idgham, iqlab, izhar }
 
 extension MakhrajSceneCaption on MakhrajScene {
-  /// One line under the drawing. [letter] has none: the screen names the makhraj.
+  /// One line under the drawing. [letter] and [word] have none: the screen,
+  /// or the word's own row of sounds, names what is happening.
   String get caption => switch (this) {
         MakhrajScene.areas => 'Five areas; the throat in three.',
         MakhrajScene.letter => '',
+        MakhrajScene.word => '',
         MakhrajScene.qalqalah => 'A small bounce as the letter is released.',
         MakhrajScene.madd => 'The voice runs on through the open mouth.',
         MakhrajScene.ghunnah => 'The sound leaves through the nose.',
@@ -50,6 +55,11 @@ extension MakhrajSceneCaption on MakhrajScene {
 /// on its own ticker. With animations turned off in the system it shows one
 /// still, representative frame. [counts], for madd and ghunnah, adds a row of
 /// beats that fills as the sound is held; [legend] names the five areas.
+///
+/// [MakhrajScene.word] says [word] sound by sound and shows the sounds as a
+/// row under the drawing: the one being said is lit, and tapping one stops
+/// the drawing on it. It is a teaching drawing of how the text is said, not
+/// a picture of any recording.
 class MakhrajHead extends StatefulWidget {
   final MakhrajScene scene;
 
@@ -58,7 +68,22 @@ class MakhrajHead extends StatefulWidget {
   final List<String> makhraj;
   final int? counts;
   final bool legend;
-  const MakhrajHead({super.key, required this.scene, this.makhraj = const [], this.counts, this.legend = false});
+
+  /// The written text [MakhrajScene.word] says, with its marks; see
+  /// [spokenSounds] for [quran] and [reading].
+  final String? word;
+  final bool quran;
+  final String? reading;
+  const MakhrajHead({
+    super.key,
+    required this.scene,
+    this.makhraj = const [],
+    this.counts,
+    this.legend = false,
+    this.word,
+    this.quran = false,
+    this.reading,
+  });
 
   @override
   State<MakhrajHead> createState() => _MakhrajHeadState();
@@ -71,9 +96,36 @@ class _MakhrajHeadState extends State<MakhrajHead> with SingleTickerProviderStat
   Duration _last = Duration.zero;
   bool _still = false;
 
+  /// The word's sounds and when each is said, for [MakhrajScene.word].
+  WordTimeline? _timeline;
+
+  /// The sound being said, for the row under the drawing; -1 between sounds.
+  final ValueNotifier<int> _current = ValueNotifier(-1);
+
+  /// The sound the drawing is stopped on, when the learner tapped one.
+  int? _held;
+  bool _slow = false;
+  double get _speed => _slow ? 0.55 : 1.0;
+
   void _tick(Duration elapsed) {
     _last = elapsed;
-    _t.value = (elapsed - _base).inMicroseconds / 1e6;
+    if (_held != null) return;
+    _t.value = (elapsed - _base).inMicroseconds / 1e6 * _speed;
+    final tl = _timeline;
+    if (tl != null) _current.value = tl.soundAt(_t.value);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _timeline = _buildTimeline();
+  }
+
+  WordTimeline? _buildTimeline() {
+    final word = widget.word;
+    if (widget.scene != MakhrajScene.word || word == null) return null;
+    final sounds = spokenSounds(word, quran: widget.quran, reading: widget.reading);
+    return sounds.isEmpty ? null : WordTimeline(sounds);
   }
 
   @override
@@ -84,26 +136,93 @@ class _MakhrajHeadState extends State<MakhrajHead> with SingleTickerProviderStat
     _still = still;
     if (still) {
       _ticker.stop();
-      _t.value = _stillTime(widget.scene);
+      _showStill();
     } else if (!_ticker.isActive) {
       _ticker.start();
+    }
+  }
+
+  void _showStill() {
+    final tl = _timeline;
+    if (tl != null) {
+      final k = _held ?? 0;
+      _t.value = tl.holdTime(k);
+      _current.value = k;
+    } else {
+      _t.value = _stillTime(widget.scene);
     }
   }
 
   @override
   void didUpdateWidget(MakhrajHead old) {
     super.didUpdateWidget(old);
-    if (old.scene != widget.scene || !listEquals(old.makhraj, widget.makhraj) || old.counts != widget.counts) {
+    if (old.scene != widget.scene ||
+        !listEquals(old.makhraj, widget.makhraj) ||
+        old.counts != widget.counts ||
+        old.word != widget.word ||
+        old.quran != widget.quran ||
+        old.reading != widget.reading) {
       // A new scene starts from its beginning.
+      _timeline = _buildTimeline();
+      _held = null;
       _base = _last;
-      _t.value = _still ? _stillTime(widget.scene) : 0;
+      _current.value = -1;
+      if (_still) {
+        _showStill();
+      } else {
+        _t.value = 0;
+      }
     }
+  }
+
+  /// Stops the drawing on sound [k], or lets it run on when it is already
+  /// stopped there.
+  void _hold(int k) {
+    final tl = _timeline;
+    if (tl == null) return;
+    setState(() {
+      if (_held == k && !_still) {
+        _resume();
+      } else {
+        _held = k;
+        _t.value = tl.holdTime(k);
+        _current.value = k;
+      }
+    });
+  }
+
+  void _resume() {
+    final t = _t.value;
+    _held = null;
+    _base = _last - Duration(microseconds: (t / _speed * 1e6).round());
+  }
+
+  void _togglePlay() {
+    final tl = _timeline;
+    if (tl == null) return;
+    setState(() {
+      if (_held != null) {
+        _resume();
+      } else {
+        final k = math.max(0, tl.soundAt(_t.value));
+        _held = k;
+        _t.value = tl.holdTime(k);
+        _current.value = k;
+      }
+    });
+  }
+
+  void _toggleSlow() {
+    final t = _t.value;
+    setState(() => _slow = !_slow);
+    if (_held == null) _base = _last - Duration(microseconds: (t / _speed * 1e6).round());
   }
 
   @override
   void dispose() {
     _ticker.dispose();
     _t.dispose();
+    _current.dispose();
     super.dispose();
   }
 
@@ -112,60 +231,88 @@ class _MakhrajHeadState extends State<MakhrajHead> with SingleTickerProviderStat
     final dark = Theme.of(context).brightness == Brightness.dark;
     final palette = dark ? MakhrajPalette.dark : MakhrajPalette.light;
     final makhraj = [for (final id in widget.makhraj) if (makharij[id] != null) makharij[id]!];
+    final timeline = _timeline;
+    final scene = widget.scene == MakhrajScene.word && timeline == null ? MakhrajScene.areas : widget.scene;
     final head = AspectRatio(
       aspectRatio: MakhrajHeadPainter.box.width / MakhrajHeadPainter.box.height,
       child: RepaintBoundary(
         child: CustomPaint(
           painter: MakhrajHeadPainter(
-            scene: widget.scene,
+            scene: scene,
             makhraj: makhraj,
             time: _t,
             palette: palette,
             still: _still,
+            timeline: timeline,
           ),
         ),
       ),
     );
     final counts = widget.counts;
-    return Semantics(
-      image: true,
-      label: _semantics(makhraj),
-      child: ExcludeSemantics(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Flexible(child: head),
-            if (counts != null && counts > 0) ...[
-              const SizedBox(height: 12),
-              ValueListenableBuilder<double>(
-                valueListenable: _t,
-                builder: (context, t, _) => _CountRow(
-                  counts: counts,
-                  fill: [
-                    for (var i = 0; i < counts; i++)
-                      _still ? 1.0 : MakhrajHeadPainter.countFill(widget.scene, counts, t, i),
-                  ],
-                  colour: widget.scene == MakhrajScene.ghunnah ? palette.khayshum : palette.jawf,
-                ),
-              ),
-            ],
-            if (widget.legend) ...[
-              const SizedBox(height: 12),
-              ValueListenableBuilder<double>(
-                valueListenable: _t,
-                builder: (context, t, _) => _Legend(
-                  palette: palette,
-                  current: widget.scene == MakhrajScene.areas && !_still ? MakhrajHeadPainter.currentArea(t) : null,
-                ),
-              ),
-            ],
-          ],
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: Semantics(
+            image: true,
+            label: _semantics(makhraj),
+            child: ExcludeSemantics(child: head),
+          ),
         ),
-      ),
+        if (counts != null && counts > 0) ...[
+          const SizedBox(height: 12),
+          ExcludeSemantics(
+            child: ValueListenableBuilder<double>(
+              valueListenable: _t,
+              builder: (context, t, _) => _CountRow(
+                counts: counts,
+                fill: [
+                  for (var i = 0; i < counts; i++)
+                    _still ? 1.0 : MakhrajHeadPainter.countFill(widget.scene, counts, t, i),
+                ],
+                colour: widget.scene == MakhrajScene.ghunnah ? palette.khayshum : palette.jawf,
+              ),
+            ),
+          ),
+        ],
+        if (widget.legend) ...[
+          const SizedBox(height: 12),
+          ExcludeSemantics(
+            child: ValueListenableBuilder<double>(
+              valueListenable: _t,
+              builder: (context, t, _) => _Legend(
+                palette: palette,
+                current: widget.scene == MakhrajScene.areas && !_still ? MakhrajHeadPainter.currentArea(t) : null,
+              ),
+            ),
+          ),
+        ],
+        if (timeline != null) ...[
+          const SizedBox(height: 10),
+          ValueListenableBuilder<int>(
+            valueListenable: _current,
+            builder: (context, current, _) => _SoundRow(
+              sounds: timeline.sounds,
+              current: _held ?? current,
+              held: _held,
+              still: _still,
+              slow: _slow,
+              onTap: _hold,
+              onPlay: _togglePlay,
+              onSlow: _toggleSlow,
+            ),
+          ),
+        ],
+      ],
     );
   }
 
   String _semantics(List<Makhraj> makhraj) {
+    final timeline = _timeline;
+    if (timeline != null) {
+      final reading = [for (final (i, s) in timeline.sounds.indexed) s.reading(first: i == 0)].join(' ');
+      return 'Diagram of the head saying $reading, sound by sound';
+    }
     if (widget.scene == MakhrajScene.letter && makhraj.isNotEmpty) {
       return 'Diagram of the head: ${makhraj.map((m) => m.name.toLowerCase()).join(', then ')}';
     }
@@ -176,6 +323,7 @@ class _MakhrajHeadState extends State<MakhrajHead> with SingleTickerProviderStat
         MakhrajScene.areas => 0,
         // Halfway through a letter's cycle: the tongue (or lip) is at its place.
         MakhrajScene.letter => 1.0,
+        MakhrajScene.word => 0,
         MakhrajScene.qalqalah => 0.25,
         MakhrajScene.madd => 2,
         MakhrajScene.ghunnah => 0.6,
@@ -184,6 +332,187 @@ class _MakhrajHeadState extends State<MakhrajHead> with SingleTickerProviderStat
         MakhrajScene.iqlab => 0.6 * 2.4,
         MakhrajScene.izhar => 0.2 * 2.6,
       };
+}
+
+/// The word's sounds in a row, right to left as it is written, the one being
+/// said lit; under them, what is happening at that sound. Tapping a sound
+/// stops the drawing on it.
+class _SoundRow extends StatefulWidget {
+  final List<Sound> sounds;
+  final int current;
+  final int? held;
+  final bool still;
+  final bool slow;
+  final ValueChanged<int> onTap;
+  final VoidCallback onPlay;
+  final VoidCallback onSlow;
+  const _SoundRow({
+    required this.sounds,
+    required this.current,
+    required this.held,
+    required this.still,
+    required this.slow,
+    required this.onTap,
+    required this.onPlay,
+    required this.onSlow,
+  });
+
+  @override
+  State<_SoundRow> createState() => _SoundRowState();
+}
+
+class _SoundRowState extends State<_SoundRow> {
+  late List<GlobalKey> _keys = [for (final _ in widget.sounds) GlobalKey()];
+
+  @override
+  void didUpdateWidget(_SoundRow old) {
+    super.didUpdateWidget(old);
+    if (old.sounds.length != widget.sounds.length) _keys = [for (final _ in widget.sounds) GlobalKey()];
+    if (old.current != widget.current && widget.current >= 0 && widget.current < _keys.length) {
+      // Keep the sound being said in view when the row is wider than the screen.
+      final key = _keys[widget.current];
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final context = key.currentContext;
+        if (context == null || !mounted) return;
+        Scrollable.ensureVisible(
+          context,
+          alignment: 0.5,
+          duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 220),
+        );
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final sounds = widget.sounds;
+    final current = widget.current;
+    final s = current >= 0 && current < sounds.length ? sounds[current] : null;
+    final m = s == null ? null : makharij[s.makhraj];
+    final caption = s == null
+        ? 'Tap a sound to stop on it.'
+        : s.note ?? (m == null ? '' : '${m.name}.');
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            if (!widget.still)
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                tooltip: widget.held != null ? 'Play' : 'Pause',
+                onPressed: widget.onPlay,
+                icon: Icon(widget.held != null ? Icons.play_arrow_rounded : Icons.pause_rounded, size: 22),
+              ),
+            Expanded(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                reverse: true,
+                child: Directionality(
+                  textDirection: TextDirection.rtl,
+                  child: Row(
+                    children: [
+                      for (var i = 0; i < sounds.length; i++) ...[
+                        if (i > 0) SizedBox(width: sounds[i - 1].gapAfter == 2 ? 12 : sounds[i - 1].gapAfter == 1 ? 7 : 3),
+                        _SoundChip(
+                          key: _keys[i],
+                          sound: sounds[i],
+                          first: i == 0 || sounds[i - 1].gapAfter == 2,
+                          on: i == current,
+                          onTap: () => widget.onTap(i),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (!widget.still)
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                tooltip: widget.slow ? 'Normal speed' : 'Slower',
+                isSelected: widget.slow,
+                onPressed: widget.onSlow,
+                icon: Icon(Icons.slow_motion_video_rounded, size: 20, color: widget.slow ? AppColors.goldInk : AppColors.textMuted),
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        SizedBox(
+          height: 36,
+          child: Text(
+            caption,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: textTheme.bodySmall?.copyWith(color: AppColors.textSecondary, height: 1.3),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SoundChip extends StatelessWidget {
+  final Sound sound;
+  final bool first;
+  final bool on;
+  final VoidCallback onTap;
+  const _SoundChip({super.key, required this.sound, required this.first, required this.on, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final reading = sound.reading(first: first);
+    return Semantics(
+      button: true,
+      selected: on,
+      label: 'Stop on ${reading.isEmpty ? sound.letter : reading}',
+      excludeSemantics: true,
+      child: Material(
+        color: on ? AppColors.gold.withValues(alpha: 0.16) : Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: BorderSide(color: on ? AppColors.gold : AppColors.border, width: on ? 1.4 : 1),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 34),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(7, 2, 7, 4),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    sound.text,
+                    textDirection: TextDirection.rtl,
+                    style: AppTypography.arabicWord(
+                      fontSize: 21,
+                      color: sound.unwritten ? AppColors.textMuted : (on ? AppColors.goldInk : AppColors.textPrimary),
+                      weight: FontWeight.w700,
+                    ).copyWith(height: 1.45),
+                  ),
+                  Text(
+                    reading.isEmpty ? '·' : reading,
+                    textDirection: TextDirection.ltr,
+                    style: TextStyle(
+                      fontFamily: AppTypography.ui,
+                      fontSize: 10.5,
+                      fontWeight: on ? FontWeight.w700 : FontWeight.w500,
+                      color: on ? AppColors.goldInk : AppColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _CountRow extends StatelessWidget {
@@ -403,10 +732,125 @@ Path _svg(String d) {
   return path;
 }
 
-const String _dHead = 'M190 382 C190 350 196 322 212 300 C232 272 240 234 232 196 C222 146 180 116 132 118 '
+/// The outline of the head, cut where the lips meet: the part above stays
+/// still, the part below goes with the jaw when the mouth opens.
+const String _dHeadUpper = 'M190 382 C190 350 196 322 212 300 C232 272 240 234 232 196 C222 146 180 116 132 118 '
     'C94 120 70 144 64 176 C62 188 58 196 50 206 C44 214 42 222 48 226 C54 229 60 230 60 236 '
-    'C60 240 56 243 57 247 C58 252 64 252 63 257 C62 262 57 264 60 270 C64 278 76 280 84 286 '
+    'C60 240 56 243 57 247 C57.5 249.5 59.25 250.75 60.75 252';
+const String _dHeadLower = 'M60.75 252 C62.25 253.25 63.5 254.5 63 257 C62 262 57 264 60 270 C64 278 76 280 84 286 '
     'C96 294 118 296 128 304 C134 312 134 340 132 382';
+
+/// Path data parsed once and built again when a part of it moves.
+class _PathData {
+  final List<String> ops;
+  final List<List<double>> args;
+  const _PathData(this.ops, this.args);
+
+  factory _PathData.parse(String d) {
+    final ops = <String>[];
+    final args = <List<double>>[];
+    final tokens = RegExp(r'[MCLZ]|-?\d+(?:\.\d+)?').allMatches(d).map((m) => m.group(0)!).toList();
+    var i = 0;
+    var command = 'M';
+    while (i < tokens.length) {
+      final token = tokens[i];
+      if (token.length == 1 && 'MCLZ'.contains(token)) {
+        command = token;
+        i++;
+        if (command == 'Z') {
+          ops.add('Z');
+          args.add(const []);
+          continue;
+        }
+      }
+      final n = command == 'C' ? 6 : 2;
+      ops.add(command);
+      args.add([for (var k = 0; k < n; k++) double.parse(tokens[i + k])]);
+      i += n;
+      if (command == 'M') command = 'L';
+    }
+    return _PathData(ops, args);
+  }
+
+  /// Adds the path to [path], every point passed through [map]; [join]
+  /// continues the path there rather than starting a new contour.
+  void addTo(Path path, {Offset Function(Offset)? map, bool join = false}) {
+    Offset p(List<double> a, int k) => map == null ? Offset(a[k], a[k + 1]) : map(Offset(a[k], a[k + 1]));
+    for (var i = 0; i < ops.length; i++) {
+      final a = args[i];
+      switch (ops[i]) {
+        case 'M':
+          final q = p(a, 0);
+          join && i == 0 ? path.lineTo(q.dx, q.dy) : path.moveTo(q.dx, q.dy);
+        case 'L':
+          final q = p(a, 0);
+          path.lineTo(q.dx, q.dy);
+        case 'C':
+          final c1 = p(a, 0), c2 = p(a, 2), q = p(a, 4);
+          path.cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, q.dx, q.dy);
+        case 'Z':
+          path.close();
+      }
+    }
+  }
+
+  Path build({Offset Function(Offset)? map}) {
+    final path = Path();
+    addTo(path, map: map);
+    return path;
+  }
+}
+
+final _PathData _headUpperData = _PathData.parse(_dHeadUpper);
+final _PathData _headLowerData = _PathData.parse(_dHeadLower);
+
+/// Where the jaw turns: near the ear, behind the throat.
+const Offset _hinge = Offset(170, 226);
+
+/// How far the jaw turns, in radians, with the mouth wide open.
+const double _jawMax = 0.13;
+
+/// [p] turned about [_hinge] by [phi]; a negative [phi] opens the mouth.
+Offset _turn(Offset p, double phi) {
+  if (phi == 0) return p;
+  final dx = p.dx - _hinge.dx, dy = p.dy - _hinge.dy;
+  final c = math.cos(phi), s = math.sin(phi);
+  return Offset(_hinge.dx + dx * c - dy * s, _hinge.dy + dx * s + dy * c);
+}
+
+/// How much of the jaw's turn a point of the chin and neck takes: all of it
+/// at the chin, none at the neck.
+double _chinWeight(double x) => ((128 - x) / 28).clamp(0.0, 1.0);
+
+/// How much a point of the tongue moves with the jaw: the tip all the way,
+/// the root, held in the throat, hardly at all.
+double _tongueWeight(double x) => ((150 - x) / 45).clamp(0.0, 1.0);
+
+/// A tongue shape lowered with the jaw [open] (0..1).
+List<double> _jawTongue(List<double> p, double open) {
+  if (open <= 0) return p;
+  final phi = -_jawMax * open;
+  final out = List<double>.of(p);
+  for (var i = 0; i < p.length; i += 2) {
+    final q = _turn(Offset(p[i], p[i + 1]), phi * _tongueWeight(p[i]));
+    out[i] = q.dx;
+    out[i + 1] = q.dy;
+  }
+  return out;
+}
+
+/// The matrix that turns the jaw's own parts -- the lower lip, the lower
+/// teeth and their gum -- by [phi].
+Float64List _jawMatrix(double phi) {
+  final c = math.cos(phi), s = math.sin(phi);
+  final hx = _hinge.dx, hy = _hinge.dy;
+  return Float64List.fromList([
+    c, s, 0, 0, //
+    -s, c, 0, 0, //
+    0, 0, 1, 0, //
+    hx - c * hx + s * hy, hy - s * hx - c * hy, 0, 1,
+  ]);
+}
 const String _dNasal = 'M60 222 C80 208 112 202 142 208 C156 211 164 222 162 236';
 const String _dThroat = 'M166 240 C170 262 170 300 168 330 C167 350 166 366 164 382';
 
@@ -552,13 +996,18 @@ Path _tongueLine(List<double> p) => Path()
   ..cubicTo(p[26], p[27], p[28], p[29], p[30], p[31]);
 
 /// The whole tongue: its top, then along the floor of the mouth and up its
-/// underside to the tip.
-Path _tongueBody(List<double> p) => _tongueLine(p)
-  ..lineTo(139, 315)
-  ..cubicTo(120, 305, 97, 291, 84, 279)
-  ..cubicTo(79, 274.5, 76, 270, 75.5, 266)
-  ..cubicTo(75.2, 262, p[32], p[33], p[0], p[1])
-  ..close();
+/// underside to the tip. The floor goes down with the jaw, turned by [phi].
+Path _tongueBody(List<double> p, [double phi = 0]) {
+  Offset f(double x, double y) => _turn(Offset(x, y), phi * _tongueWeight(x));
+  final a = f(139, 315), b1 = f(120, 305), b2 = f(97, 291), b = f(84, 279);
+  final c1 = f(79, 274.5), c2 = f(76, 270), c = f(75.5, 266), d1 = f(75.2, 262);
+  return _tongueLine(p)
+    ..lineTo(a.dx, a.dy)
+    ..cubicTo(b1.dx, b1.dy, b2.dx, b2.dy, b.dx, b.dy)
+    ..cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, c.dx, c.dy)
+    ..cubicTo(d1.dx, d1.dy, p[32], p[33], p[0], p[1])
+    ..close();
+}
 
 List<double> _lerpPose(List<double> a, List<double> b, double t) => [for (var i = 0; i < a.length; i++) a[i] + (b[i] - a[i]) * t];
 
@@ -596,13 +1045,17 @@ class _Text {
   const _Text(this.text, this.at, this.size, this.opacity, this.colour, {this.arabic = true});
 }
 
-/// The name of the spot a letter is made at, written above it with a line down to it.
+/// The name of the spot a letter is made at, written above it with a line
+/// down to it -- or, for the throat, beside it with a line across.
 class _Label {
   final String text;
   final Offset point;
   final Color colour;
   final double opacity;
-  const _Label(this.text, this.point, this.colour, this.opacity);
+  final bool side;
+  const _Label(this.text, this.point, this.colour, this.opacity, {this.side = false});
+
+  _Label fade(double by) => _Label(text, point, colour, opacity * by, side: side);
 }
 
 /// Everything that changes from frame to frame.
@@ -619,6 +1072,16 @@ class _Frame {
   /// The tongue's shape is [_restTongue] moved [contact] of the way to [pose].
   List<double>? pose;
   double contact = 0;
+
+  /// The tongue's shape outright, when a word scene has worked it out.
+  List<double>? shape;
+
+  /// How far the mouth is open, 0..1: the jaw, the lower lip and teeth and
+  /// the floor of the mouth turn down together.
+  double jaw = 0;
+
+  /// The lips pushed forward and rounded, for و and pesh.
+  double round = 0;
   final Map<_Part, double> touched = {};
   Color? touchColour;
   final List<_Dot> dots = [];
@@ -627,12 +1090,279 @@ class _Frame {
   final List<_Text> texts = [];
   (Offset, Offset, Color)? leader;
   _Label? label;
+
+  /// The label going as [label] comes, in a word scene.
+  _Label? fading;
 }
 
 double _seg(double t, double start, double dur) => ((t - start) / dur).clamp(0.0, 1.0);
 double _eOut(double x) => Curves.easeOutCubic.transform(x.clamp(0.0, 1.0));
 double _eIO(double x) => Curves.easeInOutCubic.transform(x.clamp(0.0, 1.0));
 double _frac(double x) => x - x.floorToDouble();
+double _lerp(double a, double b, double t) => a + (b - a) * t;
+
+// ── a word, sound by sound ──────────────────────────────────────────────────
+
+/// Where everything is once a sound of a word has been reached.
+class _Target {
+  final List<double> tongue;
+  final double jaw;
+  final double lipClose;
+  final double lowerLipUp;
+  final double round;
+  final MakhrajArea? area;
+  final double lit;
+  final _Part? part;
+
+  /// The spot that lights, with a ring as it is reached when [ring].
+  final Offset? point;
+  final bool ring;
+  final String? label;
+  final Offset? labelPoint;
+  final bool side;
+
+  /// The air: out through the mouth, through the narrow gap of ص ز س, and
+  /// through the nose.
+  final double sound;
+  final double whistle;
+  final double nasal;
+
+  const _Target({
+    this.tongue = _restTongue,
+    this.jaw = 0,
+    this.lipClose = 0,
+    this.lowerLipUp = 0,
+    this.round = 0,
+    this.area,
+    this.lit = 0,
+    this.part,
+    this.point,
+    this.ring = false,
+    this.label,
+    this.labelPoint,
+    this.side = false,
+    this.sound = 0,
+    this.whistle = 0,
+    this.nasal = 0,
+  });
+}
+
+enum _PhaseKind { rest, consonant, vowel }
+
+class _Phase {
+  /// The sound in the word, or -1 between sounds.
+  final int sound;
+  final _PhaseKind kind;
+  final double start;
+  final double dur;
+  final _Target target;
+  const _Phase(this.sound, this.kind, this.start, this.dur, this.target);
+}
+
+/// A word's sounds laid out in time: each letter is reached and held, then
+/// its vowel opens the mouth for as many counts as it has; a break rests the
+/// mouth; at the end the mouth rests a little longer, and the word begins
+/// again.
+class WordTimeline {
+  /// Seconds to move from one sound to the next.
+  static const double approach = 0.24;
+
+  /// Seconds of a qalqalah's bounce, at the end of its letter.
+  static const double bounce = 0.32;
+
+  /// Seconds a count of madd is held.
+  static const double count = 0.36;
+
+  final List<Sound> sounds;
+  final List<_Phase> _phases = [];
+  late final double total;
+
+  WordTimeline(this.sounds) {
+    var t = 0.0;
+    void add(int sound, _PhaseKind kind, double dur, _Target target) {
+      _phases.add(_Phase(sound, kind, t, dur, target));
+      t += dur;
+    }
+
+    add(-1, _PhaseKind.rest, 0.4, const _Target());
+    for (var k = 0; k < sounds.length; k++) {
+      final s = sounds[k];
+      final hold = 0.6 +
+          (s.doubled ? 0.3 : 0) +
+          (s.nasal == Nasal.ghunnah ? 0.55 : s.nasal == Nasal.ikhfa ? 0.45 : 0) +
+          (s.qalqalah ? bounce : 0);
+      add(k, _PhaseKind.consonant, hold, _consonantTarget(s));
+      if (s.vowel != null) {
+        add(k, _PhaseKind.vowel, s.beats > 1 ? count * s.beats + 0.16 : 0.45, _vowelTarget(s));
+      }
+      if (s.gapAfter == 2) add(-1, _PhaseKind.rest, 0.5, const _Target());
+    }
+    add(-1, _PhaseKind.rest, 1.1, const _Target());
+    total = t;
+  }
+
+  double wrap(double t) => t <= 0 ? 0 : t % total;
+
+  int phaseAt(double local) {
+    for (var i = _phases.length - 1; i >= 0; i--) {
+      if (local >= _phases[i].start) return i;
+    }
+    return 0;
+  }
+
+  /// The sound being said at [t], or -1 between sounds.
+  int soundAt(double t) => _phases[phaseAt(wrap(t))].sound;
+
+  /// A moment at which sound [k]'s letter has been reached, to stop on.
+  double holdTime(int k) {
+    for (final p in _phases) {
+      if (p.sound == k && p.kind == _PhaseKind.consonant) return p.start + math.min(approach + 0.08, p.dur * 0.6);
+    }
+    return 0;
+  }
+
+  static const Offset _mouthAir = Offset(98, 239);
+  static const Offset _nose = Offset(104, 214);
+
+  /// How open the mouth is while each makhraj's letter is made.
+  static const Map<String, double> _jawFor = {
+    'aqsal_halq': 0.3,
+    'wasat_al_halq': 0.4,
+    'adnal_halq': 0.3,
+    'aqsal_lisan_qaf': 0.22,
+    'aqsal_lisan_kaf': 0.2,
+    'wasat_al_lisan': 0.14,
+    'janib_al_lisan': 0.14,
+    'taraf_al_lisan_lam': 0.12,
+    'taraf_al_lisan_noon': 0.1,
+    'taraf_al_lisan_reh': 0.12,
+    'taraf_al_lisan_tdt': 0.1,
+    'taraf_al_lisan_szs': 0.04,
+    'taraf_al_lisan_thdhz': 0.14,
+  };
+
+  /// Letters said with breath running through them.
+  static const String _breathy = 'هحخثشف';
+
+  static _Target _consonantTarget(Sound s) {
+    final m = makharij[s.makhraj]!;
+    final nasal = s.nasal == Nasal.none ? 0.0 : 1.0;
+    if (s.nasal == Nasal.ikhfa) {
+      // The tongue goes most of the way to the next letter's place, without
+      // closing; the noon's sound is held in the nose.
+      final pose = _tonguePoses[s.hiddenIn] ?? _tonguePoses['taraf_al_lisan_noon']!;
+      return _Target(
+        tongue: _lerpPose(_jawTongue(_restTongue, 0.2), pose, 0.62),
+        jaw: 0.2,
+        lowerLipUp: s.hiddenIn == 'batn_ush_shafah' ? 0.55 : 0,
+        area: MakhrajArea.khayshum,
+        lit: 0.85,
+        point: _nose,
+        label: 'Nose: the noon is hidden',
+        labelPoint: _nose,
+        nasal: 1,
+      );
+    }
+    if (m.id == 'ash_shafatain') {
+      final lips = MakhrajHeadPainter._lipsPoint;
+      if (s.letter == 'و') {
+        return _Target(
+          tongue: _jawTongue(_lerpPose(_restTongue, _tonguePoses['aqsal_lisan_qaf']!, 0.35), 0.15),
+          jaw: 0.15,
+          lipClose: 0.45,
+          round: 1,
+          area: MakhrajArea.shafatain,
+          lit: 0.9,
+          point: lips,
+          ring: true,
+          label: 'Both lips, rounded',
+          labelPoint: lips,
+          nasal: nasal,
+        );
+      }
+      return _Target(
+        lipClose: 1,
+        area: MakhrajArea.shafatain,
+        lit: 0.95,
+        point: lips,
+        ring: true,
+        label: s.nasal == Nasal.ghunnah ? 'Lips closed, sound in the nose' : 'Both lips closed',
+        labelPoint: lips,
+        nasal: nasal,
+      );
+    }
+    if (m.id == 'batn_ush_shafah') {
+      return _Target(
+        tongue: _jawTongue(_restTongue, 0.06),
+        jaw: 0.06,
+        lowerLipUp: 1,
+        area: MakhrajArea.shafatain,
+        lit: 0.9,
+        part: _Part.upperTooth,
+        point: m.point,
+        ring: true,
+        label: m.part,
+        labelPoint: m.point,
+        sound: 0.3,
+      );
+    }
+    final jaw = _jawFor[m.id] ?? 0.15;
+    return _Target(
+      tongue: _tonguePoses[m.id] ?? _jawTongue(_restTongue, jaw),
+      jaw: jaw,
+      area: m.area,
+      // The whole tongue lit as brightly as the spot would hide the spot.
+      lit: m.area == MakhrajArea.lisaan ? 0.32 : 0.9,
+      part: _touches[m.id],
+      point: m.point,
+      ring: true,
+      label: m.part,
+      labelPoint: m.point,
+      side: _isHalq(m.area),
+      whistle: m.id == 'taraf_al_lisan_szs' ? 1 : 0,
+      sound: _breathy.contains(s.letter) ? 0.3 : 0,
+      nasal: nasal,
+    );
+  }
+
+  static _Target _vowelTarget(Sound s) {
+    final long = s.beats > 1;
+    final counts = long ? ', ${s.beats} counts' : '';
+    return switch (s.vowel!) {
+      // Zabar opens the mouth wide; the tongue lies low.
+      Vowel.a => _Target(
+          tongue: _jawTongue(_restTongue, long ? 1.0 : 0.85),
+          jaw: long ? 1.0 : 0.85,
+          area: MakhrajArea.jawf,
+          lit: 0.85,
+          label: '${long ? 'Madd' : 'Zabar'}: mouth open$counts',
+          labelPoint: _mouthAir,
+          sound: 1,
+        ),
+      // Zer: the jaw half open, the middle of the tongue raised.
+      Vowel.i => _Target(
+          tongue: _jawTongue(_lerpPose(_restTongue, _tonguePoses['wasat_al_lisan']!, 0.45), 0.42),
+          jaw: 0.42,
+          area: MakhrajArea.jawf,
+          lit: 0.85,
+          label: '${long ? 'Madd' : 'Zer'}: jaw half open$counts',
+          labelPoint: _mouthAir,
+          sound: 1,
+        ),
+      // Pesh: the lips round and push forward, the back of the tongue raised.
+      Vowel.u => _Target(
+          tongue: _jawTongue(_lerpPose(_restTongue, _tonguePoses['aqsal_lisan_qaf']!, 0.45), 0.36),
+          jaw: 0.36,
+          round: 1,
+          area: MakhrajArea.jawf,
+          lit: 0.85,
+          label: '${long ? 'Madd' : 'Pesh'}: lips round$counts',
+          labelPoint: _mouthAir,
+          sound: 1,
+        ),
+    };
+  }
+}
 
 class MakhrajHeadPainter extends CustomPainter {
   final MakhrajScene scene;
@@ -641,12 +1371,16 @@ class MakhrajHeadPainter extends CustomPainter {
   final MakhrajPalette palette;
   final bool still;
 
+  /// The word [MakhrajScene.word] says.
+  final WordTimeline? timeline;
+
   MakhrajHeadPainter({
     required this.scene,
     required this.makhraj,
     required this.time,
     required this.palette,
     required this.still,
+    this.timeline,
   }) : super(repaint: time);
 
   /// The design box the geometry is drawn in.
@@ -660,6 +1394,10 @@ class MakhrajHeadPainter extends CustomPainter {
   /// letters of the tongue's tip and of the lips differ by a tooth's width.
   static const Rect front = Rect.fromLTWH(34, 196, 92, 103.7);
 
+  /// A word: the lips, the mouth and the throat down to the voice box, which
+  /// a word moves through from one sound to the next.
+  static const Rect word = Rect.fromLTWH(30, 194, 148, 166.8);
+
   static const Set<String> _frontMakharij = {
     'taraf_al_lisan_lam',
     'taraf_al_lisan_noon',
@@ -672,14 +1410,42 @@ class MakhrajHeadPainter extends CustomPainter {
   };
 
   Rect get _view {
+    if (scene == MakhrajScene.word && timeline != null) return word;
     if (scene != MakhrajScene.letter || makhraj.isEmpty) return box;
     if (makhraj.any((m) => m.area == MakhrajArea.halqDeep || m.area == MakhrajArea.jawf)) return box;
     if (makhraj.every((m) => _frontMakharij.contains(m.id))) return front;
     return mouth;
   }
 
-  static final Path _head = _svg(_dHead);
-  static final Path _skin = _svg('$_dHead Z');
+  static final Path _head = _headUpperData.build()..addPath(_headLowerData.build(), Offset.zero);
+  static final Path _skin = _skinPath(0);
+
+  /// The face filled in, with the lower outline turned by [phi].
+  static Path _skinPath(double phi) {
+    final path = _headUpperData.build();
+    _headLowerData.addTo(path, map: phi == 0 ? null : (p) => _turn(p, phi * _chinWeight(p.dx)), join: true);
+    return path..close();
+  }
+
+  /// The mouth's open space, down into the tongue, with its floor and the
+  /// gap between the lips turned down by [phi]: the tongue is cut out of it
+  /// each frame, so what is left is the air above it, however it moves.
+  static Path _cavityPath(double phi) {
+    final path = _palateData.build();
+    Offset j(double x, double y, [double w = 1]) => _turn(Offset(x, y), phi * w);
+    for (final p in [
+      j(152.6, 282, 0), j(140, 290, 0.1), j(110, 276, 0.6), j(84, 266), j(74, 261), //
+      j(70.9, 254.5), j(68.0, 254.7), j(66.9, 255.0), j(63.2, 253.5), j(60.75, 252.05),
+      // The upper lip's inside and the upper front teeth, which stay put.
+      const Offset(60.75, 251.95), const Offset(62.6, 252.5), const Offset(65.3, 251.4),
+      const Offset(66.4, 252.9), const Offset(68.7, 252.5),
+    ]) {
+      path.lineTo(p.dx, p.dy);
+    }
+    return path..close();
+  }
+
+  static final _PathData _palateData = _PathData.parse(_dPalate);
   static final Path _palate = _svg(_dPalate);
   static final Path _velum = _svg(_dVelum);
   static final Path _nasal = _svg(_dNasal);
@@ -706,9 +1472,7 @@ class MakhrajHeadPainter extends CustomPainter {
   }();
   static final Path _khayshum = _svg('$_dNasal L157 244 $_dPalateBack L66 232 Z');
 
-  /// The mouth's open space, down into the tongue: the tongue is cut out of it
-  /// each frame, so what is left is the air above it, however it moves.
-  static final Path _cavity = _svg('$_dPalate L152.6 282 L140 290 L110 276 L84 266 L74 261 L70.9 254.5 L68.7 252.5 Z');
+  static final Path _cavity = _cavityPath(0);
   static final Path _halq = _svg('$_dThroat L150 382 L153 316 C151 304 152 292 152.5 279 C152.6 268 154.4 260 156.6 254 Z');
   static final Path _restLine = _tongueLine(_restTongue);
   static final Path _restBody = _tongueBody(_restTongue);
@@ -806,20 +1570,27 @@ class MakhrajHeadPainter extends CustomPainter {
     // A close-up is a crop of the head: rounded, like a tile, rather than cut square.
     canvas.clipRRect(RRect.fromRectAndRadius(view, Radius.circular(view == box ? 0 : 10 * view.width / mouth.width)));
 
+    // The jaw: everything below the lips turns down about the hinge.
+    final phi = -_jawMax * f.jaw.clamp(0.0, 1.0);
+    final open = phi.abs() > 1e-4;
+    final jawTurn = open ? _jawMatrix(phi) : null;
+
     _fill.color = palette.skin;
-    canvas.drawPath(_skin, _fill);
+    canvas.drawPath(open ? _skinPath(phi) : _skin, _fill);
 
     final pose = f.pose;
-    final tongue = pose != null && f.contact > 0.001 ? _lerpPose(_restTongue, pose, f.contact.clamp(0.0, 1.0)) : null;
+    final tongue = f.shape ?? (pose != null && f.contact > 0.001 ? _lerpPose(_restTongue, pose, f.contact.clamp(0.0, 1.0)) : null);
     final moved = tongue != null;
     final shift = Offset(0, f.tongueDy);
-    var tongueBody = tongue != null ? _tongueBody(tongue) : _restBody;
+    var tongueBody = tongue != null ? _tongueBody(tongue, open ? phi : 0) : _restBody;
     var tongueLine = tongue != null ? _tongueLine(tongue) : _restLine;
     if (f.tongueDy != 0) {
       tongueBody = tongueBody.shift(shift);
       tongueLine = tongueLine.shift(shift);
     }
-    final jawf = moved || f.tongueDy != 0 ? Path.combine(PathOperation.difference, _cavity, tongueBody) : _jawfAtRest;
+    final jawf = moved || f.tongueDy != 0 || open
+        ? Path.combine(PathOperation.difference, open ? _cavityPath(phi) : _cavity, tongueBody)
+        : _jawfAtRest;
 
     _region(canvas, _khayshum, MakhrajArea.khayshum, f);
     _region(canvas, jawf, MakhrajArea.jawf, f);
@@ -832,13 +1603,16 @@ class MakhrajHeadPainter extends CustomPainter {
     final touch = f.touchColour ?? palette.lisaan;
     _tooth(canvas, _molars, f.touched[_Part.molars] ?? 0, touch, lw, faint: true);
     _gum(canvas, _upperGum, f.touched[_Part.gum] ?? 0, touch, lw);
-    _gum(canvas, _lowerGum, 0, touch, lw);
-    _lips(canvas, f);
+    _gum(canvas, jawTurn == null ? _lowerGum : _lowerGum.transform(jawTurn), 0, touch, lw);
+    _lips(canvas, f, jawTurn);
     // The front teeth over the lips: for ف the upper teeth rest on the lower lip.
     _tooth(canvas, _upperIncisor, f.touched[_Part.upperTooth] ?? 0, touch, lw);
-    _tooth(canvas, _lowerIncisor, f.touched[_Part.lowerTooth] ?? 0, touch, lw);
+    _tooth(canvas, jawTurn == null ? _lowerIncisor : _lowerIncisor.transform(jawTurn), f.touched[_Part.lowerTooth] ?? 0, touch, lw);
 
-    _line(canvas, _head, palette.lineOpacity, 1.4 * lw);
+    final head = open
+        ? (_headUpperData.build()..addPath(_headLowerData.build(map: (p) => _turn(p, phi * _chinWeight(p.dx))), Offset.zero))
+        : _head;
+    _line(canvas, head, palette.lineOpacity, 1.4 * lw);
     for (final p in [_palate, _nasal, _throat]) {
       _line(canvas, p, palette.innerOpacity, 1.1 * lw);
     }
@@ -877,8 +1651,9 @@ class MakhrajHeadPainter extends CustomPainter {
     for (final text in f.texts) {
       if (text.opacity > 0.02) _paintText(canvas, text);
     }
-    final label = f.label;
-    if (label != null && view != box && label.opacity > 0.02) _paintLabel(canvas, label, view, k, lw, mark);
+    for (final label in [f.fading, f.label]) {
+      if (label != null && view != box && label.opacity > 0.02) _paintLabel(canvas, label, view, k, lw, mark);
+    }
     canvas.restore();
   }
 
@@ -920,18 +1695,22 @@ class MakhrajHeadPainter extends CustomPainter {
     }
   }
 
-  void _lips(Canvas canvas, _Frame f) {
+  void _lips(Canvas canvas, _Frame f, Float64List? jawTurn) {
     final colour = palette.shafatain;
     final a = (f.lit[MakhrajArea.shafatain] ?? 0).clamp(0.0, 1.0);
     final g = (f.glow[MakhrajArea.shafatain] ?? 0).clamp(0.0, 1.0);
     final base = palette.idle * 2;
     final c = f.lipClose.clamp(0.0, 1.0);
     final up = f.lowerLipUp.clamp(0.0, 1.0);
+    final r = f.round.clamp(0.0, 1.0);
     // For ب م the lips press together; for ف the lower lip rises and tucks
-    // under the upper front teeth, and the upper lip lifts out of its way.
-    final upper = Offset(0, 0.7 * c - 1.2 * up);
-    final lower = Offset(1.4 * up, -0.9 * c - 2.4 * up);
-    for (final (path, shift, isLower) in [(_upperLip, upper, false), (_lowerLip, lower, true)]) {
+    // under the upper front teeth, and the upper lip lifts out of its way;
+    // for و and pesh both push forward and round. The lower lip goes with
+    // the jaw.
+    final upper = Offset(-1.6 * r, 0.7 * c - 1.2 * up + 0.5 * r);
+    final lower = Offset(1.4 * up - 1.6 * r, -0.9 * c - 2.4 * up - 0.6 * r);
+    final lowerLip = jawTurn == null ? _lowerLip : _lowerLip.transform(jawTurn);
+    for (final (path, shift, isLower) in [(_upperLip, upper, false), (lowerLip, lower, true)]) {
       final on = !f.lowerLipOnly || isLower;
       final lip = shift == Offset.zero ? path : path.shift(shift);
       if (on && g > 0.01) {
@@ -1021,14 +1800,23 @@ class MakhrajHeadPainter extends CustomPainter {
       ),
       textDirection: TextDirection.ltr,
     )..layout();
-    final baseline = view == front ? 203.0 : 172.0;
-    final x = math.max(view.left + 3 / k, math.min(label.point.dx - 6, view.right - painter.width - 3 / k));
-    final top = baseline - painter.computeDistanceToActualBaseline(TextBaseline.alphabetic);
-    painter.paint(canvas, Offset(x, top));
     _stroke
       ..color = label.colour.withValues(alpha: 0.75 * label.opacity)
       ..strokeWidth = 0.8 * lw
       ..maskFilter = null;
+    if (label.side) {
+      // Beside the point, to its left, with a short line across: the throat
+      // is too far below the top of the view for a line down to it.
+      final right = label.point.dx - 7 * mark;
+      final x = math.max(view.left + 3 / k, right - painter.width);
+      painter.paint(canvas, Offset(x, label.point.dy - painter.height / 2));
+      canvas.drawLine(Offset(right + 1.5 / k, label.point.dy), Offset(label.point.dx - 4.5 * mark, label.point.dy), _stroke);
+      return;
+    }
+    final baseline = view == front ? 203.0 : view == word ? 203.5 : 172.0;
+    final x = math.max(view.left + 3 / k, math.min(label.point.dx - 6, view.right - painter.width - 3 / k));
+    final top = baseline - painter.computeDistanceToActualBaseline(TextBaseline.alphabetic);
+    painter.paint(canvas, Offset(x, top));
     canvas.drawLine(Offset(label.point.dx, baseline + 2.5 / k), Offset(label.point.dx, label.point.dy - 4.5 * mark), _stroke);
   }
 
@@ -1041,6 +1829,9 @@ class MakhrajHeadPainter extends CustomPainter {
         _areas(f, t);
       case MakhrajScene.letter:
         _letter(f, t);
+      case MakhrajScene.word:
+        final tl = timeline;
+        tl == null ? _areas(f, t) : _word(f, t, tl);
       case MakhrajScene.qalqalah:
         _qalqalahScene(f, t);
       case MakhrajScene.madd:
@@ -1156,6 +1947,100 @@ class MakhrajHeadPainter extends CustomPainter {
     if (_isHalq(m.area)) {
       final y = switch (m.area) { MakhrajArea.halqNear => 266.0, MakhrajArea.halqMiddle => 316.0, _ => 362.0 };
       f.texts.add(_Text(m.letters, Offset(171, y), 12, on, palette.halqText));
+    }
+  }
+
+  /// A word, sound by sound: from where the last sound left everything to
+  /// where this one needs it, then held there.
+  void _word(_Frame f, double t, WordTimeline tl) {
+    final local = tl.wrap(t);
+    final j = tl.phaseAt(local);
+    final ph = tl._phases[j];
+    final cur = ph.target;
+    final prev = tl._phases[(j - 1 + tl._phases.length) % tl._phases.length].target;
+    final since = local - ph.start;
+    final approach = math.min(WordTimeline.approach, ph.dur * 0.5);
+    final e = _eIO(since / approach);
+    final arrived = since - approach;
+    final hit = arrived < 0 ? 0.0 : math.exp(-arrived * 3);
+
+    f.shape = _lerpPose(prev.tongue, cur.tongue, e);
+    f.jaw = _lerp(prev.jaw, cur.jaw, e);
+    f.lipClose = _lerp(prev.lipClose, cur.lipClose, e);
+    f.lowerLipUp = _lerp(prev.lowerLipUp, cur.lowerLipUp, e);
+    f.round = _lerp(prev.round, cur.round, e);
+
+    void light(MakhrajArea? area, double lit, double glow) {
+      if (area == null) return;
+      f.lit[area] = (f.lit[area] ?? 0) + lit;
+      f.glow[area] = (f.glow[area] ?? 0) + glow;
+    }
+
+    light(prev.area, prev.lit * (1 - e), 0);
+    light(cur.area, cur.lit * e, e * (0.3 + 0.6 * hit) * (cur.area == MakhrajArea.lisaan ? 0.2 : 1));
+    final nasal = _lerp(prev.nasal, cur.nasal, e);
+    if (nasal > 0.01) {
+      light(MakhrajArea.khayshum, 0.75 * nasal, nasal * (0.35 + 0.3 * math.sin(local * 7).abs()));
+      f.flows.add(_Flow(_nasalRoute, 12, 0.32, nasal, palette.nasalFlow));
+    }
+    final pp = prev.part, cp = cur.part;
+    if (pp != null) f.touched[pp] = 1 - e;
+    if (cp != null) f.touched[cp] = math.max(f.touched[cp] ?? 0, e);
+    final touchArea = cp != null ? cur.area : prev.area;
+    if (touchArea != null) f.touchColour = palette.of(touchArea);
+
+    final sound = _lerp(prev.sound, cur.sound, e);
+    if (sound > 0.01) f.flows.add(_Flow(_soundRoute, 10, 0.45, sound, palette.flow));
+    final whistle = _lerp(prev.whistle, cur.whistle, e);
+    if (whistle > 0.01) f.flows.add(_Flow(_whistleRoute, 5, 0.9, whistle, palette.flow));
+
+    final pPoint = prev.point, cPoint = cur.point;
+    if (pPoint != null && pPoint != cPoint) f.dots.add(_Dot(pPoint, 2.4, 0.8 * (1 - e)));
+    if (cPoint != null) {
+      f.dots.add(_Dot(cPoint, 2.4 + 1.2 * hit, e));
+      if (cur.ring && !still && arrived >= 0 && arrived < 0.55) {
+        final r = arrived / 0.55;
+        f.rings.add(_Ring(cPoint, 3 + 13 * _eOut(r), 0.8 * (1 - r), cur.area == null ? null : palette.of(cur.area!)));
+      }
+    }
+    final cLabel = cur.label, cAt = cur.labelPoint;
+    final pLabel = prev.label, pAt = prev.labelPoint;
+    // Two labels never share the screen: the old one goes before the new one comes.
+    final swap = pLabel != null && pAt != null && (pLabel != cLabel || pAt != cAt);
+    if (cLabel != null && cAt != null) {
+      final a = swap ? ((e - 0.45) / 0.55).clamp(0.0, 1.0) : e;
+      f.label = _Label(cLabel, cAt, cur.area == null ? palette.line : palette.of(cur.area!), a, side: cur.side);
+    }
+    if (swap) {
+      f.fading = _Label(pLabel, pAt, prev.area == null ? palette.line : palette.of(prev.area!), (1 - e / 0.45).clamp(0.0, 1.0), side: prev.side);
+    }
+
+    final s = ph.sound >= 0 ? tl.sounds[ph.sound] : null;
+    if (s == null || still) return;
+    if (ph.kind == _PhaseKind.consonant && s.qalqalah && cPoint != null) {
+      // Qalqalah: held, then let go with a small bounce.
+      final q = (since - (ph.dur - WordTimeline.bounce)) / WordTimeline.bounce;
+      if (q > 0) {
+        final qq = q.clamp(0.0, 1.0);
+        final bounce = math.sin(qq * math.pi * 2.2).abs() * math.exp(-qq * 3.5);
+        if (s.makhraj == 'ash_shafatain') {
+          f.lipClose = cur.lipClose * (1 - _eOut(qq / 0.4));
+          f.jaw = 0.25 * _eOut(qq);
+        } else {
+          f.shape = _lerpPose(cur.tongue, _jawTongue(_restTongue, 0.3), 0.55 * _eOut(qq / 0.5));
+          f.tongueDy = -2.4 * bounce;
+          f.jaw = _lerp(cur.jaw, 0.3, _eOut(qq));
+          if (cp != null) f.touched[cp] = 1 - _eOut(qq / 0.4);
+        }
+        f.rings.add(_Ring(cPoint, 3 + 15 * _eOut(qq), 0.9 * (1 - qq)));
+      }
+    }
+    if (ph.kind == _PhaseKind.vowel && s.beats > 1) {
+      // Madd: a pulse on every count it is held.
+      final c = arrived / WordTimeline.count;
+      if (c >= 0 && c < s.beats) {
+        f.glow[MakhrajArea.jawf] = (f.glow[MakhrajArea.jawf] ?? 0) + 0.45 * math.exp(-_frac(c) * 3);
+      }
     }
   }
 
@@ -1279,5 +2164,10 @@ class MakhrajHeadPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(MakhrajHeadPainter old) =>
-      old.scene != scene || !listEquals(old.makhraj, makhraj) || old.palette != palette || old.still != still || old.time != time;
+      old.scene != scene ||
+      !listEquals(old.makhraj, makhraj) ||
+      old.palette != palette ||
+      old.still != still ||
+      old.time != time ||
+      old.timeline != timeline;
 }

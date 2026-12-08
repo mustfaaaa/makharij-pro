@@ -7,6 +7,7 @@ import 'package:frontend/data/makharij.dart';
 import 'package:frontend/features/qaida/data/qaida_content.dart';
 import 'package:frontend/features/qaida/data/qaida_service.dart';
 import 'package:frontend/shared/widgets/makhraj/makhraj_head.dart';
+import 'package:frontend/shared/widgets/makhraj/spoken_word.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -48,6 +49,16 @@ void main() {
         if (item.audio != QaidaAudioSource.word) continue;
         final q = item.quran!;
         expect(q.surah == 1 || (q.surah >= 101 && q.surah <= 114), isTrue, reason: item.id);
+      }
+    });
+
+    test('every item can be shown said, sound by sound', () {
+      for (final item in content.lessons.expand((l) => l.items)) {
+        final sounds = spokenSounds(item.text, quran: item.quran != null, reading: item.reading);
+        expect(sounds, isNotEmpty, reason: item.id);
+        for (final s in sounds) {
+          expect(makharij.containsKey(s.makhraj), isTrue, reason: '${item.id}: $s at ${s.makhraj}');
+        }
       }
     });
   });

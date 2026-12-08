@@ -213,3 +213,15 @@ lighter surfaces for elevation, no shadows.
   for ف the lower lip rises under the upper teeth. What it touches lights in the area's colour, and is
   named over it with a line down to the point. Letters of the tongue's tip and the lips get a closer
   view than the mouth's, since they differ by a tooth's width.
+- 2026-12-09 A word is shown being said, not only where its letters are made. "How it is said" is the
+  first view of a Qaida item's Visual pane (beside "Where it is made", or "The rule" for a Tajweed item),
+  and a section of the word sheet for any word of the mushaf. shared/widgets/makhraj/spoken_word.dart
+  reads the written word into the sounds it is said with -- letters without marks by their names (ا is
+  a-li-f), harakaat, madd counts, shaddah, the silent lam and hamzat al-wasl, the noon and meem rules,
+  qalqalah, and stopping on the last letter when the item's reading stops -- and the head acts them out
+  in turn: the jaw drops for a zabar, half for a zer, the lips round for a pesh; the tongue or lips go to
+  each letter's makhraj and light there; the nose lights for ghunnah and ikhfa; a qalqalah letter
+  bounces. Under the drawing a row of the word's sounds (right to left, the Arabic over its reading)
+  follows along; tapping one stops on it, and the slower button plays at about half speed. It is a teaching drawing
+  of the word itself, the same for every reciter, and the word sheet says that it does not show how the
+  learner said it.
