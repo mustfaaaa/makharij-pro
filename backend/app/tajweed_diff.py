@@ -24,6 +24,7 @@ they fire on a *dropped* or *grossly* wrong elongation, not on the recognizer's
 own +/-2 count jitter. False negatives are recoverable here; false positives
 destroy the user's trust in every other verdict on the screen.
 """
+import os
 from dataclasses import dataclass
 
 # Vowel-lengthening carriers. A run of N of these means "held for N counts".
@@ -106,6 +107,27 @@ GARBLED_FINDING_COUNT = 4
 # recognizer that holds up on those voices -- see ml/eval/README.md.
 MAKHRAJ_MIN_FINDINGS = 1
 
+# The glottal stop that opens a recitation (ٱلْحَمْدُ said from a stop is ءَلحَمدُ)
+# is the first sound in the recording, and the decoder lost it on 46 of 171
+# correctly recited learner clips that start with one. Missing it was reported
+# as a makhraj mistake on the first word -- an accusation the learner cannot act
+# on, because they did say it. So a missing opening ء on the recitation's first
+# word is not reported; everything else about that word still is, and a ء
+# anywhere else is judged as before.
+#
+# Measured (ml/notebooks/12_onset_experiment.ipynb, 773 labelled learner clips;
+# results/onset_experiment_summary.json):
+#
+#                 false alarms   caught   1:2 flagged   1:3 flagged
+#     off            40.2%       72.9%       71.4%         72.2%
+#     on             36.5%       71.0%       53.6%         55.6%
+#
+# Balanced accuracy 66.4% -> 67.3%. Caveat: measured on the same clips the
+# problem was found on (a yes/no switch, not a fitted threshold). The
+# environment variable is kept so the harness can measure it off.
+ONSET_HAMZA = "ء"
+ONSET_HAMZA_TOLERANT = os.environ.get("MAKHARIJ_ONSET_HAMZA_TOLERANT", "1") == "1"
+
 
 @dataclass
 class Finding:
@@ -178,11 +200,16 @@ def _kind(ch: str, count: int) -> str:
 
 
 def classify(display_word: str, expected: str, predicted: str, *,
-             include_duration_candidates: bool = False) -> list[Finding]:
+             include_duration_candidates: bool = False,
+             opens_recitation: bool = False) -> list[Finding]:
     """Diff one word's expected vs. predicted phonemes into typed findings.
 
     An empty `predicted` means the word was not heard at all. Returns [] when
     nothing exceeded the tolerances above -- i.e. the word counts as correct.
+
+    `opens_recitation`: this is the first word the user recited. With
+    ONSET_HAMZA_TOLERANT on, a missing *opening* ء on that word alone is not
+    reported (see the constant).
     """
     if not expected:
         return []
@@ -212,6 +239,9 @@ def classify(display_word: str, expected: str, predicted: str, *,
 
         if p_ch is None:
             # Expected run heard nowhere.
+            if (ONSET_HAMZA_TOLERANT and opens_recitation and ei == 0
+                    and e_ch == ONSET_HAMZA):
+                continue
             if kind == MADD:
                 findings.append(Finding(
                     MADD,

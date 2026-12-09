@@ -189,3 +189,32 @@ def test_summarize_reports_at_most_two_findings():
         tajweed_diff.Finding(tajweed_diff.MAKHRAJ, "three."),
     ]
     assert summarize("word", findings).explanation == "one. two."
+
+
+# --- Onset hamza experiment (ONSET_HAMZA_TOLERANT) ---------------------------
+
+def test_lost_onset_hamza_is_makhraj_when_tolerance_off(monkeypatch):
+    monkeypatch.setattr(tajweed_diff, "ONSET_HAMZA_TOLERANT", False)
+    assert _types(classify("ٱلْحَمْدُ", "ءَلحَمدُ", "لحَمدُ", opens_recitation=True)) == ["makhraj"]
+
+
+def test_lost_onset_hamza_ignored_on_first_word_when_tolerant(monkeypatch):
+    monkeypatch.setattr(tajweed_diff, "ONSET_HAMZA_TOLERANT", True)
+    assert classify("ٱلْحَمْدُ", "ءَلحَمدُ", "لحَمدُ", opens_recitation=True) == []
+
+
+def test_onset_tolerance_only_applies_to_the_first_word(monkeypatch):
+    monkeypatch.setattr(tajweed_diff, "ONSET_HAMZA_TOLERANT", True)
+    assert _types(classify("ٱلْحَمْدُ", "ءَلحَمدُ", "لحَمدُ", opens_recitation=False)) == ["makhraj"]
+
+
+def test_onset_tolerance_still_reports_other_errors_in_that_word(monkeypatch):
+    monkeypatch.setattr(tajweed_diff, "ONSET_HAMZA_TOLERANT", True)
+    # Opening ء lost AND ح heard as ه: the ه is still a makhraj finding.
+    assert "makhraj" in _types(classify("ٱلْحَمْدُ", "ءَلحَمدُ", "لهَمدُ", opens_recitation=True))
+
+
+def test_onset_tolerance_ignores_a_hamza_that_is_not_opening(monkeypatch):
+    monkeypatch.setattr(tajweed_diff, "ONSET_HAMZA_TOLERANT", True)
+    # A ء inside the word is not the recording's onset: still judged.
+    assert _types(classify("سَأَلَ", "سَءَلَ", "سَلَ", opens_recitation=True)) == ["makhraj"]

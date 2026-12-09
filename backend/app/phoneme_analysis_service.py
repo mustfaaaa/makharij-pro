@@ -22,6 +22,7 @@ point are reported as "not recited" rather than as errors.
 import io
 import json
 import logging
+import os
 import threading
 from dataclasses import dataclass
 from functools import lru_cache
@@ -63,6 +64,17 @@ SAMPLE_RATE = 16000
 # ml/eval/tajweed_rules/results/PADDING_STRATEGIES.md.
 END_PADDING = (np.random.default_rng(0).standard_normal(int(1.5 * SAMPLE_RATE))
                * 10 ** (-80 / 20)).astype(np.float32)
+
+# MEASURED AND REJECTED -- kept off. The same quiet noise, but *before* the
+# recording, to test whether the opening ء is lost because the streaming encoder
+# starts cold. Over the 773 labelled learner clips (notebook 12) 0.5 s cut false
+# alarms 40.2% -> 38.0% but also cut caught mistakes 72.9% -> 67.4%: it costs
+# more real detections than false ones. The opening-ء case is handled by
+# tajweed_diff.ONSET_HAMZA_TOLERANT instead. The switch remains so the
+# measurement can be repeated.
+LEAD_PADDING_SECONDS = float(os.environ.get("MAKHARIJ_LEAD_PADDING_SECONDS", "0"))
+LEAD_PADDING = (np.random.default_rng(1).standard_normal(int(LEAD_PADDING_SECONDS * SAMPLE_RATE))
+                * 10 ** (-80 / 20)).astype(np.float32)
 
 # A word counts as actually heard when at least this fraction of its expected
 # phoneme characters matched, and at least this many characters matched
@@ -376,8 +388,13 @@ class PhonemeAnalysisService:
     def _decode(self, audio_bytes: bytes) -> tuple[list[str], list[float]]:
         y, _ = librosa.load(io.BytesIO(audio_bytes), sr=SAMPLE_RATE, mono=True)
         stream = self.recognizer.create_stream()
+        if LEAD_PADDING.size:
+            stream.accept_waveform(SAMPLE_RATE, LEAD_PADDING)
         stream.accept_waveform(SAMPLE_RATE, y.astype(np.float32))
-        return self.finish_stream(stream)
+        tokens, times = self.finish_stream(stream)
+        if LEAD_PADDING.size:
+            times = [max(0.0, t - LEAD_PADDING_SECONDS) for t in times]
+        return tokens, times
 
     def finish_stream(self, stream) -> tuple[list[str], list[float]]:
         """Finish a stream that has been given all of a recording -- in one go
@@ -923,6 +940,7 @@ class PhonemeAnalysisService:
                 expected_word,
                 predicted_word,
                 include_duration_candidates=True,
+                opens_recitation=(i == first_heard),
             )
             duration_evidence = None
             if any(f.needs_duration_confirmation for f in findings):

@@ -14,6 +14,8 @@ import '../features/misc/presentation/screens/notifications_screen.dart';
 import '../features/misc/presentation/screens/search_screen.dart';
 import '../features/onboarding/presentation/screens/onboarding_screen.dart';
 import '../features/practice_plan/presentation/screens/practice_plan_screen.dart';
+import '../features/qaida/presentation/screens/qaida_lesson_screen.dart';
+import '../features/qaida/presentation/screens/qaida_screen.dart';
 import '../features/profile/presentation/screens/edit_profile_screen.dart';
 import '../features/profile/presentation/screens/profile_screen.dart';
 import '../features/progress/presentation/screens/achievements_screen.dart';
@@ -203,6 +205,19 @@ final GoRouter appRouter = GoRouter(
       pageBuilder: (c, s) => fadeSlidePage(
         key: s.pageKey,
         child: ThemeReactive(builder: (_) => RuleDetailsScreen(ruleId: s.pathParameters['ruleId']!)),
+      ),
+    ),
+    GoRoute(
+      path: RoutePaths.qaida,
+      name: RouteNames.qaida,
+      pageBuilder: (c, s) => fadeSlidePage(key: s.pageKey, child: ThemeReactive(builder: (_) => QaidaScreen())),
+    ),
+    GoRoute(
+      path: RoutePaths.qaidaLesson,
+      name: RouteNames.qaidaLesson,
+      pageBuilder: (c, s) => fadeSlidePage(
+        key: s.pageKey,
+        child: ThemeReactive(builder: (_) => QaidaLessonScreen(lessonId: s.pathParameters['lessonId']!)),
       ),
     ),
     GoRoute(

@@ -4,6 +4,8 @@ import '../../../../models/quran_script.dart';
 import '../../../../models/tajweed_error.dart';
 import '../../../../models/tajweed_word_info.dart';
 import '../../../../services/service_locator.dart';
+import '../../../../shared/widgets/makhraj/makhraj_head.dart';
+import '../../../../shared/widgets/makhraj/spoken_word.dart';
 import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_radii.dart';
 import '../../../../theme/app_spacing.dart';
@@ -84,7 +86,7 @@ class _WordTajweedSheetState extends State<WordTajweedSheet> {
   @override
   Widget build(BuildContext context) {
     return SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(
             AppSpacing.screenPadding, AppSpacing.sm, AppSpacing.screenPadding, AppSpacing.lg),
         child: Column(
@@ -111,8 +113,18 @@ class _WordTajweedSheetState extends State<WordTajweedSheet> {
                   );
                 }
                 final info = snapshot.data;
-                if (info == null) return const _NoReference();
-                return _Detail(info: info);
+                // The bundled text is the one the drawing reads; a word in
+                // another script is read from the reference's own copy.
+                final say = widget.script == null ? widget.displayWord : info?.wordAr ?? '';
+                final how = spokenSounds(say, quran: true).isEmpty ? null : _HowItIsSaid(word: say);
+                if (info == null) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [?how, const _NoReference()],
+                  );
+                }
+                return _Detail(info: info, how: how);
               },
             ),
           ],
@@ -142,7 +154,8 @@ class _NoReference extends StatelessWidget {
 
 class _Detail extends StatelessWidget {
   final TajweedWordInfo info;
-  const _Detail({required this.info});
+  final Widget? how;
+  const _Detail({required this.info, this.how});
 
   @override
   Widget build(BuildContext context) {
@@ -158,6 +171,7 @@ class _Detail extends StatelessWidget {
                     ?.copyWith(fontStyle: FontStyle.italic)),
           ),
         const SizedBox(height: AppSpacing.lg),
+        if (how != null) ...[how!, const SizedBox(height: AppSpacing.lg)],
 
         // ── Where it is articulated from ──────────────────────────────
         _Section(label: 'Articulated from'),
@@ -234,6 +248,39 @@ class _Detail extends StatelessWidget {
             ],
           ),
         ],
+      ],
+    );
+  }
+}
+
+/// The word said sound by sound in the head: the mouth opening for each
+/// vowel, the tongue or lips going to each letter's makhraj in turn.
+class _HowItIsSaid extends StatelessWidget {
+  final String word;
+  const _HowItIsSaid({required this.word});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const _Section(label: 'How it is said'),
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 300, maxHeight: 470),
+            child: Container(
+              decoration: BoxDecoration(color: AppColors.surfaceAlt, borderRadius: AppRadii.mdRadius),
+              padding: const EdgeInsets.all(6),
+              child: MakhrajHead(scene: MakhrajScene.word, word: word, quran: true),
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        // The same for every reciter: it shows the word, never the recording.
+        Text('A drawing of the word itself, sound by sound. It does not show how you said it.',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.textSecondary)),
       ],
     );
   }

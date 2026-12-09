@@ -8,6 +8,7 @@ import '../../../../core/utils/hijri_date.dart';
 import '../../../../core/utils/number_format.dart';
 import '../../../../core/utils/relative_time.dart';
 import '../../../../dummy/dummy_surahs.dart';
+import '../../../../features/qaida/presentation/widgets/qaida_home_card.dart';
 import '../../../../models/ayah.dart';
 import '../../../../models/practice_plan_item.dart';
 import '../../../../models/progress_summary.dart';
@@ -123,6 +124,8 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                   AppSpacing.screenPadding, AppSpacing.xl, AppSpacing.screenPadding, AppSpacing.bottomNavClearance),
               sliver: SliverList.list(children: [
                 _PractiseSection(plan: _plan),
+                const SizedBox(height: AppSpacing.xl),
+                const QaidaHomeCard(),
                 const SizedBox(height: AppSpacing.xl),
                 _ReadSection(lastRead: lastRead),
                 const SizedBox(height: AppSpacing.xl),

@@ -10,6 +10,7 @@ import '../../../../shared/ui/geometric_pattern.dart';
 import '../../../../shared/ui/ornaments.dart';
 import '../../../../shared/widgets/feedback/app_snackbar.dart';
 import '../../../../shared/widgets/loading/app_loading_indicator.dart';
+import '../../../../shared/widgets/makhraj/makhraj_head.dart';
 import '../../../../shared/widgets/section_header.dart';
 import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_radii.dart';
@@ -25,6 +26,17 @@ String? _referenceKey(TajweedRule rule) {
   }
   return null;
 }
+
+/// The head-in-profile animation that shows a library rule, when one does.
+/// Shaddah has none: doubling a letter is timing, not a place or a path.
+MakhrajScene? _scene(TajweedRule rule) => switch (rule.id) {
+      'r1' => MakhrajScene.areas,
+      'r2' => MakhrajScene.ghunnah,
+      'r4' => MakhrajScene.madd,
+      'r5' => MakhrajScene.qalqalah,
+      'r6' => MakhrajScene.ikhfa,
+      _ => null,
+    };
 
 /// One Tajweed rule, explained: its example in the Quran's script, what it
 /// is, whether MakharijPro checks it when you recite, and real words from the
@@ -111,6 +123,31 @@ class _RuleDetailsScreenState extends State<RuleDetailsScreen> {
               ],
             ),
           ),
+          if (_scene(rule) case final scene?) ...[
+            const SizedBox(height: AppSpacing.md),
+            Container(
+              padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.sm, AppSpacing.md, AppSpacing.md),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: AppRadii.lgRadius,
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Column(
+                children: [
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 280, maxHeight: 360),
+                    child: MakhrajHead(
+                      scene: scene,
+                      counts: scene == MakhrajScene.ghunnah || scene == MakhrajScene.madd ? 2 : null,
+                      legend: scene == MakhrajScene.areas,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(scene.caption, textAlign: TextAlign.center, style: textTheme.titleSmall),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: AppSpacing.lg),
           Text(rule.title, style: textTheme.headlineMedium),
           const SizedBox(height: AppSpacing.sm),

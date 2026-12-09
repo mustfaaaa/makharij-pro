@@ -25,6 +25,8 @@ abstract class RouteNames {
   static const String achievements = 'achievements';
 
   static const String tajweedRules = 'tajweedRules';
+  static const String qaida = 'qaida';
+  static const String qaidaLesson = 'qaidaLesson';
   static const String ruleDetails = 'ruleDetails';
   static const String bookmarks = 'bookmarks';
   static const String search = 'search';
@@ -67,6 +69,8 @@ abstract class RoutePaths {
   static const String achievements = '/achievements';
 
   static const String tajweedRules = '/tajweed-rules';
+  static const String qaida = '/qaida';
+  static const String qaidaLesson = '/qaida/:lessonId';
   static const String ruleDetails = '/tajweed-rules/:ruleId';
   static const String bookmarks = '/bookmarks';
   static const String search = '/search';
@@ -108,4 +112,5 @@ abstract class RoutePaths {
   static String resultPath(int number) => '/recitation/$number/result';
   static String detailedFeedbackPath(String sessionId) => '/session/$sessionId/feedback';
   static String ruleDetailsPath(String ruleId) => '/tajweed-rules/$ruleId';
+  static String qaidaLessonPath(String lessonId) => '/qaida/$lessonId';
 }
