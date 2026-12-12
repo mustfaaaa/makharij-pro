@@ -56,6 +56,17 @@ def item_text(item, scripts):
     return WAQF.sub("", " ".join(w for w in run if w))
 
 
+def standing_marks(item):
+    """A drill with a khari zer (U+0656) or an ulta pesh (U+0657).
+
+    The KFGQPC Hafs font reuses both code points for its open tanween, so it
+    draws them as two zer and a tanween. Such a drill is set in Amiri Quran,
+    which draws the small alef below and the inverted damma. A Quran word keeps
+    the Hafs font: its text comes from the Hafs encoding.
+    """
+    return not item.get("quran") and any(c in item["text"] for c in "\u0656\u0657")
+
+
 def needs_recording(lesson):
     return any(item.get("audio") != "word" for item in lesson["items"])
 
@@ -83,6 +94,7 @@ def main():
 <html lang="en"><head><meta charset="utf-8"><title>MakharijPro · Noorani Qaida · recording script</title>
 <style>
 @font-face {{ font-family: Quran; src: url('{font_url("UthmanicHafs1Ver18.ttf")}'); }}
+@font-face {{ font-family: QaidaStd; src: url('{font_url("AmiriQuran-Regular.ttf")}'); }}
 @font-face {{ font-family: Figtree; font-weight: 400; src: url('{font_url("Figtree-Regular.ttf")}'); }}
 @font-face {{ font-family: Figtree; font-weight: 600; src: url('{font_url("Figtree-SemiBold.ttf")}'); }}
 @font-face {{ font-family: Figtree; font-weight: 700; src: url('{font_url("Figtree-Bold.ttf")}'); }}
@@ -125,6 +137,7 @@ table.ov tr.stage td {{ font-weight: 700; color: #1E4D3B; padding-top: 2.6mm; }}
 .grid.wide .cell .a {{ font-size: 22pt; }}
 .grid.mid {{ grid-template-columns: repeat(3, 1fr); }}
 .grid.mid .cell .a {{ font-size: 20pt; line-height: 1.5; }}
+.cell .a.std, .grid.mid .cell .a.std {{ font-family: QaidaStd; font-size: 17pt; line-height: 1.1; padding: 0.6mm 0 4.2mm; }}
 .grid.mid .cell {{ padding: 1mm 2mm 1.4mm; }}
 .inapp {{ break-inside: avoid; margin-top: 4mm; }}
 .inapp .words {{ font-family: Quran; font-size: 16pt; line-height: 1.9; direction: rtl; text-align: right; color: #1D211F; }}
@@ -205,7 +218,8 @@ which lesson to record again.</div>
         layout = " wide" if longest > 20 else " mid" if longest > 6 else ""
         cells = []
         for k, item in enumerate(les["items"], start=1):
-            cells.append(f'<div class="cell"><span class="n">{k}</span><div class="a">{esc(item_text(item, scripts))}</div>'
+            std = " std" if standing_marks(item) else ""
+            cells.append(f'<div class="cell"><span class="n">{k}</span><div class="a{std}">{esc(item_text(item, scripts))}</div>'
                          f'<div class="r">{esc(item.get("reading", ""))}</div></div>')
         parts.append(f"""<section class="page">
 <div class="lhead"><div><div class="label">{esc(st['label'])} · {esc(st['title'])}</div>

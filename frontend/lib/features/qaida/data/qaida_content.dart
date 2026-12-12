@@ -56,6 +56,14 @@ class QaidaItem {
     this.quran,
   });
 
+  /// Whether [text] carries a khari zer (U+0656) or an ulta pesh (U+0657).
+  ///
+  /// The KFGQPC Hafs font behind the Quran style reuses both code points for
+  /// its own open tanween, so it draws a khari zer as two zer and an ulta pesh
+  /// as a tanween. That is right for a Quran word taken from the Hafs text, and
+  /// wrong for a Qaida drill written with the standard Unicode marks.
+  bool get usesStandingMarks => quran == null && (text.contains('ٖ') || text.contains('ٗ'));
+
   factory QaidaItem.fromJson(Map<String, dynamic> j) {
     final q = j['quran'] as Map<String, dynamic>?;
     return QaidaItem(

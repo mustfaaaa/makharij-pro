@@ -149,7 +149,7 @@ def test_a_reference_must_be_named(client):
 
 def test_a_take_longer_than_one_item_is_refused(client):
     http, ayah = client
-    long_take = np.tile(ayah, int(np.ceil(11 * vc.SAMPLE_RATE / ayah.size)))
+    long_take = np.tile(ayah, int(np.ceil(16 * vc.SAMPLE_RATE / ayah.size)))
     body = http.post("/api/v1/qaida/compare", data={"item_id": "mufradaat-baa"},
                      files={"audio": ("take.wav", _wav(long_take), "audio/wav")}).json()
     assert body["compared"] is False
@@ -216,3 +216,44 @@ def test_the_soft_end_of_an_item_stays_in_its_clip():
     (a, b), _ = split_take(take, 2)
     soft_end = int((0.8 + 0.3 + 0.3) * sr)
     assert b >= soft_end
+
+
+def test_a_faint_click_does_not_split_a_pause():
+    from app.qaida_audio import split_take
+    sr = vc.SAMPLE_RATE
+    rng = np.random.default_rng(7)
+    quiet = lambda s: rng.normal(0, 0.0005, int(s * sr)).astype(np.float32)
+    loud = lambda s: rng.normal(0, 0.2, int(s * sr)).astype(np.float32)
+    click = lambda s: rng.normal(0, 0.004, int(s * sr)).astype(np.float32)  # 34 dB down: a tap on the phone
+    # A tap before the first item and another in the middle of the pause after it.
+    take = np.concatenate([quiet(0.3), click(0.1), quiet(0.5), loud(0.4), quiet(1.0), click(0.08), quiet(1.0),
+                           loud(0.3), quiet(0.25), loud(0.3), quiet(0.8)])
+    ranges = split_take(take, 2)
+    assert len(ranges) == 2
+    first_start = ranges[0][0] / sr
+    assert first_start > 0.6  # the tap before the item is not part of it
+
+
+def test_items_whose_inner_pause_is_long_are_cut_by_counting_their_parts():
+    from app.qaida_audio import SplitError, split_take
+    sr = vc.SAMPLE_RATE
+    rng = np.random.default_rng(9)
+    quiet = lambda s: rng.normal(0, 0.0005, int(s * sr)).astype(np.float32)
+    name = lambda: rng.normal(0, 0.2, int(0.4 * sr)).astype(np.float32)
+    # Three two-name items ("Jeem, Zaay"); inside the last one the reciter paused
+    # 1.3 s, longer than the 1.2 s after the others.
+    take = np.concatenate([quiet(0.8), name(), quiet(0.3), name(), quiet(1.2),
+                           name(), quiet(0.3), name(), quiet(1.2),
+                           name(), quiet(1.3), name(), quiet(0.8)])
+    with pytest.raises(SplitError):
+        split_take(take, 3)
+    ranges = split_take(take, 3, parts=[2, 2, 2])
+    lengths = [(b - a) / sr for a, b in ranges]
+    assert len(ranges) == 3 and lengths[2] > 2.0  # the last item keeps both of its names
+
+
+def test_counting_parts_never_cuts_at_a_breath():
+    from app.qaida_audio import SplitError, split_take
+    take = _take([[0.3, 0.3], [0.3, 0.3]], inner=0.6, between=0.65)
+    with pytest.raises(SplitError):
+        split_take(take, 2, parts=[2, 2])  # 0.65 s is too short to be the pause after an item

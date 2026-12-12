@@ -15,8 +15,9 @@ from ..audio_quality import assess, decode_audio
 
 router = APIRouter()
 
-# A letter, a syllable or a word: a take longer than this is not one.
-MAX_TAKE_SEC = 10.0
+# A letter, a syllable, a word or a Muqatta'aat (the Qari takes about nine
+# seconds over Kaaf Haa Yaa Ain Saad): a take longer than this is not one.
+MAX_TAKE_SEC = 15.0
 MAX_UPLOAD_BYTES = 4 * 1024 * 1024
 
 _REASON_MESSAGES = {

@@ -44,7 +44,7 @@ try {
     if (i > 200) throw new Error('page never became ready');
     await sleep(100);
   }
-  const fonts = await s('Runtime.evaluate', { expression: 'document.fonts.check("25pt Quran") && document.fonts.check("700 20pt Amiri") && document.fonts.check("10pt Figtree")', returnByValue: true });
+  const fonts = await s('Runtime.evaluate', { expression: 'document.fonts.check("25pt Quran") && document.fonts.check("25pt QaidaStd") && document.fonts.check("700 20pt Amiri") && document.fonts.check("10pt Figtree")', returnByValue: true });
   if (!fonts.result.value) throw new Error('fonts did not load');
   const { data } = await s('Page.printToPDF', { printBackground: true, preferCSSPageSize: true, displayHeaderFooter: false });
   mkdirSync(dirname(out), { recursive: true });

@@ -26,9 +26,27 @@ import '../../data/qaida_service.dart';
 
 const _sampleRate = 16000;
 
-/// Long enough for the longest item (a whole short ayah) with a breath either
-/// side; the server refuses anything past ten seconds.
-const _maxTake = Duration(seconds: 8);
+/// Long enough for the longest item -- a five-letter Muqatta'aat such as Kaaf
+/// Haa Yaa Ain Saad, which the Qari takes about nine seconds to recite with the
+/// full madd -- said a little slower, with a breath either side. The server
+/// refuses anything past fifteen seconds.
+const _maxTake = Duration(seconds: 14);
+
+/// The type of an audio clip, read from its first bytes: a Quran word comes
+/// from the server as WAV, a Qaida recording as MP3 or M4A. Players that pick a
+/// decoder from the declared type (the web, iOS) fail on a wrong one.
+@visibleForTesting
+String audioMimeType(List<int> bytes) {
+  bool at(int offset, String tag) =>
+      bytes.length >= offset + tag.length &&
+      List.generate(tag.length, (i) => bytes[offset + i]).every((b) => b < 128) &&
+      String.fromCharCodes(bytes.sublist(offset, offset + tag.length)) == tag;
+  if (at(0, 'RIFF') && at(8, 'WAVE')) return 'audio/wav';
+  if (at(4, 'ftyp')) return 'audio/mp4';
+  if (at(0, 'OggS')) return 'audio/ogg';
+  if (at(0, 'fLaC')) return 'audio/flac';
+  return 'audio/mpeg';
+}
 
 enum _Mode { listen, visual, say }
 
@@ -176,7 +194,7 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
       _position = Duration.zero;
     });
     try {
-      await _player.play(BytesSource(bytes, mimeType: 'audio/mpeg'));
+      await _player.play(BytesSource(bytes, mimeType: audioMimeType(bytes)));
     } catch (_) {
       if (mounted) setState(() => _playing = false);
     }
@@ -232,7 +250,7 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
       _position = Duration.zero;
     });
     try {
-      await _player.play(BytesSource(bytes, mimeType: 'audio/mpeg'));
+      await _player.play(BytesSource(bytes, mimeType: audioMimeType(bytes)));
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -280,7 +298,7 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
                       fit: BoxFit.scaleDown,
                       child: Text(item.text,
                           textDirection: TextDirection.rtl,
-                          style: AppTypography.quran(fontSize: 52, color: AppColors.textPrimary, height: 1.5)),
+                          style: AppTypography.qaidaItem(standingMarks: item.usesStandingMarks, fontSize: 52, color: AppColors.textPrimary, height: 1.5)),
                     ),
                   ),
                 ],
@@ -1069,7 +1087,7 @@ class _ItemCard extends StatelessWidget {
                         item.text,
                         textAlign: TextAlign.center,
                         textDirection: TextDirection.rtl,
-                        style: AppTypography.quran(fontSize: _itemSize(item.text), color: AppColors.textPrimary, height: 1.6),
+                        style: AppTypography.qaidaItem(standingMarks: item.usesStandingMarks, fontSize: _itemSize(item.text), color: AppColors.textPrimary, height: 1.6),
                       ),
                     ),
                   ),
@@ -1171,7 +1189,7 @@ class _PageTile extends StatelessWidget {
                         item.text,
                         textAlign: TextAlign.center,
                         textDirection: TextDirection.rtl,
-                        style: AppTypography.quran(fontSize: fontSize, color: AppColors.textPrimary, height: 1.5),
+                        style: AppTypography.qaidaItem(standingMarks: item.usesStandingMarks, fontSize: fontSize, color: AppColors.textPrimary, height: 1.5),
                       ),
                     ),
                   ),

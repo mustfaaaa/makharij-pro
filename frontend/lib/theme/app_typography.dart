@@ -91,6 +91,21 @@ abstract class AppTypography {
         color: color ?? AppColors.textPrimary,
       );
 
+  /// A Noorani Qaida item. Quran style, except for a drill with a khari zer or
+  /// an ulta pesh ([standingMarks]): the Hafs font draws those two marks as
+  /// tanween, so such a drill is set in Amiri Quran, which draws the small alef
+  /// below and the inverted damma the Qaida teaches.
+  static TextStyle qaidaItem({required bool standingMarks, double fontSize = 28, Color? color, double height = 1.6}) =>
+      standingMarks
+          ? TextStyle(
+              fontFamily: 'AmiriQuran',
+              fontFamilyFallback: const ['Amiri', 'Figtree'],
+              fontSize: fontSize * 0.92,
+              height: height,
+              color: color ?? AppColors.textPrimary,
+            )
+          : quran(fontSize: fontSize, color: color, height: height);
+
   /// Kept for existing call sites: every one of them is Quran text.
   static TextStyle arabicVerse({double fontSize = 28, Color? color, double height = 2.15}) =>
       quran(fontSize: fontSize, color: color, height: height);

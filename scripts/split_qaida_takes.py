@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import warnings
 from pathlib import Path
@@ -62,6 +63,15 @@ def lessons_to_record() -> list[dict]:
     return out
 
 
+def spoken_parts(item: dict) -> int:
+    """How many separately spoken parts the item has, from its reading.
+
+    "Jeem, Zaay" is two letter names and "ba bi bu" three syllables. Only a
+    hint: a reciter may join them, and then the take is cut at its pauses alone.
+    """
+    return max(1, len([p for p in re.split(r"[,\s]+", item.get("reading", "")) if p]))
+
+
 def find_take(lesson_id: str) -> Path | None:
     for ext in EXTENSIONS:
         path = TAKES / f"{lesson_id}{ext}"
@@ -90,7 +100,7 @@ def cut_lesson(lesson: dict, take: Path, dry_run: bool) -> tuple[bool, str]:
     analysis = librosa.resample(audio, orig_sr=rate, target_sr=SAMPLE_RATE) if rate != SAMPLE_RATE else audio
     items = lesson["items"]
     try:
-        ranges = split_take(analysis, len(items))
+        ranges = split_take(analysis, len(items), parts=[spoken_parts(i) for i in items])
     except SplitError as exc:
         return False, f"not cut: {exc}"
 

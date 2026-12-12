@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/data/makharij.dart';
 import 'package:frontend/features/qaida/data/qaida_content.dart';
 import 'package:frontend/features/qaida/data/qaida_service.dart';
+import 'package:frontend/features/qaida/presentation/screens/qaida_lesson_screen.dart' show audioMimeType;
 import 'package:frontend/shared/widgets/makhraj/makhraj_head.dart';
 import 'package:frontend/shared/widgets/makhraj/spoken_word.dart';
 
@@ -60,6 +61,31 @@ void main() {
           expect(makharij.containsKey(s.makhraj), isTrue, reason: '${item.id}: $s at ${s.makhraj}');
         }
       }
+    });
+  });
+
+  group('writing', () {
+    test('khari zer and ulta pesh drills are set in a font that draws them', () {
+      final khari = content.lesson('khari')!;
+      // The Hafs font draws U+0656 as two zer and U+0657 as a tanween, so every
+      // standing-vowel drill must leave it; no other drill may.
+      expect(khari.items.every((i) => i.usesStandingMarks), isTrue);
+      for (final lesson in content.lessons.where((l) => l.id != 'khari')) {
+        for (final item in lesson.items.where((i) => i.quran == null)) {
+          expect(item.usesStandingMarks, isFalse, reason: item.id);
+        }
+      }
+      // A Quran word keeps the Hafs font: there U+0656/U+0657 are its own tanween.
+      final quranWords = content.lessons.expand((l) => l.items).where((i) => i.quran != null);
+      expect(quranWords.where((i) => i.usesStandingMarks), isEmpty);
+    });
+
+    test('a clip is played as the type its bytes are', () {
+      expect(audioMimeType([...'RIFF'.codeUnits, 0, 0, 0, 0, ...'WAVE'.codeUnits]), 'audio/wav');
+      expect(audioMimeType([0, 0, 0, 0x20, ...'ftypM4A '.codeUnits]), 'audio/mp4');
+      expect(audioMimeType([...'ID3'.codeUnits, 4, 0]), 'audio/mpeg');
+      expect(audioMimeType([0xFF, 0xFB, 0x90, 0x00]), 'audio/mpeg');
+      expect(audioMimeType(const []), 'audio/mpeg');
     });
   });
 
