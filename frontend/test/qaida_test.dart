@@ -103,6 +103,22 @@ void main() {
       expect(service.isOpen(content, lesson('jazm')), isFalse);
     });
 
+    test('a Quran word is scored only when the server holds its ayah', () {
+      final mashq3 = lesson('mashq-3');
+      // An older server says nothing about its recitations: words count, as before.
+      service.debugReset(audio: const {});
+      expect(service.scored(mashq3), hasLength(mashq3.items.length));
+      // A server without these recitations: nothing to score, and nothing locked.
+      service.debugReset(audio: const {}, wordAyahs: const {});
+      expect(service.accuracy(mashq3), isNull);
+      expect(service.isOpen(content, lesson('jazm')), isTrue);
+      // A server with them scores exactly those words.
+      final first = mashq3.items.first.quran!;
+      service.debugReset(audio: const {}, wordAyahs: {'${first.surah}:${first.ayah}'});
+      expect(service.scored(mashq3).every((i) => i.quran!.surah == first.surah && i.quran!.ayah == first.ayah), isTrue);
+      expect(service.scored(mashq3), isNotEmpty);
+    });
+
     test('a scored lesson opens the next at 80% of its items matched', () {
       final letters = lesson('mufradaat').items;
       service.debugReset(audio: {for (final i in letters) i.id: '/media/qaida/${i.id}.mp3'});

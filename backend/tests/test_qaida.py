@@ -110,6 +110,19 @@ def test_audio_lists_what_exists_with_a_playable_url(client):
     body = http.get("/api/v1/qaida/audio").json()
     assert body["items"] == {"mufradaat-baa": "http://testserver/media/qaida/mufradaat-baa.wav"}
     assert body["pass_mark"] == vc.PASS_MARK
+    assert body["word_qari"] == "abdurrahmaan_as_sudais"
+    assert isinstance(body["word_ayahs"], list)
+
+
+def test_word_ayahs_are_the_recitations_on_disk(tmp_path):
+    from app.reference_words import ReferenceWordAudio
+    folder = tmp_path / "abdurrahmaan_as_sudais"
+    folder.mkdir()
+    for name in ("114001.mp3", "001007.mp3", "103003.mp3", "notes.txt", "12345.mp3"):
+        (folder / name).write_bytes(b"")
+    words = ReferenceWordAudio(None, recitations_dir=tmp_path, cache_path=tmp_path / "cache.json")
+    assert words.available_ayahs("abdurrahmaan_as_sudais") == ["1:7", "103:3", "114:1"]
+    assert words.available_ayahs("nobody") == []
 
 
 def test_a_take_like_the_qari_passes(client):

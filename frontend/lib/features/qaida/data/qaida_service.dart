@@ -85,6 +85,11 @@ class QaidaService extends ChangeNotifier {
   /// item id -> path of its recording on the server, once [refreshAudio] has
   /// answered. Null while unknown (not asked yet, or the server was not reached).
   Map<String, String>? _audio;
+
+  /// The ayahs ("surah:ayah") the server can cut [qaidaWordQari]'s words from.
+  /// Null when the server does not say (an older server): every Quran word is
+  /// then taken to be there, as before.
+  Set<String>? _wordAyahs;
   bool _audioFailed = false;
   double _passMark = qaidaPassMark;
 
@@ -96,8 +101,14 @@ class QaidaService extends ChangeNotifier {
 
   /// Puts the service in a known state, without the server or storage.
   @visibleForTesting
-  void debugReset({Map<String, String>? audio, Map<String, double> best = const {}, Set<String> visited = const {}}) {
+  void debugReset({
+    Map<String, String>? audio,
+    Set<String>? wordAyahs,
+    Map<String, double> best = const {},
+    Set<String> visited = const {},
+  }) {
     _audio = audio;
+    _wordAyahs = wordAyahs;
     _audioFailed = false;
     _passMark = qaidaPassMark;
     _best
@@ -113,10 +124,17 @@ class QaidaService extends ChangeNotifier {
   double get passMark => _passMark;
 
   /// Whether [item] has a Qari recording to listen to and be compared with.
-  /// Quran words always do (the backend holds those recitations); a Qaida
-  /// recording only once it is on the server.
-  bool hasAudio(QaidaItem item) =>
-      item.audio == QaidaAudioSource.word || (_audio?.containsKey(item.id) ?? false);
+  /// A Quran word does when the server holds the recitation of its ayah; a
+  /// Qaida recording once it is on the server. An item without one is not
+  /// scored, so it never holds the next lesson back.
+  bool hasAudio(QaidaItem item) {
+    if (item.audio == QaidaAudioSource.word) {
+      final q = item.quran;
+      final ayahs = _wordAyahs;
+      return q != null && (ayahs == null || ayahs.contains('${q.surah}:${q.ayah}'));
+    }
+    return _audio?.containsKey(item.id) ?? false;
+  }
 
   double? best(String itemId) => _best[itemId];
   bool passed(String itemId) => (_best[itemId] ?? 0) >= _passMark;
@@ -177,6 +195,8 @@ class QaidaService extends ChangeNotifier {
           // at; only the path is kept, and fetched from the current address.
           e.key as String: Uri.parse(e.value as String).path,
       };
+      final ayahs = res['word_ayahs'];
+      _wordAyahs = ayahs is List && res['word_qari'] == qaidaWordQari ? {for (final a in ayahs) '$a'} : null;
       _passMark = (res['pass_mark'] as num?)?.toDouble() ?? _passMark;
       _audioFailed = false;
     } catch (_) {

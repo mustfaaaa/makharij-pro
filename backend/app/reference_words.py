@@ -66,6 +66,18 @@ class ReferenceWordAudio:
     def has(self, qari_id: str, surah: int, ayah: int) -> bool:
         return self.clip_path(qari_id, surah, ayah).is_file()
 
+    def available_ayahs(self, qari_id: str) -> list[str]:
+        """Every ayah this Qari's words can be cut from, as "surah:ayah"."""
+        folder = self._dir / qari_id
+        if not folder.is_dir():
+            return []
+        found = []
+        for path in folder.glob("*.mp3"):
+            stem = path.stem
+            if len(stem) == 6 and stem.isdigit():
+                found.append((int(stem[:3]), int(stem[3:])))
+        return [f"{surah}:{ayah}" for surah, ayah in sorted(found)]
+
     def timings(self, qari_id: str, surah: int, ayah: int) -> list[dict]:
         """[{word, start_sec, end_sec}] for every word of this ayah, cached."""
         key = f"{qari_id}:{surah}:{ayah}"

@@ -20,6 +20,9 @@ router = APIRouter()
 MAX_TAKE_SEC = 15.0
 MAX_UPLOAD_BYTES = 4 * 1024 * 1024
 
+# The Qari whose recitations the Tajweed lessons' words are cut from.
+WORD_QARI = "abdurrahmaan_as_sudais"
+
 _REASON_MESSAGES = {
     "no_speech": "Nothing was heard. Say it clearly, close to the phone, then tap when done.",
     "too_quiet": "That was too quiet to compare. Hold the phone closer and try again.",
@@ -41,9 +44,15 @@ async def list_qaida_audio(request: Request):
     """
     base_url = str(request.base_url).rstrip("/")
     available = _qaida_audio(request).available()
+    # The Tajweed lessons use words cut from a Qari's recitation. Which ayahs
+    # this server holds is listed too, so the app scores only the words it can
+    # compare and never locks a lesson behind a recording that is not here.
+    words = getattr(request.app.state, "reference_words", None)
     return {
         "items": {item: f"{base_url}/media/qaida/{name}" for item, name in available.items()},
         "pass_mark": voice_compare.PASS_MARK,
+        "word_qari": WORD_QARI,
+        "word_ayahs": words.available_ayahs(WORD_QARI) if words is not None else [],
     }
 
 
@@ -89,7 +98,7 @@ async def compare_take(
     ayah: int | None = Form(None),
     word_index: int | None = Form(None),
     word_count: int = Form(1),
-    qari_id: str = Form("abdurrahmaan_as_sudais"),
+    qari_id: str = Form(WORD_QARI),
 ):
     """How similar a take sounds to the Qari's recording of the same item.
 

@@ -79,6 +79,11 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
   /// The page's item being fetched or played, when one was tapped there.
   String? _pageItem;
 
+  /// Whether the Qari is reading the whole page, item after item. Each run
+  /// takes a new token, so a stopped run notices and goes no further.
+  bool _playingAll = false;
+  int _playAllRun = 0;
+
   // Listening.
   final AudioPlayer _player = AudioPlayer();
   final List<StreamSubscription<Object?>> _playerSubs = [];
@@ -130,6 +135,7 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
 
   @override
   void dispose() {
+    _playAllRun++;
     for (final s in _playerSubs) {
       s.cancel();
     }
@@ -142,6 +148,8 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
   }
 
   Future<void> _resetForItem() async {
+    _playAllRun++;
+    _playingAll = false;
     _limit?.cancel();
     if (_recording) {
       await _recorder.stop();
@@ -221,29 +229,38 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
     (await SharedPreferences.getInstance()).setString(_viewKey, view.name);
   }
 
-  /// A tap on the page: plays the Qari's recording of [item], or says why it can't.
-  Future<void> _playFromPage(QaidaItem item) async {
+  /// A tap on the page: plays the Qari's recording of [item], or says why it
+  /// can't. A tap also stops the Qari reading the whole page.
+  Future<void> _tapOnPage(QaidaItem item) async {
+    if (_playingAll) _stopPlayAll();
+    await _playFromPage(item);
+  }
+
+  /// Plays the Qari's recording of [item] on the page. True once it is playing.
+  Future<bool> _playFromPage(QaidaItem item, {bool quiet = false}) async {
     if (!_service.hasAudio(item)) {
-      AppSnackbar.show(
-        context,
-        _service.audioUnreachable
-            ? 'The server could not be reached, so the recording cannot play.'
-            : "The Qari's recording of ${item.reading} has not been added yet. Hold it to see where it is made.",
-      );
-      return;
+      if (!quiet) {
+        AppSnackbar.show(
+          context,
+          _service.audioUnreachable
+              ? 'The server could not be reached, so the recording cannot play.'
+              : "The Qari's recording of ${item.reading} has not been added yet. Hold it to see where it is made.",
+        );
+      }
+      return false;
     }
     await _player.stop();
-    if (!mounted) return;
+    if (!mounted) return false;
     setState(() {
       _pageItem = item.id;
       _playing = false;
     });
     final bytes = await _service.clip(item);
-    if (!mounted || _pageItem != item.id) return;
+    if (!mounted || _pageItem != item.id) return false;
     if (bytes == null) {
       setState(() => _pageItem = null);
       AppSnackbar.show(context, 'The recording could not be fetched from the server. Check that it is running.');
-      return;
+      return false;
     }
     setState(() {
       _playing = true;
@@ -251,6 +268,7 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
     });
     try {
       await _player.play(BytesSource(bytes, mimeType: audioMimeType(bytes)));
+      return true;
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -258,7 +276,53 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
           _pageItem = null;
         });
       }
+      return false;
     }
+  }
+
+  /// The Qari reads the whole page, right to left, row by row, with a short
+  /// pause after each item -- the way a teacher reads the takhti before the
+  /// learner repeats it. Items without a recording are passed over.
+  Future<void> _playAll(QaidaLesson lesson) async {
+    if (_playingAll) {
+      _stopPlayAll();
+      return;
+    }
+    final run = ++_playAllRun;
+    setState(() => _playingAll = true);
+    for (final item in lesson.items) {
+      if (!mounted || run != _playAllRun) return;
+      if (!_service.hasAudio(item)) continue;
+      // _playFromPage stops the player before it starts the item, so the end
+      // is listened for only once the item is playing.
+      if (!await _playFromPage(item, quiet: true)) {
+        if (_service.audioUnreachable || run != _playAllRun) break;
+        continue;
+      }
+      if (_player.state == PlayerState.playing) {
+        await _player.onPlayerStateChanged
+            .firstWhere((s) => s != PlayerState.playing)
+            .timeout(const Duration(seconds: 20), onTimeout: () => PlayerState.stopped);
+      }
+      if (!mounted || run != _playAllRun) return;
+      await Future<void>.delayed(const Duration(milliseconds: 700));
+    }
+    if (mounted && run == _playAllRun) {
+      setState(() {
+        _playingAll = false;
+        _pageItem = null;
+      });
+    }
+  }
+
+  void _stopPlayAll() {
+    _playAllRun++;
+    unawaited(_player.stop());
+    setState(() {
+      _playingAll = false;
+      _playing = false;
+      _pageItem = null;
+    });
   }
 
   /// A long press on the page: where [lesson]'s item [i] is made, in a sheet.
@@ -310,7 +374,7 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
                 children: [
                   if (_service.hasAudio(item))
                     FilledButton.tonalIcon(
-                      onPressed: () => _playFromPage(item),
+                      onPressed: () => _tapOnPage(item),
                       icon: const Icon(Icons.play_arrow_rounded, size: 20),
                       label: const Text('Play'),
                     ),
@@ -523,6 +587,14 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
             ),
           ],
         ),
+        if (anyAudio) ...[
+          const SizedBox(height: AppSpacing.sm),
+          FilledButton.tonalIcon(
+            onPressed: () => _playAll(lesson),
+            icon: Icon(_playingAll ? Icons.stop_rounded : Icons.play_arrow_rounded),
+            label: Text(_playingAll ? 'Stop' : 'Listen to the whole page'),
+          ),
+        ],
         const SizedBox(height: AppSpacing.md),
         LayoutBuilder(
           builder: (context, box) {
@@ -545,7 +617,7 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
                         active: _pageItem == lesson.items[i].id,
                         playing: _pageItem == lesson.items[i].id && _playing,
                         passed: _service.passed(lesson.items[i].id),
-                        onTap: () => _playFromPage(lesson.items[i]),
+                        onTap: () => _tapOnPage(lesson.items[i]),
                         onLongPress: () => _showOnPage(lesson, i),
                       ),
                     ),
