@@ -17,4 +17,5 @@ serviceAccountKey.json
 # and abused within minutes of being pushed.
 .env
 .env.*
+*.env
 !.env.example

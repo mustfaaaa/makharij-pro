@@ -33,6 +33,12 @@ class QaidaComparison {
   final bool passed;
   final double passMark;
 
+  /// For the Muqatta'aat, which the server checks by the letters it heard: how
+  /// many of the item's letters those were, and how many it has. Null for every
+  /// other item, which is compared with the Qari by sound.
+  final int? lettersHeard;
+  final int? lettersExpected;
+
   /// The loudness of each recording over time, 0..1, from the server: the
   /// real shape of both sounds, drawn side by side.
   final List<double> referenceEnvelope;
@@ -45,11 +51,21 @@ class QaidaComparison {
     this.reason,
     this.message,
     this.similarity,
+    this.lettersHeard,
+    this.lettersExpected,
     this.referenceEnvelope = const [],
     this.attemptEnvelope = const [],
   });
 
+  /// What the percentage was measured by, for the line under it.
+  String get basis {
+    final heard = lettersHeard, expected = lettersExpected;
+    if (heard == null || expected == null) return "Compared with the Qari's recording";
+    return 'Heard $heard of $expected ${expected == 1 ? 'letter' : 'letters'}';
+  }
+
   factory QaidaComparison.fromJson(Map<String, dynamic> j) {
+    final letters = j['letters'] as Map?;
     List<double> envelope(String key) =>
         [for (final v in ((j['envelopes'] as Map?)?[key] as List? ?? const [])) (v as num).toDouble()];
     return QaidaComparison(
@@ -57,6 +73,8 @@ class QaidaComparison {
       reason: j['reason'] as String?,
       message: j['message'] as String?,
       similarity: (j['similarity'] as num?)?.toDouble(),
+      lettersHeard: (letters?['heard'] as num?)?.toInt(),
+      lettersExpected: (letters?['expected'] as num?)?.toInt(),
       passed: j['passed'] == true,
       passMark: (j['pass_mark'] as num?)?.toDouble() ?? qaidaPassMark,
       referenceEnvelope: envelope('reference'),

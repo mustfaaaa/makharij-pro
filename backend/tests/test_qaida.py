@@ -5,6 +5,8 @@ recording that exists, nothing heard means "nothing heard" rather than a low
 score, and the same sound said more slowly still reads as the same sound.
 """
 import io
+import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -16,6 +18,7 @@ import soundfile as sf
 BACKEND = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BACKEND))
 
+from app import letter_names  # noqa: E402
 from app import voice_compare as vc  # noqa: E402
 from app.qaida_audio import QaidaAudio  # noqa: E402
 
@@ -177,6 +180,104 @@ def test_a_compared_take_carries_both_real_envelopes(client):
     assert len(reference) == len(attempt) == 44
     assert max(reference) == 1.0 and min(reference) >= 0.0
     assert reference == attempt  # the same recording has the same shape
+
+
+# ── the Muqatta'aat, checked by the letters heard ─────────────────────────────
+
+ALM = "ءَلِفلَااااااممممِۦۦۦۦۦۦم"
+ALMR = ALM + "رَاا"
+
+
+def _similarity(item: str, heard: str) -> float:
+    return letter_names.check(letter_names.MUQATTAAT[f"muqattaat-{item}"], heard).similarity
+
+
+def test_the_right_letters_match_whoever_says_them():
+    assert _similarity("alif-laam-meem", ALM) == 1.0
+    # The first alif is often heard a little differently; the letters are there.
+    assert _similarity("alif-laam-meem", ALM.replace("ءَ", "خَ")) >= vc.PASS_MARK
+    # A heavy letter written for another, and a "haa" written short.
+    assert _similarity("taa-haa", "قَااهَ") >= vc.PASS_MARK
+
+
+def test_a_letter_left_out_added_or_swapped_is_not_a_match():
+    assert _similarity("alif-laam-meem-raa", ALM) < vc.PASS_MARK
+    assert _similarity("alif-laam-meem", ALMR) < vc.PASS_MARK
+    assert _similarity("alif-laam-raa", ALMR) < vc.PASS_MARK
+    assert _similarity("alif-laam-raa", ALM) < vc.PASS_MARK
+    assert _similarity("taa-seen", "يَااسِۦۦۦۦۦۦن") < vc.PASS_MARK
+    assert _similarity("saad", "قَااااااف") < vc.PASS_MARK
+    assert _similarity("noon", "") == 0.0
+
+
+class _Recogniser:
+    def __init__(self, heard):
+        self.heard = heard
+
+    def decode_samples(self, samples):
+        return list(self.heard), []
+
+
+@pytest.fixture
+def muqattaat(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    clip = QaidaAudio().samples("muqattaat-alif-laam-meem")
+    if clip is None:
+        pytest.skip("the Muqatta'aat recordings are not in this checkout")
+    missing = object()
+    previous = getattr(app.state, "phoneme_analysis_service", missing)
+
+    def compare(recogniser):
+        app.state.phoneme_analysis_service = recogniser
+        return TestClient(app).post("/api/v1/qaida/compare", data={"item_id": "muqattaat-alif-laam-meem"},
+                                    files={"audio": ("take.wav", _wav(clip), "audio/wav")}).json()
+    try:
+        yield compare
+    finally:
+        if previous is missing:
+            del app.state.phoneme_analysis_service
+        else:
+            app.state.phoneme_analysis_service = previous
+
+
+def test_the_letters_heard_decide_not_the_sound(muqattaat):
+    # The very same recording: only what the recogniser hears differs.
+    right = muqattaat(_Recogniser(ALM))
+    assert right["passed"] and right["letters"] == {"heard": 3, "expected": 3}
+    wrong = muqattaat(_Recogniser("صَاااااادڇ"))
+    assert not wrong["passed"] and wrong["similarity"] < wrong["pass_mark"]
+    assert len(wrong["envelopes"]["attempt"]) == 44
+
+
+def test_without_the_recogniser_they_are_compared_by_sound(muqattaat):
+    body = muqattaat(None)
+    assert body["passed"] and body["letters"] is None
+
+
+# ── the Quran words the Tajweed lessons use ──────────────────────────────────
+
+def test_every_quran_word_item_has_a_clip(tmp_path):
+    """An item the app scores but the server cannot cut locks the next lesson."""
+    from app.reference_words import RECITATIONS_DIR, ReferenceWordAudio
+
+    content = json.loads((BACKEND.parent / "frontend/assets/qaida/qaida.json").read_text(encoding="utf-8"))
+    cache = tmp_path / "timings.json"
+    shutil.copy(BACKEND / "models_cache" / "reference_word_timings.json", cache)
+    words = ReferenceWordAudio(None, recitations_dir=RECITATIONS_DIR, cache_path=cache)
+    qari = "abdurrahmaan_as_sudais"
+    checked = 0
+    for stage in content["stages"]:
+        for lesson in stage["lessons"]:
+            for item in lesson["items"]:
+                place = item.get("quran")
+                if item.get("audio") != "word" or not words.has(qari, place["surah"], place["ayah"]):
+                    continue
+                assert words.word_wav(qari, place["surah"], place["ayah"], place["word"], place["count"]), item["id"]
+                checked += 1
+    assert checked > 0
 
 
 # ── cutting a lesson's take into items ───────────────────────────────────────

@@ -150,6 +150,17 @@ void main() {
     });
   });
 
+  group('a result', () {
+    Map<String, dynamic> json(Map<String, int>? letters) =>
+        {'compared': true, 'passed': true, 'similarity': 0.9, 'pass_mark': 0.7, 'letters': letters};
+
+    test("says whether it was checked by letters or by sound", () {
+      expect(QaidaComparison.fromJson(json({'heard': 2, 'expected': 3})).basis, 'Heard 2 of 3 letters');
+      expect(QaidaComparison.fromJson(json({'heard': 1, 'expected': 1})).basis, 'Heard 1 of 1 letter');
+      expect(QaidaComparison.fromJson(json(null)).basis, "Compared with the Qari's recording");
+    });
+  });
+
   group('makhraj diagram', () {
     for (final scene in MakhrajScene.values) {
       testWidgets('draws ${scene.name} through a full cycle', (tester) async {

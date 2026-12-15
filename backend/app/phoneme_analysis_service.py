@@ -387,10 +387,14 @@ class PhonemeAnalysisService:
 
     def _decode(self, audio_bytes: bytes) -> tuple[list[str], list[float]]:
         y, _ = librosa.load(io.BytesIO(audio_bytes), sr=SAMPLE_RATE, mono=True)
+        return self.decode_samples(y)
+
+    def decode_samples(self, samples: np.ndarray) -> tuple[list[str], list[float]]:
+        """The phonemes heard in a 16 kHz mono recording, and when each began."""
         stream = self.recognizer.create_stream()
         if LEAD_PADDING.size:
             stream.accept_waveform(SAMPLE_RATE, LEAD_PADDING)
-        stream.accept_waveform(SAMPLE_RATE, y.astype(np.float32))
+        stream.accept_waveform(SAMPLE_RATE, samples.astype(np.float32))
         tokens, times = self.finish_stream(stream)
         if LEAD_PADDING.size:
             times = [max(0.0, t - LEAD_PADDING_SECONDS) for t in times]

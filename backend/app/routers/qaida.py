@@ -9,8 +9,9 @@ import io
 import librosa
 import numpy as np
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 
-from .. import voice_compare
+from .. import letter_names, voice_compare
 from ..audio_quality import assess, decode_audio
 
 router = APIRouter()
@@ -84,6 +85,15 @@ def _reference_samples(request: Request, item_id: str | None, surah: int | None,
     return samples
 
 
+# A take is brought to this peak before the recogniser hears it.
+_DECODE_PEAK = 0.6
+
+
+def _heard_letters(service, letters: tuple[str, ...], take: np.ndarray) -> letter_names.LetterCheck:
+    tokens, _ = service.decode_samples(take * (_DECODE_PEAK / max(float(np.max(np.abs(take))), 1e-6)))
+    return letter_names.check(letters, "".join(tokens))
+
+
 def _not_compared(reason: str) -> dict:
     return {"compared": False, "reason": reason, "message": _REASON_MESSAGES[reason],
             "similarity": None, "passed": False, "pass_mark": voice_compare.PASS_MARK}
@@ -107,6 +117,11 @@ async def compare_take(
     and word_count for a run of words).
     The answer is a similarity, 0..1, and whether it reaches the pass mark. It
     compares sound with sound; it does not recognise which letter was said.
+
+    The Muqatta'aat are the exception: the recitation recogniser is asked which
+    letters it heard (see letter_names), and `letters` says how many of the
+    item's were. Without the recogniser they are compared like the rest, and
+    `letters` is null.
     """
     reference = _reference_samples(request, item_id, surah, ayah, word_index, word_count, qari_id)
 
@@ -133,13 +148,21 @@ async def compare_take(
             raise HTTPException(status_code=500, detail="The Qari's recording for this item is silent.")
         return _not_compared("too_quiet" if "very_quiet" in quality.reasons else "no_speech")
 
+    similarity, letters = result.similarity, None
+    names = letter_names.MUQATTAAT.get(item_id or "")
+    recogniser = getattr(request.app.state, "phoneme_analysis_service", None)
+    if names and recogniser is not None:
+        check = await run_in_threadpool(_heard_letters, recogniser, names, take)
+        similarity, letters = check.similarity, {"heard": check.heard, "expected": check.expected}
+
     return {
         "compared": True,
         "reason": None,
         "message": None,
-        "similarity": round(result.similarity, 3),
-        "passed": result.passed,
+        "similarity": round(similarity, 3),
+        "passed": similarity >= voice_compare.PASS_MARK,
         "pass_mark": voice_compare.PASS_MARK,
+        "letters": letters,
         # The real loudness shapes of both recordings, for drawing them side by side.
         "envelopes": {
             "reference": voice_compare.envelope(reference),

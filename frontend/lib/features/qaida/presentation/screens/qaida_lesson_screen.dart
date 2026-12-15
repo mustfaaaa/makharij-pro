@@ -856,11 +856,11 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
               children: [
                 Text('${(similarity * 100).round()}%', style: AppTypography.numeric(fontSize: 38)),
                 const SizedBox(width: 8),
-                Text('similar', style: textTheme.titleSmall?.copyWith(color: AppColors.textSecondary)),
+                Text(r.lettersHeard == null ? 'similar' : 'match', style: textTheme.titleSmall?.copyWith(color: AppColors.textSecondary)),
               ],
             ),
           Text(
-            "Compared with the Qari's recording${r.passed ? '' : '; ${(r.passMark * 100).round()}% matches'}."
+            "${r.basis}${r.passed ? '' : '; ${(r.passMark * 100).round()}% matches'}."
             '${best != null && similarity != null && best > similarity + 0.005 ? ' Your best: ${(best * 100).round()}%.' : ''}',
             style: textTheme.bodySmall?.copyWith(color: AppColors.textSecondary),
           ),

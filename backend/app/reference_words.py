@@ -118,13 +118,21 @@ class ReferenceWordAudio:
         last = word_index + max(1, word_count) - 1
         if not 0 <= word_index <= last < len(timings):
             return None
-        first_t, last_t = timings[word_index], timings[last]
-        if last_t["end_sec"] <= first_t["start_sec"]:
+        start_sec, end_sec = timings[word_index]["start_sec"], timings[last]["end_sec"]
+        # A word merged into its neighbour (the min of "hablum-mim-masad") can
+        # come back without a time of its own, as 0-0. In a run of words the
+        # clip then reaches to the neighbour, so nothing said is cut off.
+        if word_count > 1:
+            if timings[last]["end_sec"] <= 0 and last + 1 < len(timings):
+                end_sec = timings[last + 1]["start_sec"]
+            if timings[word_index]["end_sec"] <= 0 and word_index > 0:
+                start_sec = timings[word_index - 1]["end_sec"]
+        if end_sec <= start_sec:
             return None
 
         y, _ = librosa.load(str(self.clip_path(qari_id, surah, ayah)), sr=SAMPLE_RATE, mono=True)
-        start = max(0, int((first_t["start_sec"] - PADDING_SEC) * SAMPLE_RATE))
-        end = min(len(y), int((last_t["end_sec"] + PADDING_SEC) * SAMPLE_RATE))
+        start = max(0, int((start_sec - PADDING_SEC) * SAMPLE_RATE))
+        end = min(len(y), int((end_sec + PADDING_SEC) * SAMPLE_RATE))
         if end - start < MIN_LENGTH_SEC * SAMPLE_RATE:
             return None
 
