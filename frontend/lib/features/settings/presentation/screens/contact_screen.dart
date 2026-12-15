@@ -7,7 +7,7 @@ import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_radii.dart';
 import '../../../../theme/app_spacing.dart';
 
-const _supportEmail = 'support@makharijpro.ai';
+const supportEmail = 'support@makharijpro.ai';
 
 /// How to reach the team. There is no in-app message service yet, so this
 /// gives the address plainly rather than a form that only pretends to send.
@@ -15,7 +15,7 @@ class ContactScreen extends StatelessWidget {
   const ContactScreen({super.key});
 
   Future<void> _copy(BuildContext context) async {
-    await Clipboard.setData(const ClipboardData(text: _supportEmail));
+    await Clipboard.setData(const ClipboardData(text: supportEmail));
     if (!context.mounted) return;
     AppSnackbar.show(context, 'Email address copied');
   }
@@ -42,7 +42,7 @@ class ContactScreen extends StatelessWidget {
                 children: [
                   Icon(Icons.mail_outline_rounded, color: AppColors.primary),
                   const SizedBox(width: 12),
-                  Expanded(child: SelectableText(_supportEmail, style: textTheme.titleMedium)),
+                  Expanded(child: SelectableText(supportEmail, style: textTheme.titleMedium)),
                   TextButton(onPressed: () => _copy(context), child: const Text('Copy')),
                 ],
               ),

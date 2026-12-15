@@ -1,7 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
-import '../dummy/dummy_user.dart';
 import '../models/user_profile.dart';
 
 abstract class UserService {
@@ -24,9 +23,9 @@ abstract class UserService {
 /// Name, email, and joinedAt are real, read from Firebase Auth / Firestore
 /// (createdAt is written once at signup — see auth_service.dart). targetSurahs
 /// is real too, stored per-user in the same document. Streak/accuracy/sessions
-/// live in ProgressService instead (backed by real session history), not here
-/// — [dummyUser] is used only as a display fallback before the profile doc
-/// has loaded, never as a source of truth.
+/// live in ProgressService instead (backed by real session history), not here,
+/// so they are zero. A name nobody gave is empty; screens then greet by email
+/// (see greetingName).
 class FirebaseUserService implements UserService {
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -40,10 +39,14 @@ class FirebaseUserService implements UserService {
   UserProfile _merge(Map<String, dynamic>? data) {
     final authUser = _auth.currentUser;
     final createdAt = data?['createdAt'];
-    return dummyUser.copyWith(
-      name: (data?['name'] as String?) ?? authUser?.displayName ?? dummyUser.name,
-      email: (data?['email'] as String?) ?? authUser?.email ?? dummyUser.email,
-      joinedAt: createdAt is Timestamp ? createdAt.toDate() : dummyUser.joinedAt,
+    return UserProfile(
+      name: (data?['name'] as String?) ?? authUser?.displayName ?? '',
+      email: (data?['email'] as String?) ?? authUser?.email ?? '',
+      level: LearningLevel.beginner,
+      currentStreak: 0,
+      overallAccuracy: 0,
+      totalSessions: 0,
+      joinedAt: createdAt is Timestamp ? createdAt.toDate() : authUser?.metadata.creationTime ?? DateTime.now(),
       targetSurahs: (data?['targetSurahs'] as List?)?.cast<String>() ?? const [],
     );
   }

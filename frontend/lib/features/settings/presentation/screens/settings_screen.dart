@@ -292,6 +292,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SectionHeader(title: 'Support'),
           ListRow(icon: Icons.help_outline_rounded, title: 'Help and questions', onTap: () => context.push(RoutePaths.helpFaq)),
           ListRow(icon: Icons.mail_outline_rounded, title: 'Contact us', onTap: () => context.push(RoutePaths.contact)),
+          ListRow(icon: Icons.description_outlined, title: 'Terms of Service', onTap: () => context.push(RoutePaths.terms)),
+          ListRow(icon: Icons.privacy_tip_outlined, title: 'Privacy Policy', onTap: () => context.push(RoutePaths.privacy)),
           ListRow(
             icon: Icons.info_outline_rounded,
             title: 'About MakharijPro',

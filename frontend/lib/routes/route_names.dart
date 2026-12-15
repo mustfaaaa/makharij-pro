@@ -37,6 +37,8 @@ abstract class RouteNames {
   static const String about = 'about';
   static const String helpFaq = 'helpFaq';
   static const String contact = 'contact';
+  static const String terms = 'terms';
+  static const String privacy = 'privacy';
 
   static const String devStyleGuide = 'devStyleGuide';
   static const String devComponents = 'devComponents';
@@ -81,6 +83,8 @@ abstract class RoutePaths {
   static const String about = '/settings/about';
   static const String helpFaq = '/settings/help';
   static const String contact = '/settings/contact';
+  static const String terms = '/terms';
+  static const String privacy = '/privacy';
 
   static const String devStyleGuide = '/dev/style-guide';
   static const String devComponents = '/dev/components';

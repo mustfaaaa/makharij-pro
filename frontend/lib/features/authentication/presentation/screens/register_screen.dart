@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -28,6 +29,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
   bool _loading = false;
   bool _googleLoading = false;
   bool _agreedToTerms = true;
+
+  late final _openTerms = TapGestureRecognizer()..onTap = () => context.push(RoutePaths.terms);
+  late final _openPrivacy = TapGestureRecognizer()..onTap = () => context.push(RoutePaths.privacy);
   String? _nameError;
   String? _emailError;
   String? _passwordError;
@@ -37,8 +41,21 @@ class _RegisterScreenState extends State<RegisterScreen> {
     _nameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
+    _openTerms.dispose();
+    _openPrivacy.dispose();
     super.dispose();
   }
+
+  TextSpan _link(String text, TapGestureRecognizer onTap) => TextSpan(
+        text: text,
+        recognizer: onTap,
+        style: TextStyle(
+          color: AppColors.primaryDark,
+          fontWeight: FontWeight.w700,
+          decoration: TextDecoration.underline,
+          decorationColor: AppColors.primaryDark,
+        ),
+      );
 
   bool _validate() {
     final nameError = Validators.name(_nameController.text);
@@ -55,7 +72,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   void _submit() async {
     if (!_validate()) return;
     if (!_agreedToTerms) {
-      AppSnackbar.show(context, 'Please agree to the Terms of Service to continue.', isError: true);
+      AppSnackbar.show(context, 'Please agree to the Terms of Service and Privacy Policy to continue.', isError: true);
       return;
     }
     setState(() => _loading = true);
@@ -159,35 +176,35 @@ class _RegisterScreenState extends State<RegisterScreen> {
           ),
           const SizedBox(height: 16),
           // ── Terms of Service ─────────────────────────────────────────
-          // A real 48dp checkbox row: the whole line toggles, and a screen
-          // reader hears one checkbox with its label.
-          MergeSemantics(
-            child: InkWell(
-              borderRadius: BorderRadius.circular(AppRadii.sm),
-              onTap: () => setState(() => _agreedToTerms = !_agreedToTerms),
-              child: Row(
-                children: [
-                  Checkbox(
-                    value: _agreedToTerms,
-                    onChanged: (v) => setState(() => _agreedToTerms = v ?? false),
-                    activeColor: AppColors.primary,
-                    checkColor: AppColors.textOnPrimary,
-                    side: BorderSide(color: AppColors.borderStrong, width: 1.5),
+          // A real 48dp checkbox row: the whole line toggles, except the two
+          // names, which open the page they name. A screen reader hears one
+          // labelled checkbox, then the two links.
+          InkWell(
+            excludeFromSemantics: true,
+            borderRadius: BorderRadius.circular(AppRadii.sm),
+            onTap: () => setState(() => _agreedToTerms = !_agreedToTerms),
+            child: Row(
+              children: [
+                Checkbox(
+                  semanticLabel: 'I agree to the Terms of Service and Privacy Policy',
+                  value: _agreedToTerms,
+                  onChanged: (v) => setState(() => _agreedToTerms = v ?? false),
+                  activeColor: AppColors.primary,
+                  checkColor: AppColors.textOnPrimary,
+                  side: BorderSide(color: AppColors.borderStrong, width: 1.5),
+                ),
+                Expanded(
+                  child: Text.rich(
+                    TextSpan(children: [
+                      const TextSpan(text: 'I agree to the '),
+                      _link('Terms of Service', _openTerms),
+                      const TextSpan(text: ' and '),
+                      _link('Privacy Policy', _openPrivacy),
+                    ]),
+                    style: Theme.of(context).textTheme.bodyMedium,
                   ),
-                  Expanded(
-                    child: Text.rich(
-                      TextSpan(children: [
-                        const TextSpan(text: 'I agree to the '),
-                        TextSpan(
-                          text: 'Terms of Service',
-                          style: TextStyle(color: AppColors.primaryDark, fontWeight: FontWeight.w700),
-                        ),
-                      ]),
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 20),

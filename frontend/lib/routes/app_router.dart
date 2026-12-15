@@ -27,6 +27,7 @@ import '../features/recitation/presentation/screens/processing_screen.dart';
 import '../features/recitation/presentation/screens/result_screen.dart';
 import '../features/settings/presentation/screens/about_screen.dart';
 import '../features/settings/presentation/screens/contact_screen.dart';
+import '../features/settings/presentation/screens/legal_screen.dart';
 import '../features/settings/presentation/screens/help_faq_screen.dart';
 import '../features/settings/presentation/screens/settings_screen.dart';
 import '../features/splash/presentation/screens/splash_screen.dart';
@@ -51,6 +52,15 @@ const _preAuthRoutes = {
   RoutePaths.register,
 };
 
+// Reachable both signed out and signed in, so never force-redirected:
+// forgot-password ("forgot my password", and Settings > Change Password), and
+// the terms and privacy pages (from sign-up, and from Settings).
+const _openRoutes = {
+  RoutePaths.forgotPassword,
+  RoutePaths.terms,
+  RoutePaths.privacy,
+};
+
 final GoRouter appRouter = GoRouter(
   initialLocation: RoutePaths.splash,
   refreshListenable: GoRouterRefreshStream(Services.auth.authStateChanges),
@@ -60,9 +70,7 @@ final GoRouter appRouter = GoRouter(
     final loggedIn = Services.auth.currentUser != null;
     final onPreAuthRoute = _preAuthRoutes.contains(state.matchedLocation);
 
-    // Forgot-password is reachable both signed-out ("forgot my password")
-    // and signed-in (Settings > Change Password), so it's never force-redirected.
-    if (!loggedIn && !onPreAuthRoute && state.matchedLocation != RoutePaths.forgotPassword) {
+    if (!loggedIn && !onPreAuthRoute && !_openRoutes.contains(state.matchedLocation)) {
       return RoutePaths.welcome;
     }
     if (loggedIn && onPreAuthRoute) {
@@ -260,6 +268,16 @@ final GoRouter appRouter = GoRouter(
       path: RoutePaths.contact,
       name: RouteNames.contact,
       pageBuilder: (c, s) => fadeSlidePage(key: s.pageKey, child: ThemeReactive(builder: (_) => ContactScreen())),
+    ),
+    GoRoute(
+      path: RoutePaths.terms,
+      name: RouteNames.terms,
+      pageBuilder: (c, s) => fadeSlidePage(key: s.pageKey, child: ThemeReactive(builder: (_) => LegalScreen.terms())),
+    ),
+    GoRoute(
+      path: RoutePaths.privacy,
+      name: RouteNames.privacy,
+      pageBuilder: (c, s) => fadeSlidePage(key: s.pageKey, child: ThemeReactive(builder: (_) => LegalScreen.privacy())),
     ),
 
     StatefulShellRoute(
