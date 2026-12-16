@@ -312,6 +312,8 @@ class RattilAssistant:
 
         actions: list[dict] = []
         for _ in range(MAX_ROUNDS):
+            # FLOW-RATTIL B3 [AI]: Google Gemini se jawab lena.
+            #   Agla: B4, rattil_assistant.py
             response = self._client.generate(contents)
             candidate = (response.get("candidates") or [None])[0]
             if not candidate or not candidate.get("content"):
@@ -327,6 +329,9 @@ class RattilAssistant:
                     # too closely -- almost certainly an attempted quotation.
                     return AssistantReply("I'll let the app show the ayah itself.", actions)
                 text = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
+                # FLOW-RATTIL B5 [Backend]: Hifazat: Gemini ne khud Quran ka text likha ho to usay
+                #   hata dena.
+                #   Agla: B6, ask_ai_screen.dart
                 return AssistantReply(scrub_quranic_text(text) or "Okay.", actions)
 
             # The model's turn goes back verbatim: Gemini 3 attaches thought
@@ -334,6 +339,9 @@ class RattilAssistant:
             contents.append({"role": "model", "parts": parts})
             results = []
             for call in calls:
+                # FLOW-RATTIL B4 [Backend]: Gemini ne koi tool manga (jaise meri progress): server
+                #   asal data nikal kar deta hai.
+                #   Agla: B5, rattil_assistant.py
                 result, action = self._run_tool(uid, call.get("name", ""), call.get("args") or {})
                 if action:
                     actions.append(action)

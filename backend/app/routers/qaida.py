@@ -123,6 +123,8 @@ async def compare_take(
     item's were. Without the recogniser they are compared like the rest, and
     `letters` is null.
     """
+    # FLOW-QAIDA 05 [Backend]: Server usi harf ki Qari wali recording nikalta hai.
+    #   Agla: 06, qaida.py
     reference = _reference_samples(request, item_id, surah, ayah, word_index, word_count, qari_id)
 
     body = await audio.read()
@@ -135,6 +137,8 @@ async def compare_take(
 
     if take.size > MAX_TAKE_SEC * voice_compare.SAMPLE_RATE:
         return _not_compared("too_long")
+    # FLOW-QAIDA 06 [Backend]: Check: awaz aayi bhi ya nahi, aur kati hui to nahi?
+    #   Agla: 07, voice_compare.py
     quality = assess(take)
     if "no_audible_speech" in quality.reasons or "empty_audio" in quality.reasons:
         return _not_compared("no_speech")
@@ -149,6 +153,10 @@ async def compare_take(
         return _not_compared("too_quiet" if "very_quiet" in quality.reasons else "no_speech")
 
     similarity, letters = result.similarity, None
+    # FLOW-QAIDA 10 [AI]: Sirf Muqatta'aat (jaise Alif Laam Meem) ke liye AI model se huroof gine
+    #   jate hain.
+    #   Baqi items mein AI model nahi, sirf upar wala comparison chalta hai.
+    #   Agla: 11, qaida.py
     names = letter_names.MUQATTAAT.get(item_id or "")
     recogniser = getattr(request.app.state, "phoneme_analysis_service", None)
     if names and recogniser is not None:
@@ -160,6 +168,8 @@ async def compare_take(
         "reason": None,
         "message": None,
         "similarity": round(similarity, 3),
+        # FLOW-QAIDA 11 [Backend]: Pass ya fail: 70% ya zyada match ho to pass.
+        #   Agla: 12, qaida_service.dart
         "passed": similarity >= voice_compare.PASS_MARK,
         "pass_mark": voice_compare.PASS_MARK,
         "letters": letters,

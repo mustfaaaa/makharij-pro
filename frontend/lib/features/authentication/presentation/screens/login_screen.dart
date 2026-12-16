@@ -84,6 +84,8 @@ class _LoginScreenState extends State<LoginScreen> {
     if (!_validate()) return;
     setState(() => _loading = true);
     try {
+      // FLOW-START 06 [Frontend]: User ne email aur password de kar Login dabaya.
+      //   Agla: 07, auth_service.dart
       await Services.auth.signInWithEmail(
         email: _emailController.text,
         password: _passwordController.text,

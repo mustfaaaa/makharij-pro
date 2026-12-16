@@ -194,3 +194,8 @@ ml/eval/tajweed_rules/*.log
 # Padding-strategy experiments: regenerate with padding_experiment.py; the
 # summary is results/PADDING_STRATEGIES.md.
 ml/eval/tajweed_rules/results/pad_*/
+
+# The datasets laid out as playable files (several GB, rebuilt by
+# ml/tools/build_dataset_folder.py). Only the explanation is kept in the repo.
+dataset/*
+!dataset/README.md

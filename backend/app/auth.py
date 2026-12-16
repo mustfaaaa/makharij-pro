@@ -24,6 +24,9 @@ async def get_current_uid(authorization: str | None = Header(None)) -> str:
 
     id_token = authorization.removeprefix("Bearer ").strip()
     try:
+        # FLOW-START 10 [Backend]: Server token check karta hai aur us mein se user ki id (uid)
+        #   nikalta hai.
+        #   Ghalat ya purana token ho to 401.
         return verify_id_token(id_token)
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc))

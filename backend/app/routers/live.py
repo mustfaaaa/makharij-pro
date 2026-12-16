@@ -354,6 +354,8 @@ async def _finish(websocket, service, stream, uid: str, span: tuple, qari_id: st
         loop.call_soon_threadsafe(progress.put_nowait, fraction)
 
     def judge():
+        # FLOW-RECITE 13 [AI]: Poori tilawat ke phonemes aur un ka waqt, phir faisla shuru.
+        #   Agla: 14, phoneme_analysis_service.py
         tokens, timestamps = service.finish_stream(stream)
         return service.analyze_decoded_span(tokens, timestamps, *span, on_progress=report)
 
@@ -414,6 +416,9 @@ async def stream_recitation(websocket: WebSocket):
 
     # --- handshake -------------------------------------------------------
     try:
+        # FLOW-RECITE 03 [Backend]: Server pehla message parhta hai: token, surah aur ayah. Token
+        #   yahin check hota hai.
+        #   Agla: 04, recitation_cubit.dart
         hello = json.loads(await websocket.receive_text())
         uid = verify_id_token(hello["token"])  # raises on invalid/expired
         surah = int(hello["surah_number"])
@@ -475,6 +480,9 @@ async def stream_recitation(websocket: WebSocket):
 
     try:
         while True:
+            # FLOW-RECITE 06 [Backend]: Server awaz ka tukra leta hai. Yeh loop tilawat khatam hone
+            #   tak chalta hai.
+            #   Agla: 07, live.py
             message = await websocket.receive()
 
             if message.get("type") == "websocket.disconnect":
@@ -520,6 +528,9 @@ async def stream_recitation(websocket: WebSocket):
             samples_seen += samples.size
             quality_tracker.add(samples)
             recent.append(samples)
+            # FLOW-RECITE 07 [AI]: AI model (Zipformer) awaz ko phonemes, yani awaz ke chhote
+            #   hisson, mein badalta hai.
+            #   Agla: 08, live.py
             stream.accept_waveform(SAMPLE_RATE, samples)
             while service.recognizer.is_ready(stream):
                 service.recognizer.decode_stream(stream)
@@ -543,6 +554,9 @@ async def stream_recitation(websocket: WebSocket):
             last_token_count = len(tokens)
 
             pred_chars = [c for t in tokens for c in t]
+            # FLOW-RECITE 08 [Backend]: Phonemes se pata chalta hai ke user kaun se lafz par
+            #   pohancha.
+            #   Agla: 09, live_recitation_channel.dart
             step = service.live_advance_span(pred_chars[chars_consumed:], span, word_cursor)
             if step is None:
                 continue
@@ -576,6 +590,10 @@ async def stream_recitation(websocket: WebSocket):
                 next_check_at = samples_seen + int(MIN_SECONDS_BETWEEN_CHECKS * SAMPLE_RATE)
                 # Snapshots: the check reads these while the loop keeps adding
                 # to the live ones.
+                # FLOW-RECITE 10 [Backend]: Guzre hue lafzon ki Tajweed ghalti saath saath check
+                #   hoti hai (live nishan).
+                #   Alag task mein, taake highlight na ruke.
+                #   Agla: 11, surah_details_screen.dart
                 checking = asyncio.create_task(_settled_word_verdicts(
                     service, recent.snapshot(), span, span_start, (at_surah, ayah),
                     max(0, global_index - SETTLE_LOOKBACK_WORDS), global_index,

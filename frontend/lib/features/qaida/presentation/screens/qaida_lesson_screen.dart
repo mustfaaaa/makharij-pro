@@ -187,6 +187,8 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
       _loadingClip = true;
       _clipMissing = false;
     });
+    // FLOW-QAIDA 01 [Frontend]: User ne Play dabaya: Qari ki recording sunna.
+    //   Agla: 02, qaida_lesson_screen.dart
     final bytes = await _service.clip(item);
     if (!mounted) return;
     if (bytes == null) {
@@ -403,6 +405,8 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
       return;
     }
     _pcm.clear();
+    // FLOW-QAIDA 02 [Frontend]: User ki awaz record hona shuru.
+    //   Agla: 03, qaida_lesson_screen.dart
     final stream = await _recorder.startStream(const RecordConfig(
       encoder: AudioEncoder.pcm16bits,
       sampleRate: _sampleRate,
@@ -469,6 +473,8 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
       _checking = true;
     });
     try {
+      // FLOW-QAIDA 03 [Frontend]: Recording khatam, ab Qari se comparison mangna.
+      //   Agla: 04, qaida_service.dart
       final result = await _service.compare(item, pcm);
       if (!mounted) return;
       setState(() {

@@ -847,6 +847,9 @@ class PhonemeAnalysisService:
         word_pred_chars = word_matched = word_errors = None
         first_heard = last_heard = None
         for _ in range(MAX_REALIGN_ROUNDS):
+            # FLOW-RECITE 14 [AI]: Kaun si awaz kis lafz ki hai: suni hui awaz ko likhe hue lafzon
+            #   se jorna.
+            #   Agla: 15, phoneme_analysis_service.py
             word_pred_chars, word_matched, word_errors = self._attribute(pred_chars, considered)
             first_heard, last_heard = self._recited_span(
                 word_pred_chars, word_matched, considered,
@@ -939,6 +942,9 @@ class PhonemeAnalysisService:
             else:
                 start_sec = end_sec = 0.0
 
+            # FLOW-RECITE 15 [AI]: Har lafz ke liye: jo hona chahiye tha aur jo suna gaya, dono ka
+            #   farq mangna.
+            #   Agla: 16, tajweed_diff.py
             findings = tajweed_diff.classify(
                 display,
                 expected_word,

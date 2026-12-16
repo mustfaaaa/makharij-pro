@@ -39,6 +39,8 @@ class ApiClient {
     }
     final String? token;
     try {
+      // FLOW-START 09 [Frontend]: Har request ke saath login ka token (waqti pass) lagana.
+      //   Agla: 10, auth.py
       token = await user.getIdToken().timeout(_tokenTimeout);
     } catch (_) {
       throw const AppException('Could not confirm your sign-in. Check your connection and try again.');

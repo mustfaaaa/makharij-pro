@@ -123,6 +123,9 @@ def train(rows: list[dict], *, seed: int = 17, min_rows: int = 200,
     mean = X_train.mean(axis=0)
     scale = X_train.std(axis=0)
     scale[scale == 0] = 1.0
+    # FLOW-ML 09 [ML]: Chhota verifier model: kya yeh flag sach mein ghalti hai? Abhi app mein nahi
+    #   laga.
+    #   200 tasdeeq shuda labels aur 20 learners se kam hon to training se inkaar karta hai.
     weights = _fit((X_train - mean) / scale, y_train)
     scores = _predict((X_val - mean) / scale, weights)
 

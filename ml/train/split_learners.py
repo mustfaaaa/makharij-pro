@@ -74,6 +74,9 @@ def main() -> int:
         held_out_reciters.append(reciter)
         held_out_clips.extend(named[reciter])
 
+    # FLOW-ML 02 [ML]: Training aur test ko bolne wale ke hisab se alag karna.
+    #   Test mein sirf woh awazein jo model ne kabhi nahi sunin.
+    #   Agla: 03, compare_recognisers_3way.py
     held = set(held_out_reciters)
     train_clips = [r for r in rows if r["reciter_id"] not in held]
 

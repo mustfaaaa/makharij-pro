@@ -23,6 +23,9 @@ class _SplashScreenState extends State<SplashScreen> {
   void _next() {
     if (!mounted) return;
     final String next;
+    // FLOW-START 05 [Frontend]: Splash faisla karta hai: login hai to Home, warna Welcome, pehli
+    //   dafa ho to Onboarding.
+    //   Agla: 06, login_screen.dart
     if (Services.auth.currentUser != null) {
       next = RoutePaths.home;
     } else if (Services.prefs.onboardingSeen) {

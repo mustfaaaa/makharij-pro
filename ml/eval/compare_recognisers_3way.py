@@ -64,6 +64,10 @@ def main() -> int:
         "held_out_correct_clips": {},
     }
     for key, (name, preds) in models.items():
+        # FLOW-ML 03 [ML]: 3 AI models ka muqabla: kaun phonemes mein sab se kam ghalti karta hai
+        #   (PER).
+        #   Nateeja: Quran-Lab Zipformer sab se behtar, wahi app mein hai.
+        #   Agla: 04, cache_encoder_features.py
         pers = {c: per(preds[c]["predicted_phonemes"], preds[c]["reference_phonemes"])
                 for c in comparable}
         pers = {c: v for c, v in pers.items() if v is not None}

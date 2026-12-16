@@ -63,6 +63,9 @@ class FirebaseAuthService implements AuthService {
 
   @override
   Future<void> signInWithEmail({required String email, required String password}) async {
+    // FLOW-START 07 [Frontend]: Password seedha Firebase check karta hai. Hamare server ko password
+    //   kabhi nahi jata.
+    //   Agla: 08, app_router.dart
     await _auth.signInWithEmailAndPassword(email: email.trim(), password: password);
   }
 

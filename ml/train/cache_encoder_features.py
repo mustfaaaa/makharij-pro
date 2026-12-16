@@ -97,6 +97,10 @@ def main() -> int:
                 np.zeros(int(TAIL_SEC * 16000), dtype=np.float32),
             ])
             features = extractor(wave, sampling_rate=16000, return_tensors="pt")
+            # FLOW-ML 04 [ML]: Training ki tayyari: doosre model (Muaalem) se awaz ke features nikal
+            #   kar save karna.
+            #   GPU nahi tha, is liye yeh bhari kaam sirf ek dafa kiya.
+            #   Agla: 05, finetune_phoneme_head.py
             with torch.no_grad():
                 # outputs[0] is what the heads are given, before dropout.
                 hidden = model.wav2vec2_bert(

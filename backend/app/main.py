@@ -22,6 +22,10 @@ logging.basicConfig(level=logging.INFO)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     try:
+        # FLOW-START S2 [Backend]: Server start: Firebase (login + database) se connection.
+        #   Server chalte waqt sirf ek dafa hota hai. Key na mile to server phir bhi chalta hai,
+        #   login wale kaam 503 dete hain.
+        #   Agla: S3, main.py
         init_firebase()
     except FileNotFoundError as exc:
         # Non-fatal: the public endpoints (Rattil, the Tajweed reference) must keep
@@ -37,6 +41,8 @@ async def lifespan(app: FastAPI):
     # checkpoint is a completed 72MB int8 ONNX file rather than a 1.2GB
     # download that never finished. Non-fatal like Firebase above.
     try:
+        # FLOW-START S3 [Backend]: Server start: AI model memory mein load.
+        #   Ek dafa load, phir har tilawat isi ko use karti hai.
         app.state.phoneme_analysis_service = PhonemeAnalysisService()
         # Locating a word inside a Qari's recitation uses the same recognizer,
         # so this rides on the analysis service and is unavailable without it.
@@ -91,6 +97,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# FLOW-START S1 [Backend]: Server start: saare endpoints (API ke darwaze) jorna.
+#   Har router ek feature hai: sessions, rattil, assistant, tajweed, qaida, live.
+#   Agla: S2, main.py (upar lifespan mein)
 app.include_router(sessions.router, prefix="/api/v1")
 app.include_router(rattil.router, prefix="/api/v1")
 app.include_router(assistant.router, prefix="/api/v1")

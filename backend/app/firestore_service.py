@@ -192,6 +192,9 @@ def save_session(uid: str, model_id: str, surah_number: int, from_ayah: int,
                  enhancement: dict | None = None) -> str:
     db = get_firestore_client()
     session_ref = db.collection("users").document(uid).collection("sessions").document()
+    # FLOW-RECITE 18 [Backend]: Result Firestore database mein save. Awaz save nahi hoti, sirf
+    #   nateeja.
+    #   Agla: 19, recitation_cubit.dart
     session_ref.set({
         "createdAt": datetime.now(timezone.utc),
         "modelId": model_id,

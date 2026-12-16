@@ -208,6 +208,8 @@ def main() -> int:
                     blank=blank, zero_infinity=True,
                 )
             loss = loss / len(chunk)
+            # FLOW-ML 05 [ML]: Asal training: ghalti (loss) dekh kar model ke weights theek karna.
+            #   Agla: 06, run_evaluation.py
             loss.backward()
             optimiser.step()
             total += float(loss) * len(chunk)

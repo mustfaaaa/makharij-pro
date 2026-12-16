@@ -67,6 +67,8 @@ final GoRouter appRouter = GoRouter(
   redirect: (context, state) {
     if (state.matchedLocation == RoutePaths.splash) return null;
 
+    // FLOW-START 08 [Frontend]: Login ka gate: bina login koi screen khole to Welcome par wapas.
+    //   Agla: 09, api_client.dart
     final loggedIn = Services.auth.currentUser != null;
     final onPreAuthRoute = _preAuthRoutes.contains(state.matchedLocation);
 

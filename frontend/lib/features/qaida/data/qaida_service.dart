@@ -171,6 +171,7 @@ class QaidaService extends ChangeNotifier {
   /// A lesson that cannot be scored does not hold the next one back.
   bool complete(QaidaLesson lesson) {
     final a = accuracy(lesson);
+    // FLOW-QAIDA 13 [Frontend]: Lesson ke 80% items pass hon to agla lesson khulta hai.
     return a == null || a >= qaidaLessonPass;
   }
 
@@ -257,6 +258,8 @@ class QaidaService extends ChangeNotifier {
         : {'item_id': item.id};
     final Map<String, dynamic> res;
     try {
+      // FLOW-QAIDA 04 [Frontend]: User ki awaz server ko bhejna, saath item ka naam.
+      //   Agla: 05, qaida.py
       res = await _client.postAudio('/api/v1/qaida/compare', pcm16ToWav(pcm),
           fields: fields, authRequired: false, timeout: const Duration(seconds: 30));
     } on AppException catch (e) {
@@ -272,6 +275,8 @@ class QaidaService extends ChangeNotifier {
     _passMark = result.passMark;
     final similarity = result.similarity;
     if (result.compared && similarity != null && similarity > (_best[item.id] ?? -1)) {
+      // FLOW-QAIDA 12 [Frontend]: Sab se behtar score phone aur account mein save.
+      //   Agla: 13, qaida_service.dart
       _best[item.id] = similarity;
       notifyListeners();
       unawaited(_save(item.id, similarity));

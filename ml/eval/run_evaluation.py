@@ -45,6 +45,9 @@ def analyse_all(service, rows, evalset_dir, limit=None):
         audio = (evalset_dir / row["file"]).read_bytes()
         surah, ayah = int(row["surah"]), int(row["ayah"])
         try:
+            # FLOW-ML 06 [ML]: Imtihaan: app ka asal code (RECITE 14 se 16) asal learners ki clips
+            #   par chalana.
+            #   Agla: 07, measure_false_alarms.py
             results = service.analyze_range(audio, surah, ayah, ayah)
         except Exception as exc:  # a clip the model simply can't process
             out.append({**row, "error": str(exc), "words": []})

@@ -328,6 +328,8 @@ class _SurahDetailsScreenState extends State<SurahDetailsScreen> {
 
     if (!mounted) return;
     setState(() => _scrolledTo = null);
+    // FLOW-RECITE 01 [Frontend]: User ne mic dabaya.
+    //   Agla: 02, recitation_cubit.dart
     await context.read<RecitationCubit>().startListening();
   }
 
@@ -361,6 +363,8 @@ class _SurahDetailsScreenState extends State<SurahDetailsScreen> {
   void _stopRecording() {
     _cancelEndWatch();
     HapticFeedback.mediumImpact();
+    // FLOW-RECITE 11 [Frontend]: User ne Stop dabaya.
+    //   Agla: 12, recitation_cubit.dart
     context.read<RecitationCubit>().stopAndProcess();
     context.push(RoutePaths.processingPath(widget.surahNumber));
   }

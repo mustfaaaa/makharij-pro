@@ -198,6 +198,9 @@ class LiveRecitationChannel {
       case 'ready':
         _serverFinishes = message['finish'] == true;
       case 'progress':
+        // FLOW-RECITE 09 [Frontend]: App ko "yahan pohanch gaye" ka message mila, screen par lafz
+        //   gehra ho jata hai.
+        //   Agla: 10, live.py
         _positions.add(LivePosition(
           surah: message['surah'] as int? ?? _surah,
           ayah: message['ayah'] as int,

@@ -498,6 +498,9 @@ class ApiSessionService implements SessionService {
     Uint8List audioPcm, {
     Duration durationRecorded = Duration.zero,
   }) async {
+    // FLOW-RECITE B1 [Frontend]: Doosra raasta: live na chala to poori recording WAV bana kar
+    //   upload.
+    //   Agla: B2, sessions.py
     final json = await _client.postAudio(
       '/api/v1/sessions/analyze_word_level',
       pcm16ToWav(audioPcm),

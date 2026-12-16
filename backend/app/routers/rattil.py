@@ -54,6 +54,8 @@ async def get_recitation(request: Request, qari_id: str, surah: int,
             detail=f"Surah {surah} has {max_ayah} ayat -- requested range {start}-{end} is invalid.",
         )
 
+    # FLOW-RATTIL 04 [Backend]: Server har ayah ki mp3 ka link bana kar deta hai.
+    #   Agla: 05, ask_ai_screen.dart
     base_url = str(request.base_url).rstrip("/")
     clips = [
         {"ayah": ayah, "url": f"{base_url}/media/recitations/{qari_id}/{surah:03d}{ayah:03d}.mp3"}

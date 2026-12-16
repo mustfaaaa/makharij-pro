@@ -213,10 +213,15 @@ class _AskAiScreenState extends State<AskAiScreen> {
 
     // The parser decides, and never plays a different reciter from the one
     // asked for -- it says who has the surah instead.
+    // FLOW-RATTIL 01 [Frontend]: User ka jumla pehle app ka apna parser parhta hai (koi AI nahi,
+    //   foran jawab).
+    //   Agla: 02, ask_ai_screen.dart
     final request = _parser.parse(text);
     final reply = _parser.decide(request, preferred: _selectedQari);
     // Only what the rules could not read goes to the assistant: everything
     // they can handle stays instant, free, offline and tested.
+    // FLOW-RATTIL 02 [Frontend]: Parser samajh gaya to 03 par. Na samjha to Gemini se poocho (B1).
+    //   Agla: 03, ask_ai_screen.dart
     if (reply.unread && !_assistantOff) {
       await _askAssistant(text, fallback: reply.message!);
       return;
@@ -236,6 +241,8 @@ class _AskAiScreenState extends State<AskAiScreen> {
     AssistantAnswer? answer;
     String? failure;
     try {
+      // FLOW-RATTIL B1 [Frontend]: Mushkil sawal server ko bhejna (Gemini ke liye).
+      //   Agla: B2, assistant.py
       answer = await Services.rattil.ask(text, history: _historyForAssistant());
     } on AppException catch (e) {
       if (e.statusCode == 503 && e.message.contains('GEMINI_API_KEY')) _assistantOff = true;
@@ -262,6 +269,8 @@ class _AskAiScreenState extends State<AskAiScreen> {
           final qari = _qaris.where((q) => q.qariId == action.qariId).firstOrNull;
           if (surah == null || qari == null) continue;
           final request = RattilRequest(surah: surah, qari: qari, ayahStart: action.ayahStart, ayahEnd: action.ayahEnd);
+          // FLOW-RATTIL B6 [Frontend]: Gemini tilawat chalane ka kahe to bhi app ka parser pehle
+          //   usay check karta hai, phir 03.
           await _play(request, _parser.decide(request));
         case RuleAction():
           final rule = tajweedRules
@@ -331,6 +340,8 @@ class _AskAiScreenState extends State<AskAiScreen> {
     if (request.isPlayable) _lastRequest = request;
 
     try {
+      // FLOW-RATTIL 03 [Frontend]: Server se Qari ki audio ke links mangna.
+      //   Agla: 04, rattil.py
       final result = await Services.rattil.getRecitation(
         qariId: reply.qari!.qariId,
         surah: reply.surah!.number,
@@ -1032,6 +1043,7 @@ class _AudioExampleCardState extends State<_AudioExampleCard> {
     await _player.stop();
     _stoppingOurselves = false;
     await _player.setPlaybackRate(_speed.rate);
+    // FLOW-RATTIL 05 [Frontend]: Player Qari ki tilawat chalata hai.
     await _player.play(UrlSource(clip.url));
     _reportPlaying(true);
   }

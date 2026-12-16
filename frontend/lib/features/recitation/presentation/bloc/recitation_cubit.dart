@@ -116,6 +116,9 @@ class RecitationCubit extends Cubit<RecitationState> {
     // Best-effort: if the live socket can't be reached the recitation still
     // records and still gets analyzed, only the live highlight is missing.
     final live = LiveRecitationChannel();
+    // FLOW-RECITE 02 [Frontend]: Server se live connection (WebSocket) kholna.
+    //   Na khule to bhi recording chalti hai, sirf live highlight nahi hota.
+    //   Agla: 03, live.py
     final connected = await live.connect(span: span);
     if (connected) {
       _live = live;
@@ -144,6 +147,9 @@ class RecitationCubit extends Cubit<RecitationState> {
       await live.close();
     }
 
+    // FLOW-RECITE 04 [Frontend]: Mic on. Awaz 16,000 number per second (PCM16) ki shakal mein aati
+    //   hai.
+    //   Agla: 05, recitation_cubit.dart
     final stream = await _recorder.startStream(const RecordConfig(
       encoder: AudioEncoder.pcm16bits,
       sampleRate: _sampleRate,
@@ -152,6 +158,10 @@ class RecitationCubit extends Cubit<RecitationState> {
     inputLevels.value = const [];
     _audioSubscription = stream.listen((chunk) {
       _pcm.add(chunk);
+      // FLOW-RECITE 05 [Frontend]: Awaz ka har tukra usi waqt server ko bhejna.
+      //   Upar wali line wohi tukra phone mein bhi rakhti hai, taake connection toote to upload ho
+      //   sake.
+      //   Agla: 06, live.py
       _live?.sendAudio(chunk);
       _pushLevel(chunk);
     });
@@ -242,12 +252,18 @@ class RecitationCubit extends Cubit<RecitationState> {
       final progress = live.analysisProgress.listen((fraction) {
         if (run == _run) emit(state.copyWith(analysisProgress: fraction));
       });
+      // FLOW-RECITE 12 [Frontend]: App server ko "finish" bhej kar poori tilawat ka faisla mangti
+      //   hai.
+      //   Connection toot gaya ho ya awaz saaf na ho to app B1 (upload) par jati hai.
+      //   Agla: 13, live.py
       final json = await live.finish(timeout: finishTimeoutFor(duration));
       await progress.cancel();
       if (run != _run) return;
       if (json != null) {
         SessionResult? result;
         try {
+          // FLOW-RECITE 19 [Frontend]: Server ka jawab (JSON) app ke result mein badalna.
+          //   Agla: 20, processing_screen.dart
           result = Services.session.adoptAnalysis(span, json, pcm, durationRecorded: duration);
         } catch (_) {
           // An answer this app cannot read: the upload below gets one it can.

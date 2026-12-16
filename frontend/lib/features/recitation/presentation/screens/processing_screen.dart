@@ -96,6 +96,7 @@ class _ProcessingScreenState extends State<ProcessingScreen> with SingleTickerPr
     return BlocConsumer<RecitationCubit, RecitationState>(
       listener: (context, state) {
         if (state.status == RecitationStatus.result) {
+          // FLOW-RECITE 20 [Frontend]: Result screen kholna. Flow khatam.
           context.pushReplacement(RoutePaths.resultPath(widget.surahNumber));
         }
       },

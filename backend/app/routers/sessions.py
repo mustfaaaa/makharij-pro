@@ -29,6 +29,10 @@ def _analyze(service, audio_bytes, surah_number, from_ayah, to_ayah):
 def _analyze_with_quality(service, audio_bytes, surah_number, from_ayah,
                           end_surah, to_ayah):
     """Quality-gated analysis, with consensus only where audio needs it."""
+    # FLOW-RECITE B3 [Backend]: Awaz ki quality: shor, bohat halki ya kati hui to nahi? Is ke baad
+    #   flow 14 se aage wahi hai.
+    #   Kharab awaz ho to dobara record karne ka message (422). Darmiyani ho to do dafa suna jata
+    #   hai.
     samples, quality = audio_quality.assess_audio(audio_bytes)
     if not quality.usable:
         raise audio_quality.UnusableAudioError(audio_quality.retry_message(quality))
@@ -56,6 +60,8 @@ def record_session(uid: str, results, *, surah_number: int, from_ayah: int, qari
     the same and the history cannot tell them apart. Blocking (Firestore): run
     it off the event loop.
     """
+    # FLOW-RECITE 17 [Backend]: Score ka hisab: sahi lafz / jin lafzon ka faisla hua.
+    #   Agla: 18, firestore_service.py
     summary = firestore_service.summarize_word_results(results)
     # The passage analysed ends with the last word listed: the end of the
     # surah the recording stopped in, or of the range asked for.
@@ -197,6 +203,9 @@ async def analyze_word_level(
         end_surah = None
 
     try:
+        # FLOW-RECITE B2 [Backend]: Server upload ki hui recording leta hai aur alag thread mein
+        #   check karta hai.
+        #   Agla: B3, sessions.py
         results, quality, enhancement = await run_in_threadpool(
             _analyze_with_quality, service, audio_bytes, surah_number, from_ayah, end_surah, to_ayah)
     except audio_quality.UnusableAudioError as exc:

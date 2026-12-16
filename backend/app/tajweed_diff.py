@@ -216,6 +216,10 @@ def classify(display_word: str, expected: str, predicted: str, *,
     if not predicted.strip():
         return [Finding(SKIPPED, f"“{display_word}” wasn’t picked up at all — did you recite it?")]
 
+    # FLOW-RECITE 16 [AI]: Yahan ghalti ka naam rakha jata hai: madd, ghunnah, shaddah, makhraj ya
+    #   skipped.
+    #   Madd ki misaal: 4 counts chahiye the, 1 suna, to neeche MADD ki Finding banti hai.
+    #   Agla: 17, sessions.py
     exp_runs, pred_runs = runs(expected), runs(predicted)
     _dist, pairs = align(pred_runs, exp_runs)
 

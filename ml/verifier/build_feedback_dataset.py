@@ -44,6 +44,10 @@ def rows_from_sessions(sessions: list[dict], *, salt: str = "makharijpro") -> li
                 feedback.get("ayahNumber"),
                 feedback.get("wordIndex"),
             )
+            # FLOW-ML 08 [ML]: Aage ka kaam: learner ke "I said it right" jawabon se naya training
+            #   data banana.
+            #   User ka naam nahi jata, sirf ek hash.
+            #   Agla: 09, train_verifier.py
             word = feedback.get("wordSnapshot") or by_position.get(position)
             if not word or feedback.get("agreed") is None:
                 continue

@@ -40,6 +40,9 @@ async def rattil_chat(request: Request, body: ChatRequest, uid: str = Depends(ge
     try:
         # The Gemini call is blocking I/O; keep it off the event loop so the
         # live-recording socket on the same server keeps flowing.
+        # FLOW-RATTIL B2 [Backend]: Server sawal apne Gemini wale assistant ko deta hai. Gemini ki
+        #   key sirf server par hai.
+        #   Agla: B3, rattil_assistant.py
         reply = await asyncio.to_thread(
             assistant.ask, uid, body.message, [t.model_dump() for t in body.history])
     except AssistantBusy:

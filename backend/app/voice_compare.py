@@ -85,6 +85,9 @@ def _voiced(samples: np.ndarray) -> np.ndarray:
 
 def features(samples: np.ndarray) -> np.ndarray:
     """MFCC 1..13 and their deltas, per-recording normalised: (26, frames)."""
+    # FLOW-QAIDA 07 [Backend]: MFCC: awaz ka "fingerprint", har 10 ms par 26 number.
+    #   Dono recordings ka banta hai: Qari ki aur user ki.
+    #   Agla: 08, voice_compare.py
     emphasised = librosa.effects.preemphasis(samples)
     mfcc = librosa.feature.mfcc(y=emphasised, sr=SAMPLE_RATE, n_mfcc=N_MFCC + 1, n_fft=N_FFT,
                                 win_length=WIN_LENGTH, hop_length=HOP_LENGTH, n_mels=N_MELS)[1:]
@@ -103,6 +106,9 @@ def dtw_cost(reference: np.ndarray, attempt: np.ndarray) -> float:
     square root of the feature count, so a cost near 1 means "about as far
     apart as two random frames of normalised speech".
     """
+    # FLOW-QAIDA 08 [Backend]: DTW: dono awazon ko waqt mein barabar karna, chahe ek tez ho aur
+    #   doosri aahista.
+    #   Agla: 09, voice_compare.py
     _, path = librosa.sequence.dtw(X=reference, Y=attempt, metric="euclidean",
                                     global_constraints=True, band_rad=BAND_RADIUS)
     dims = math.sqrt(reference.shape[0])
@@ -111,6 +117,8 @@ def dtw_cost(reference: np.ndarray, attempt: np.ndarray) -> float:
 
 
 def similarity_from_cost(cost: float) -> float:
+    # FLOW-QAIDA 09 [Backend]: Farq ko 0 se 1 ki similarity mein badalna.
+    #   Agla: 10, qaida.py
     z = (cost - CALIBRATION["mid"]) / CALIBRATION["scale"]
     z = max(-50.0, min(50.0, z))
     return 1.0 / (1.0 + math.exp(z))

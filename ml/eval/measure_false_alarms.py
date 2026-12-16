@@ -90,6 +90,9 @@ def main() -> int:
             print(f"  {i}/{len(rows)}")
 
     pct = lambda n, d: round(100 * n / max(d, 1), 1)  # noqa: E731
+    # FLOW-ML 07 [ML]: Accuracy ke number: kitni sahi tilawat par ghalat ilzam laga, aur kitni asal
+    #   ghaltiyan pakrin.
+    #   Agla: 08, build_feedback_dataset.py
     summary = {
         "label": args.label,
         "correct_clips": correct_clips,

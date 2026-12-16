@@ -60,6 +60,10 @@ def main() -> int:
                     dropped["unlabelled" if label is None else f"label:{label}"] += 1
                     continue
 
+                # FLOW-ML 01 [ML]: Data tayyar karna: asal learners ki recordings, jin par insaan ne
+                #   sahi ya ghalat likha hai.
+                #   Yahan har clip ko us ki surah aur ayah se jora jata hai.
+                #   Agla: 02, split_learners.py
                 placed = resolver.resolve(row["Surah"], row["Aya"])
                 if placed is None:
                     dropped["unresolvable ayah"] += 1
