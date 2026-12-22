@@ -1,6 +1,8 @@
+import '../data/letter_facts.dart';
 import '../models/qari.dart';
 import '../models/surah.dart';
 import '../models/tajweed_rule.dart';
+import 'letter_request.dart';
 
 /// Understands what someone typed into Rattil AI: which surah, which reciter.
 ///
@@ -43,6 +45,9 @@ class RattilRequestParser {
 
   /// What the message asks for. Any part can be missing.
   RattilRequest parse(String text) {
+    // "The difference between saad and seen": letters, not the surahs named after them.
+    final letters = lettersAskedAbout(text);
+    if (letters.isNotEmpty) return RattilRequest(letters: letters);
     final tokens = _latinTokens(text);
     final qariMatch = _matchQari(text, tokens);
     final ruleHit = _matchRule(text, tokens);
@@ -145,6 +150,10 @@ class RattilRequestParser {
   RattilReply decide(RattilRequest request, {Qari? preferred}) {
     if (request.problem != null) return RattilReply.say(request.problem!);
     if (request.courtesy != null) return RattilReply.say(request.courtesy!);
+    if (request.letters case final letters when letters.isNotEmpty) {
+      return RattilReply.letters(
+          letters, letters.length == 2 ? contrastInWords(letters[0], letters[1]) : letterInWords(letters[0]));
+    }
 
     final rule = request.rule;
     if (rule != null) {
@@ -628,6 +637,9 @@ class RattilRequest {
   /// The reply to a greeting or a thank-you.
   final String? courtesy;
 
+  /// One letter it asks about, or two to tell apart.
+  final List<String> letters;
+
   /// The message is a player command and nothing else ("go back"), as
   /// opposed to a sentence that merely contains a command word ("which surah
   /// should I learn next").
@@ -645,6 +657,7 @@ class RattilRequest {
     this.rule,
     this.unknownRule,
     this.courtesy,
+    this.letters = const [],
     this.commandOnly = false,
   });
 
@@ -706,6 +719,9 @@ class RattilReply {
   /// The rule being explained, so the screen can open it in the library.
   final TajweedRule? rule;
 
+  /// The letters being explained, so the screen can show how they are made.
+  final List<String> letters;
+
   /// The rules could not read the message at all -- the one case worth
   /// asking Rattil's assistant about. [message] is the fallback if it can't.
   final bool unread;
@@ -714,6 +730,7 @@ class RattilReply {
       {this.ayahStart, this.ayahEnd, this.passage, this.note, this.commands = const {}})
       : message = null,
         rule = null,
+        letters = const [],
         unread = false;
   const RattilReply.say(String this.message)
       : qari = null,
@@ -724,6 +741,7 @@ class RattilReply {
         note = null,
         commands = const {},
         rule = null,
+        letters = const [],
         unread = false;
   const RattilReply.unread(String this.message)
       : qari = null,
@@ -734,6 +752,7 @@ class RattilReply {
         note = null,
         commands = const {},
         rule = null,
+        letters = const [],
         unread = true;
   const RattilReply.control(this.commands)
       : qari = null,
@@ -744,6 +763,17 @@ class RattilReply {
         note = null,
         message = null,
         rule = null,
+        letters = const [],
+        unread = false;
+  const RattilReply.letters(this.letters, String this.message)
+      : qari = null,
+        surah = null,
+        ayahStart = null,
+        ayahEnd = null,
+        passage = null,
+        note = null,
+        commands = const {},
+        rule = null,
         unread = false;
   const RattilReply.explain(TajweedRule this.rule, String this.message)
       : qari = null,
@@ -753,6 +783,7 @@ class RattilReply {
         passage = null,
         note = null,
         commands = const {},
+        letters = const [],
         unread = false;
 
   bool get plays => qari != null && surah != null;

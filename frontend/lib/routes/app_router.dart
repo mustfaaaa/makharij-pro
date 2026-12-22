@@ -1,8 +1,14 @@
 import 'package:flutter/foundation.dart';
 import 'package:go_router/go_router.dart';
 
+import '../data/letter_facts.dart';
 import '../dev/component_gallery_screen.dart';
 import '../dev/style_guide_screen.dart';
+import '../features/ask_ai/presentation/coach/examiner_screen.dart';
+import '../features/ask_ai/presentation/coach/follow_screen.dart';
+import '../features/ask_ai/presentation/coach/letter_pair_screen.dart';
+import '../features/ask_ai/presentation/coach/letter_steps_screen.dart';
+import '../features/ask_ai/presentation/coach/teacher_screen.dart';
 import '../features/ask_ai/presentation/screens/ask_ai_screen.dart';
 import '../features/authentication/presentation/screens/forgot_password_screen.dart';
 import '../features/authentication/presentation/screens/login_screen.dart';
@@ -34,6 +40,7 @@ import '../features/splash/presentation/screens/splash_screen.dart';
 import '../features/tajweed_rules/presentation/screens/bookmarks_screen.dart';
 import '../features/tajweed_rules/presentation/screens/rule_details_screen.dart';
 import '../features/tajweed_rules/presentation/screens/tajweed_rules_library_screen.dart';
+import '../models/coach.dart';
 import '../services/juz_division.dart';
 import '../services/service_locator.dart';
 import 'app_shell.dart';
@@ -229,6 +236,58 @@ final GoRouter appRouter = GoRouter(
         key: s.pageKey,
         child: ThemeReactive(builder: (_) => QaidaLessonScreen(lessonId: s.pathParameters['lessonId']!)),
       ),
+    ),
+    GoRoute(
+      path: RoutePaths.teacher,
+      name: RouteNames.teacher,
+      pageBuilder: (c, s) => fadeSlidePage(key: s.pageKey, child: ThemeReactive(builder: (_) => const TeacherScreen())),
+    ),
+    GoRoute(
+      path: RoutePaths.examiner,
+      name: RouteNames.examiner,
+      pageBuilder: (c, s) => fadeSlidePage(
+        key: s.pageKey,
+        child: ThemeReactive(builder: (_) => ExaminerScreen(qariId: s.uri.queryParameters['qari'] ?? 'alafasy')),
+      ),
+    ),
+    GoRoute(
+      path: RoutePaths.follow,
+      name: RouteNames.follow,
+      pageBuilder: (c, s) => fadeSlidePage(
+        key: s.pageKey,
+        child: ThemeReactive(builder: (_) => FollowScreen(qariId: s.uri.queryParameters['qari'] ?? 'alafasy')),
+      ),
+    ),
+    GoRoute(
+      path: RoutePaths.letterPair,
+      name: RouteNames.letterPair,
+      pageBuilder: (c, s) {
+        final q = s.uri.queryParameters;
+        final known = letterIds.containsKey(q['first']) && letterIds.containsKey(q['second']);
+        return fadeSlidePage(
+          key: s.pageKey,
+          child: ThemeReactive(
+            builder: (_) => known ? LetterPairScreen(first: q['first']!, second: q['second']!) : const LetterPairScreen(),
+          ),
+        );
+      },
+    ),
+    GoRoute(
+      path: RoutePaths.letterSteps,
+      name: RouteNames.letterSteps,
+      pageBuilder: (c, s) {
+        final letter = s.uri.queryParameters['letter'];
+        final word = s.extra;
+        return fadeSlidePage(
+          key: s.pageKey,
+          child: ThemeReactive(
+            builder: (_) => LetterStepsScreen(
+              letter: letterIds.containsKey(letter) ? letter! : 'ص',
+              word: word is LessonWord ? word : null,
+            ),
+          ),
+        );
+      },
     ),
     GoRoute(
       path: RoutePaths.bookmarks,

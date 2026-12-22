@@ -27,6 +27,7 @@ MODEL_ID = "hisnlabs-tajweed-v2-int8"
 SAMPLE_RATE = 16000
 MAX_SECONDS = 28.9                       # the model reads at most 30 s at once
 _EDGE = np.zeros(int(0.4 * SAMPLE_RATE), dtype=np.float32)   # its training clips begin and end in silence
+EDGE_FRAMES = len(_EDGE) // 320            # that silence in `listen`'s frames of 20 ms
 _AROUND = 5                              # frames of that silence hear_within keeps at each end
 _N_FFT, _HOP, _MELS = 400, 160, 80
 

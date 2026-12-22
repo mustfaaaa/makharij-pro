@@ -64,6 +64,7 @@ flutter:
   assets:
     - assets/images/
     - assets/images/photos/
+    - assets/images/reciters/
     - assets/icons/google_logo.svg
     - assets/quran/
     - assets/qaida/

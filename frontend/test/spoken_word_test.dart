@@ -17,9 +17,9 @@ void main() {
       expect(s.map((e) => '$e'), ["'a", 'li', 'f']);
       expect(s.map((e) => e.makhraj), ['aqsal_halq', 'taraf_al_lisan_lam', 'batn_ush_shafah']);
     });
-    test('baa holds its madd and ends on a hamza', () {
+    test('baa holds its madd, with no hamza after it', () {
       final s = spokenSounds('ب');
-      expect(s.map((e) => '$e'), ['baa', "'"]);
+      expect(s.map((e) => '$e'), ['baa']);
       expect(s.first.beats, 2);
     });
     test('a joined pair is two names with a break', () {
@@ -70,6 +70,20 @@ void main() {
     });
     test('iqlab: the noon becomes a meem before baa', () {
       expect(said('لَيُنۢبَذَنَّ', quran: true), ['la', 'yu', 'm~', 'ba', 'dha', 'nna~']);
+    });
+    test('a whole tanween with a small meem: iqlab on one side, open on the other', () {
+      // As the server writes them; the app's own text has an open tanween's own sign.
+      List<String> said(String w) => [for (final s in spokenSounds(w, quran: true)) s.letter];
+      expect(said('أَحَد\u064c\u06e2 ب').last, 'ب');
+      expect(said('سَمِيع\u064c\u06e2 بَ'), contains('م'));
+      expect(said('نَار\u064c\u06ed حَ'), isNot(contains('م')));
+      expect(said('بِنَار\u064d\u06e2 حَ'), isNot(contains('م')));
+      expect(said('بِنَار\u064d\u06ed بَ'), contains('م'));
+    });
+    test('stopping at the end of an ayah', () {
+      List<String> said(String w, bool stopping) => [for (final s in spokenSounds(w, quran: true, stopping: stopping)) s.letter];
+      expect(said('حَامِيَةٌ', false), ['ح', 'م', 'ي', 'ت', 'ن']);
+      expect(said('حَامِيَةٌ', true), ['ح', 'م', 'ي', 'ه']);
     });
     test('idgham with ghunnah, and a stop on a taa marbuta', () {
       expect(said('عَمَدٖ مُّمَدَّدَةِۭ', quran: true, reading: "'amadim mumaddadah"),

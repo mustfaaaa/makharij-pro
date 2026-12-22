@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/audio/wav_encoder.dart';
 import '../../../core/errors/app_exception.dart';
+import '../../../models/sound_time.dart';
 import '../../../services/api_client.dart';
 import 'qaida_content.dart';
 
@@ -123,6 +124,7 @@ class QaidaService extends ChangeNotifier {
   bool _progressLoaded = false;
   Future<void>? _loadingProgress;
   final Map<String, Uint8List> _clips = {};
+  final Map<String, List<SoundTime>> _times = {};
 
   /// Puts the service in a known state, without the server or storage.
   @visibleForTesting
@@ -228,6 +230,17 @@ class QaidaService extends ChangeNotifier {
     final bytes = await _client.getBytes(path);
     if (bytes != null) _clips[item.id] = bytes;
     return bytes;
+  }
+
+  /// When each sound of [item] is said in its recording, for the drawing to
+  /// move with; empty when that is not known.
+  Future<List<SoundTime>> times(QaidaItem item) async {
+    try {
+      return _times[item.id] ??= SoundTime.listFrom(
+          await _client.get('/api/v1/qaida/sounds?item_id=${Uri.encodeQueryComponent(item.id)}', authRequired: false));
+    } on AppException {
+      return const [];
+    }
   }
 
   /// Compares [pcm] (16 kHz mono PCM16) with the Qari's recording of [item].

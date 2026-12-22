@@ -695,7 +695,8 @@ class MakhrajHeadPainter extends CustomPainter {
     final painter = _text(text, size / k, solid ? Colors.white : tissue.labelText, opacity);
     final padX = (solid ? 7 : 8) / k, dot = solid ? 0.0 : 12 / k;
     final h = painter.height + (solid ? 3 : 7) / k, w = painter.width + 2 * padX + dot;
-    final left = centred ? at.dx - w / 2 : at.dx;
+    // Over the close-up of a small drawing the plate is wider than the circle.
+    final left = centred ? math.max(at.dx - w / 2, _view.left + 4 / k) : at.dx;
     final rect = RRect.fromRectAndRadius(Rect.fromLTWH(left, at.dy - h / 2, w, h), Radius.circular(h / 2));
     canvas.drawRRect(rect, _fill..shader = null..color = (solid ? Color.lerp(colour, Colors.black, 0.18)! : tissue.label).withValues(alpha: (solid ? 1 : 0.95) * opacity));
     if (!solid) {
@@ -706,8 +707,11 @@ class MakhrajHeadPainter extends CustomPainter {
   }
 
   /// What is happening, in words, under the close-up.
-  void _paintLabel(Canvas canvas, _Label label, Rect view, double k) =>
-      _pill(canvas, label.text, Offset(view.left + 6 / k, view.bottom - 15 / k), k, size: 11, colour: label.colour, opacity: label.opacity);
+  void _paintLabel(Canvas canvas, _Label label, Rect view, double k) {
+    // On a small drawing, two side by side, it would cover the close-up.
+    if (k < 1.2) return;
+    _pill(canvas, label.text, Offset(view.left + 6 / k, view.bottom - 15 / k), k, size: 11, colour: label.colour, opacity: label.opacity);
+  }
 
   // ── scenes ────────────────────────────────────────────────────────────────
 
@@ -877,7 +881,7 @@ class MakhrajHeadPainter extends CustomPainter {
     final cur = ph.target;
     final prev = tl._phases[(j - 1 + tl._phases.length) % tl._phases.length].target;
     final since = local - ph.start;
-    final approach = math.min(WordTimeline.approach, ph.dur * 0.5);
+    final approach = math.min(tl._reach, ph.dur * 0.5);
     final e = _eIO(since / approach);
     final arrived = since - approach;
     final hit = arrived < 0 ? 0.0 : math.exp(-arrived * 3);

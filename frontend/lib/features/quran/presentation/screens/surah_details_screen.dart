@@ -2154,8 +2154,7 @@ class _MiniChoice<T> extends StatelessWidget {
   }
 }
 
-/// A reciter as an Arabic-name monogram in a gold ring. Reciters are shown by
-/// name, never by photograph.
+/// A reciter as an Arabic-name monogram in a gold ring.
 class _QariMonogram extends StatelessWidget {
   final Qari qari;
   final double size;

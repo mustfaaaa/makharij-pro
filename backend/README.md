@@ -96,6 +96,24 @@ Until you do this, the public endpoints (Rattil, the Tajweed reference) keep wor
 - `GET /api/v1/rattil/recitation?qari_id=...&surah=...&ayah_start=...&ayah_end=...` — playable
   clip URLs for a surah or ayah range (FR-17). Omit `ayah_start`/`ayah_end` for the whole surah.
   Unknown qari/surah/ayah returns a `404`/`400` listing what IS available (REL-3), not a bare error.
+- `GET /api/v1/rattil/teacher/lesson` — up to five words to practise, from the learner's own flagged
+  words, the most often flagged first (`app/teacher.py`). Signed-in. `kind` is `mistakes`, `cleared`
+  (all put right) or `starter` (nothing flagged yet); the last two give words with hard letters. With `letter=ص`, one word that has it
+  (kind `letter`): the learner's own flagged for it, or one from a short surah.
+- `GET /api/v1/rattil/sounds?surah=...&ayah=...&word_index=0&qari_id=...` — when each letter is said in the
+  Qari's recording, in seconds of the clip `/rattil/word` gives for the same words, for the app to light each
+  word as he comes to it. Without `word_count` an
+  ayah comes in parts of up to twelve words; `next` is where the next part begins (`app/sound_times.py`,
+  measured in `ml/eval/README.md`).
+- `GET /api/v1/qaida/sounds?item_id=...` — the same for a Qaida item's recording; empty where it has none.
+- `POST /api/v1/rattil/teacher/word` — one word of an ayah said on its own (multipart: `audio`,
+  `surah`, `ayah`, `word_index`, `again`). `outcome` is `right`, `not_yet`, `unsure`, `another` or
+  `not_heard`; only `not_yet` says something was wrong (`app/one_word.py`). Signed-in. The take is not
+  stored; a word said right is remembered under `users/{uid}/practice/teacher`.
+- `GET /api/v1/rattil/examiner/question?surah=...&asked=1,3` — words for the Qari to recite and those
+  the learner goes on with from memory (`app/examiner.py`). Signed-in.
+- `POST /api/v1/rattil/examiner/answer` — which of those words were said: `said`, `missed` or
+  `unclear` for each. How they were said is not judged, and nothing is stored. Signed-in.
 - `GET /api/v1/qaida/audio` — which Noorani Qaida lesson items have a Qari recording, as
   `{item_id: url}`, plus the pass mark. No auth. Items not listed have no recording yet; the app
   says so and does not score them (see "Noorani Qaida recordings" below).

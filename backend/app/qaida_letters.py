@@ -205,6 +205,22 @@ class Verdict:
     said: str = ""
 
 
+_VOWEL_NAMES = {"َ": "zabar", "ِ": "zer", "ُ": "pesh"}
+
+
+def named(sound: str, article: str) -> str:
+    """A sound as the learner knows it: a letter, or "the zabar"."""
+    return f"{article} {_VOWEL_NAMES[sound]}" if sound in _VOWEL_NAMES else sound
+
+
+def in_words(verdict: Verdict) -> str:
+    """What was heard instead, in a sentence for the learner."""
+    sound = named(verdict.sound, "the")
+    if verdict.outcome == "missing":
+        return f"{sound[0].upper()}{sound[1:]} was not heard."
+    return f"{sound[0].upper()}{sound[1:]} was heard as {named(verdict.said, 'a')}."
+
+
 def drilled(item: str, sounds: str) -> tuple[str, str]:
     """The letter an item of a drill lesson repeats and the one that carries it;
     both "" for a name or a word."""
@@ -280,6 +296,10 @@ class QaidaCheck:
 
     def knows(self, item: str) -> bool:
         return item in self._sounds
+
+    def sounds(self, item: str) -> str:
+        """What the item is said with, as the recognisers write it."""
+        return self._sounds[item]
 
     def __call__(self, item: str, samples: np.ndarray) -> Verdict:
         sounds = self._sounds[item]

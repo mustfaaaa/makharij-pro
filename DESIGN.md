@@ -25,7 +25,9 @@ patient and honest. Never a template, a dashboard or a chatbot skin.
   Quran text, never tiled, never the same photo on two screens.
 - **Pattern**: an 8-point star lattice (`GeometricPattern`) at low opacity in headers, cartouches and
   empty states. It is drawn, so it is sharp at every size and costs no assets.
-- **Reciters** appear as Arabic-name calligraphy plates, not photographs.
+- **Reciters** appear by a small round portrait where a photograph may be used (`AppPhotos.reciters`), and
+  otherwise by the first letter of their name in Arabic. Never a drawn or generated likeness, and never a
+  synthetic voice: what is heard is always their own recording.
 
 ## Colour tokens (`lib/theme/app_colors.dart`)
 
@@ -99,7 +101,11 @@ lighter surfaces for elevation, no shadows.
 | Reader | the Quran text on a page | ayah selector → cartouche → start marker → dock (passage · recite · listen) |
 | Recording | the recited words inking in | live level ring + timer in the dock |
 | Results | "N of M words matched" | rules to review → marked passage → review list → Try again |
-| Rattil | reciter plate + listening card | prompts → composer |
+| Rattil | three cards: Qari (the reciters), Ustad, Mumtahin | prompts → composer |
+| Ustad | the word, large | why this word → Qari, his voice as a wave → where the letter is made → Say it |
+| Mumtahin | the ayah, its second half covered | Qari → Go on from here → the words left out |
+| Recite after the Qari | the ayah's words, taking ink as he says them | whose turn it is → his voice as a wave → wait for me, or only listen → play |
+| Two letters | two drawings side by side | pair → what differs → Say it |
 | Progress | streak and Quran map | trend → rules → milestones → history |
 | Qaida | the lesson list, in the order of the book | stage headings → the lesson to continue → locked lessons |
 | Qaida lesson | the letter or word, large, in the Quran font; or, on Full page, the whole lesson as a page of the book | One by one · Full page → lesson accuracy against the 80% mark → (one by one) Qari · Visual · Say it, or (full page) tap to hear, hold to see where it is made → next lesson |
@@ -114,6 +120,8 @@ lighter surfaces for elevation, no shadows.
 - 2026-09-19 Playback speeds shown as Slow 0.75× · Normal 1× · Fast 1.25× (Fast is new, UI-only).
 - 2026-09-19 Reciters appear as their names in Arabic calligraphy, never photographs (no licensed
   portraits; a likeness of a living person needs consent). With three reciters, all share the width.
+  Changed 2026-12-23 at the owner's wish: a small portrait on Rattil's pages where a photograph has an open
+  licence. All three have one; Alafasy's is for non-commercial use only (see `CREDITS.md`).
 - 2026-09-20 A standalone Quran word marks its rule with a drawn shape beneath it (`MarkedWord`), not
   a text underline: Amiri Quran's deep descent puts the underline through whatever follows.
 - 2026-09-20 Contact shows the support address with Copy; the old form faked a send and was removed.
@@ -258,3 +266,25 @@ lighter surfaces for elevation, no shadows.
   and a shape only passed through is painted at 0.6 of the size. So the light on an area is steady: what
   beats is the point and its rings. Anything new that changes the head must also go into its name
   (_shapeOf), or an old image is shown for it.
+- 2026-12-23 Rattil opens on three companions instead of one question. "Qari" recites, and the chat below is
+  his; "Ustad" takes the learner's own flagged words one at a time, plays them, shows how they are said and
+  listens until they are right; "Mumtahin" has the Qari begin an ayah and the learner go on from memory. The
+  last two are judged by our own models and work without Gemini. Owner's decision: the reciters may be shown
+  by their own photograph, small, where its licence allows (this replaces the rule of 2026-09-19). No lines are
+  put in their mouths: what the Ustad explains is said as the app, not as a reciter.
+- 2026-12-23 What a coach says of a take is green only for right. Gold with an arrow means "again", and a take
+  that could not be judged is answered in plain ink. The word "wrong" is not used. Among recalled words red
+  is only for one that was not heard.
+- 2026-12-23 The makhraj drawing follows a recording only for the Qaida: beside each letter of a pair and in a
+  letter's steps, tongue, lips and throat are at the letter's place when it is heard. It is a teaching model
+  that keeps the reciter's time.
+- 2026-12-23 Owner's decision: no drawing beside the Quran while it is recited. A page that moved it through a
+  whole ayah was tried on the phone and taken out: the letters go by too fast to follow, and it hid what had
+  been recited. In its place "Recite after the Qari": the words take ink as he says them, his voice runs as a
+  wave of its real loudness, and then he waits, gold for the learner's turn. Nothing is recorded there. The
+  Ustad's words of the Quran have the same wave instead of the drawing.
+- 2026-12-23 Two letters are compared as they are read, the first on the right, with one row for each thing in
+  which they differ; what they share is said once. Below 200 wide the drawing drops its place label, which would
+  cover the close-up; the row "Where" says it.
+- 2026-12-23 A letter that does not come is built up in the Qaida's order (name, zabar zer pesh, jazm, then the
+  Quran word), one step to a page, on the same page as the Ustad's words.

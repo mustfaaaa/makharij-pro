@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../../../data/makharij.dart';
+import '../../../models/sound_time.dart';
 import '../../../theme/app_colors.dart';
 import '../../../theme/app_typography.dart';
 import 'spoken_word.dart';
@@ -65,7 +66,8 @@ extension MakhrajSceneCaption on MakhrajScene {
 /// [MakhrajScene.word] says [word] sound by sound and shows the sounds as a
 /// row under the drawing: the one being said is lit, and tapping one stops
 /// the drawing on it. It is a teaching drawing of how the text is said, not
-/// a picture of any recording.
+/// a picture of anyone's mouth. With a [voice], it keeps time with a recording
+/// for as long as that plays.
 class MakhrajHead extends StatefulWidget {
   final MakhrajScene scene;
 
@@ -80,6 +82,15 @@ class MakhrajHead extends StatefulWidget {
   final String? word;
   final bool quran;
   final String? reading;
+
+  /// The word is stopped on, as at the end of an ayah.
+  final bool stopping;
+
+  /// A recording of [word] to move with while it is heard.
+  final HeadVoice? voice;
+
+  /// Whether the sounds are shown in a row under the drawing.
+  final bool sounds;
   const MakhrajHead({
     super.key,
     required this.scene,
@@ -89,10 +100,21 @@ class MakhrajHead extends StatefulWidget {
     this.word,
     this.quran = false,
     this.reading,
+    this.stopping = false,
+    this.voice,
+    this.sounds = true,
   });
 
   @override
   State<MakhrajHead> createState() => _MakhrajHeadState();
+}
+
+/// A recording for the drawing to keep time with: when each letter is said in
+/// it, and how far it has come, in seconds, or null while it is not heard.
+class HeadVoice {
+  final List<SoundTime> times;
+  final double? Function() position;
+  const HeadVoice({required this.times, required this.position});
 }
 
 class _MakhrajHeadState extends State<MakhrajHead> with SingleTickerProviderStateMixin {
@@ -111,27 +133,66 @@ class _MakhrajHeadState extends State<MakhrajHead> with SingleTickerProviderStat
   /// The sound the drawing is stopped on, when the learner tapped one.
   int? _held;
   bool _slow = false;
+
+  /// [_timeline] in the voice's own time, and whether it is being followed.
+  WordTimeline? _spoken;
+  bool _following = false;
   final _HeadPlates _plates = _HeadPlates();
   double get _speed => _slow ? 0.55 : 1.0;
 
   void _tick(Duration elapsed) {
     _last = elapsed;
+    if (_follow()) return;
     if (_held != null) return;
     _t.value = (elapsed - _base).inMicroseconds / 1e6 * _speed;
     final tl = _timeline;
     if (tl != null) _current.value = tl.soundAt(_t.value);
   }
 
+  /// Moves with the voice while it is heard; false when there is none, and
+  /// the drawing goes at its own pace.
+  bool _follow() {
+    // FLOW-RATTIL Q3 [Frontend]: Tasveer Qari ki awaz ke waqt par chalti hai: jis lamhe harf bola
+    //   gaya, usi lamhe zuban aur hont apni jagah par.
+    final spoken = _spoken;
+    final at = spoken == null ? null : widget.voice?.position();
+    if (at == null) {
+      if (_following) {
+        // Its own round begins again, once the voice has ended.
+        setState(() => _following = false);
+        _base = _last;
+        _current.value = -1;
+      }
+      return false;
+    }
+    if (!_following) {
+      setState(() {
+        _following = true;
+        _held = null;
+      });
+    }
+    _t.value = at;
+    _current.value = spoken!.soundAt(at);
+    return true;
+  }
+
   @override
   void initState() {
     super.initState();
     _timeline = _buildTimeline();
+    _spoken = _buildSpoken();
+  }
+
+  WordTimeline? _buildSpoken() {
+    final sounds = _timeline?.sounds, times = widget.voice?.times;
+    if (sounds == null || times == null || times.isEmpty) return null;
+    return WordTimeline.following(sounds, times);
   }
 
   WordTimeline? _buildTimeline() {
     final word = widget.word;
     if (widget.scene != MakhrajScene.word || word == null) return null;
-    final sounds = spokenSounds(word, quran: widget.quran, reading: widget.reading);
+    final sounds = spokenSounds(word, quran: widget.quran, reading: widget.reading, stopping: widget.stopping);
     return sounds.isEmpty ? null : WordTimeline(sounds);
   }
 
@@ -168,9 +229,12 @@ class _MakhrajHeadState extends State<MakhrajHead> with SingleTickerProviderStat
         old.counts != widget.counts ||
         old.word != widget.word ||
         old.quran != widget.quran ||
+        old.stopping != widget.stopping ||
         old.reading != widget.reading) {
       // A new scene starts from its beginning.
       _timeline = _buildTimeline();
+      _spoken = _buildSpoken();
+      _following = false;
       _held = null;
       _base = _last;
       _current.value = -1;
@@ -179,6 +243,8 @@ class _MakhrajHeadState extends State<MakhrajHead> with SingleTickerProviderStat
       } else {
         _t.value = 0;
       }
+    } else if (!identical(old.voice?.times, widget.voice?.times)) {
+      _spoken = _buildSpoken();
     }
   }
 
@@ -186,7 +252,7 @@ class _MakhrajHeadState extends State<MakhrajHead> with SingleTickerProviderStat
   /// stopped there.
   void _hold(int k) {
     final tl = _timeline;
-    if (tl == null) return;
+    if (tl == null || _following) return;
     setState(() {
       if (_held == k && !_still) {
         _resume();
@@ -239,7 +305,7 @@ class _MakhrajHeadState extends State<MakhrajHead> with SingleTickerProviderStat
     final dark = Theme.of(context).brightness == Brightness.dark;
     final palette = dark ? MakhrajPalette.dark : MakhrajPalette.light;
     final makhraj = [for (final id in widget.makhraj) if (makharij[id] != null) makharij[id]!];
-    final timeline = _timeline;
+    final timeline = _following ? _spoken : _timeline;
     final scene = widget.scene == MakhrajScene.word && timeline == null ? MakhrajScene.areas : widget.scene;
     final head = AspectRatio(
       aspectRatio: MakhrajHeadPainter.box.width / MakhrajHeadPainter.box.height,
@@ -300,7 +366,7 @@ class _MakhrajHeadState extends State<MakhrajHead> with SingleTickerProviderStat
             ),
           ),
         ],
-        if (timeline != null) ...[
+        if (timeline != null && widget.sounds) ...[
           const SizedBox(height: 10),
           ValueListenableBuilder<int>(
             valueListenable: _current,
@@ -308,7 +374,7 @@ class _MakhrajHeadState extends State<MakhrajHead> with SingleTickerProviderStat
               sounds: timeline.sounds,
               current: _held ?? current,
               held: _held,
-              still: _still,
+              still: _still || _following,
               slow: _slow,
               onTap: _hold,
               onPlay: _togglePlay,
@@ -1244,11 +1310,79 @@ class WordTimeline {
   /// Seconds a count of madd is held.
   static const double count = 0.36;
 
+  /// How soon a sound recorded at a moment is reached: the mouth is on its way
+  /// before the letter is heard.
+  static const double _lead = 0.08;
+
   final List<Sound> sounds;
   final List<_Phase> _phases = [];
   late final double total;
 
-  WordTimeline(this.sounds) {
+  /// Seconds this one moves in, and whether it begins again at its end.
+  final double _reach;
+  final bool _repeats;
+
+  /// [sounds] at the [times] they are said in a recording. A sound that is not
+  /// heard there (an alif joined to the word before, a last vowel dropped in
+  /// stopping) is passed over.
+  WordTimeline.following(this.sounds, List<SoundTime> times)
+      : _reach = 0.16,
+        _repeats = false {
+    void add(int sound, _PhaseKind kind, double at, _Target target) {
+      final start = _phases.isEmpty ? 0.0 : math.max(_phases.last.start + 0.02, at - _lead);
+      if (_phases.isNotEmpty) {
+        final p = _phases.removeLast();
+        _phases.add(_Phase(p.sound, p.kind, p.start, start - p.start, p.target));
+      }
+      _phases.add(_Phase(sound, kind, start, 1, target));
+    }
+
+    add(-1, _PhaseKind.rest, 0, const _Target());
+    double? silentFrom;
+    for (final (k, time) in _paired(sounds, times)) {
+      if (silentFrom != null && time.at - silentFrom > 0.2) add(-1, _PhaseKind.rest, silentFrom + _lead, const _Target());
+      final s = sounds[k], vowelAt = time.vowelAt;
+      add(k, _PhaseKind.consonant, time.at, _consonantTarget(s));
+      if (s.vowel != null && vowelAt != null) add(k, _PhaseKind.vowel, vowelAt, _vowelTarget(s));
+      silentFrom = time.end;
+    }
+    if (silentFrom != null) add(-1, _PhaseKind.rest, silentFrom + _lead, const _Target());
+    total = _phases.last.start + 1;
+  }
+
+  /// Each sound with the time it was said at: the longest run of letters the
+  /// two have in common, in order.
+  static List<(int, SoundTime)> _paired(List<Sound> sounds, List<SoundTime> times) {
+    final n = sounds.length, m = times.length;
+    final best = [for (var i = 0; i <= n; i++) List.filled(m + 1, 0)];
+    for (var i = n - 1; i >= 0; i--) {
+      for (var j = m - 1; j >= 0; j--) {
+        best[i][j] = sounds[i].letter == times[j].letter
+            ? best[i + 1][j + 1] + 1
+            : math.max(best[i + 1][j], best[i][j + 1]);
+      }
+    }
+    final out = <(int, SoundTime)>[];
+    var i = 0, j = 0;
+    while (i < n && j < m) {
+      if (sounds[i].letter == times[j].letter) {
+        out.add((i++, times[j++]));
+      } else if (best[i + 1][j] >= best[i][j + 1]) {
+        i++;
+      } else {
+        j++;
+      }
+    }
+    return out;
+  }
+
+  /// The sounds a recording was found to say, for tests.
+  @visibleForTesting
+  static List<int> heardIn(List<Sound> sounds, List<SoundTime> times) => [for (final (k, _) in _paired(sounds, times)) k];
+
+  WordTimeline(this.sounds)
+      : _reach = approach,
+        _repeats = true {
     var t = 0.0;
     void add(int sound, _PhaseKind kind, double dur, _Target target) {
       _phases.add(_Phase(sound, kind, t, dur, target));
@@ -1272,7 +1406,11 @@ class WordTimeline {
     total = t;
   }
 
-  double wrap(double t) => t <= 0 ? 0 : t % total;
+  double wrap(double t) => t <= 0
+      ? 0
+      : _repeats
+          ? t % total
+          : math.min(t, total);
 
   int phaseAt(double local) {
     for (var i = _phases.length - 1; i >= 0; i--) {

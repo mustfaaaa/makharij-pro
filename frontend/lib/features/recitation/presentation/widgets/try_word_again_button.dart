@@ -148,7 +148,7 @@ class _TryWordAgainButtonState extends State<TryWordAgainButton> {
     if (outcome.notReached.isNotEmpty) {
       // Not a verdict. Saying "still wrong" here would be the app inventing a
       // judgement out of a word it never heard.
-      return "That take didn't reach the word — try once more.";
+      return 'That could not be judged. Say just this word, clearly, and try once more.';
     }
     return 'Not quite yet. Listen to the Qari, then try once more.';
   }

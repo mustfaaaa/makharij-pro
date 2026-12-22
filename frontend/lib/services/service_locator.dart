@@ -1,5 +1,6 @@
 import 'achievement_service.dart';
 import 'auth_service.dart';
+import 'coach_service.dart';
 import 'notification_service.dart';
 import 'practice_plan_service.dart';
 import 'preferences_service.dart';
@@ -27,6 +28,7 @@ abstract class Services {
   static final ProgressService progress = ApiProgressService();
   static final AuthService auth = FirebaseAuthService();
   static final RattilService rattil = ApiRattilService();
+  static final CoachService coach = ApiCoachService();
 
   /// Per-word Tajweed reference -- what a word *is*, not how it was recited.
   /// Unauthenticated and model-free, so it works on the reading page before

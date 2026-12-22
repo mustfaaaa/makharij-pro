@@ -85,6 +85,15 @@ void main() {
       }
     });
 
+    test('a single letter is shown said as its name is written, with no hamza after baa or taa', () {
+      for (final item in content.lesson('mufradaat')!.items) {
+        String letters(String text) => spokenSounds(text).map((s) => s.letter).join(' ');
+        expect(spokenSounds(item.text).map((s) => s.letter).join(' '), letters(item.nameAr!), reason: item.id);
+        final hamzas = spokenSounds(item.text).where((s) => s.letter == 'ء').length;
+        expect(hamzas, item.id == 'mufradaat-alif' ? 1 : 0, reason: item.id);
+      }
+    });
+
     test('every item of every lesson can be shown said, sound by sound', () {
       final items = content.lessons.expand((l) => l.items).toList();
       expect(content.lessons, hasLength(24));

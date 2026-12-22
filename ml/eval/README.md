@@ -562,3 +562,64 @@ python ml/eval/held_sound_timings.py qdat k 4    # also qari, retasy; sources in
 python ml/eval/measure_held_sounds.py            # the limits, and how they do
 python ml/eval/measure_reviewed_words.py k 4     # then `report`
 ```
+
+### One word at a time, and from memory (Rattil's Ustad and Mumtahin)
+
+**One word of an ayah said alone** (`app/one_word.py`). Sent to the recitation check as it was, a Qari's
+own word came back "not heard" 83 times in 137: one word does not say where in the ayah it belongs. Now
+the word is heard between the Qari's neighbouring words and, by itself, by the Qaida's letter model.
+Words cut from the ayat of As-Sudais and Ad-Dussary, 65 of them, 2026-12-23:
+
+| said | right | again | another word | not yet |
+|---|---|---|---|---|
+| the word itself | **69%** | 29% | 2% | **0%** |
+| a different word of the ayah | 9% | 32% | 54% | 5% |
+
+Judged by the letter model alone, as if one sound had been another: a look-alike letter passes 8% of the
+time and another vowel 2%; the rest is named or asked for again. The words are cut out of a recitation, so
+their edges are not clean; the Qaida's words, which are said alone, pass more often (`ml/qaida/README.md`).
+How learners do is not measured: there is no such recording.
+
+- The rule that the letter model's "right" stands against a wrong letter only the recitation check hears
+  was chosen after seeing 88 words drawn before these, of the same two Qaris (64% right, 32% again before it).
+- An earlier rule called a held sound short at the first take. It did so for 6 of 120 right words, mostly
+  for a hold the cut had shortened; now it is a hint first.
+
+**Going on from memory** (`app/examiner.py`), the same two Qaris, 2026-12-23. Only whether a word was said:
+
+| | said | unclear | missed |
+|---|---|---|---|
+| every word recited (472) | **95%** | 4% | 1% |
+| a word cut out (88) | 14% | 20% | **66%** |
+| words after an early stop (306) | 3% | 3% | **94%** |
+| another ayah recited (418) | 13% | 24% | 62% |
+
+Words left out are found less often than words never reached, partly because a cut leaves some of the word
+behind. Most of what was unclear or missed are the shortest words (مَا، فِى، مِن).
+
+```bash
+cd backend
+python ../ml/eval/measure_one_word.py yasser_ad_dussary 60 1
+python ../ml/eval/measure_examiner.py yasser_ad_dussary 45 1
+```
+
+### When each letter is said (the words and the drawing that follow the voice)
+
+`app/sound_times.py` lays the ayah's known sounds over the second recogniser's frames (20 ms) and takes the
+best path. It decides nothing about a learner; it lights the words of an ayah and moves the Qaida's drawing. Nobody has marked these
+recordings by hand, so it is checked where loudness alone shows the moment: after ت د ط ق ك a held breath
+bursts into the vowel. Forty clips a Qari, 2026-12-23:
+
+| Qari | places looked at | with a clear jump | median error | more than 0.05 s away |
+|---|---|---|---|---|
+| Alafasy | 71 | 60 | +0.02 s | 0% |
+| Ad-Dussary | 71 | 64 | +0.02 s | 6% |
+| As-Sudais | 71 | 36 | +0.02 s | 6% |
+
+The jump is looked for within 0.2 s of the time given, so a larger error shows only as a place without a
+jump. The first recogniser was tried before and came about 0.26 s late: it gives a syllable when it ends.
+
+```bash
+cd backend
+python ../ml/eval/measure_sound_times.py yasser_ad_dussary 40
+```

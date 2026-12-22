@@ -319,6 +319,20 @@ def _fetch_all_sessions(uid: str, limit: int | None = None) -> list[dict]:
     return [doc.to_dict() for doc in query.stream()]
 
 
+def _teacher_doc(uid: str):
+    return get_firestore_client().collection("users").document(uid).collection("practice").document("teacher")
+
+
+def words_put_right(uid: str) -> dict[str, datetime]:
+    """When each word was last said right to Rattil's teacher, by teacher.key."""
+    doc = _teacher_doc(uid).get()
+    return (doc.to_dict() or {}).get("putRight", {}) if doc.exists else {}
+
+
+def put_word_right(uid: str, key: str) -> None:
+    _teacher_doc(uid).set({"putRight": {key: datetime.now(timezone.utc)}}, merge=True)
+
+
 def _word_level_sessions(sessions: list[dict]) -> list[dict]:
     """Only sessions stored with per-word mistakes. Older rule-granularity rows
     can't be converted into per-word data after the fact, so the rule-based

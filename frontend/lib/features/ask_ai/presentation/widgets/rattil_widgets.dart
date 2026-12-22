@@ -49,8 +49,7 @@ class RattilAyahText extends StatelessWidget {
 
 /// The reciters as calligraphic name plates: the name in Arabic, the name
 /// people say it by, and how much of the Quran they have -- the thing that
-/// decides whether picking them will work. Reciters are shown by name, never
-/// by photograph.
+/// decides whether picking them will work.
 class QariPicker extends StatelessWidget {
   final List<Qari> qaris;
   final Qari? selected;

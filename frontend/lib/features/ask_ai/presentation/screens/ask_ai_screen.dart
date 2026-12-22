@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/errors/app_exception.dart';
+import '../../../../data/letter_facts.dart';
 import '../../../../data/tajweed_rules.dart';
 import '../../../../models/after_clip.dart';
 import '../../../../models/assistant_answer.dart';
@@ -18,12 +19,15 @@ import '../../../../services/api_config.dart';
 import '../../../../services/service_locator.dart';
 import '../../../../shared/audio/qari_player_controller.dart';
 import '../../../../shared/widgets/feedback/app_bottom_sheet.dart';
+import '../../../../shared/ui/action_styles.dart';
 import '../../../../shared/ui/ornaments.dart';
 import '../../../../shared/ui/photo.dart';
 import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_radii.dart';
 import '../../../../theme/app_spacing.dart';
 import '../../../../theme/app_typography.dart';
+import '../coach/coach_parts.dart';
+import '../coach/letter_pair_screen.dart';
 import '../widgets/rattil_widgets.dart';
 
 /// Rattil AI — reference recitations (FR-15 to FR-19) and questions about
@@ -61,9 +65,8 @@ class _ChatMessage {
   /// A Tajweed rule this message explains, to open in the library.
   final TajweedRule? rule;
 
-  /// Written by Rattil's assistant (Google Gemini) rather than the app's own
-  /// rules -- said under the note, since the user's question went to Google.
-  final bool viaAssistant;
+  /// Letters this message explains, drawn beneath it.
+  final List<String> letters;
 
   const _ChatMessage({
     required this.fromUser,
@@ -72,7 +75,7 @@ class _ChatMessage {
     this.startWith = const {},
     this.player,
     this.rule,
-    this.viaAssistant = false,
+    this.letters = const [],
   });
 }
 
@@ -100,7 +103,7 @@ class _PlayerController {
 /// message the parser or the assistant genuinely handles.
 const _promptGroups = [
   ('Listen', ['Al-Fatihah', 'Ayat al-Kursi on loop', 'Al-Ikhlas by Alafasy', 'Al-Mulk slowly']),
-  ('Learn', ['What is Ghunnah?', 'What is Madd?', 'What is Qalqalah?']),
+  ('Learn', ['What is Ghunnah?', 'Difference between ص and س', 'What is Madd?', 'What is Qalqalah?']),
   ('Your practice', ['What should I practise next?']),
 ];
 
@@ -259,7 +262,7 @@ class _AskAiScreenState extends State<AskAiScreen> {
       return;
     }
     if (answer.reply.isNotEmpty) {
-      setState(() => _messages.add(_ChatMessage(fromUser: false, text: answer!.reply, viaAssistant: true)));
+      setState(() => _messages.add(_ChatMessage(fromUser: false, text: answer!.reply)));
       _scrollToEnd();
     }
     for (final action in answer.actions) {
@@ -333,7 +336,7 @@ class _AskAiScreenState extends State<AskAiScreen> {
       return;
     }
     if (!reply.plays) {
-      setState(() => _messages.add(_ChatMessage(fromUser: false, text: reply.message!)));
+      setState(() => _messages.add(_ChatMessage(fromUser: false, text: reply.message!, letters: reply.letters)));
       _scrollToEnd();
       return;
     }
@@ -412,7 +415,8 @@ class _AskAiScreenState extends State<AskAiScreen> {
                   AppSpacing.md,
                 ),
                 children: [
-                  if (restingWithPrompts) _RestingLead(onPick: _send),
+                  if (restingWithPrompts)
+                    _RestingLead(qaris: _qaris, selected: _selectedQari, onQari: _pickQari, onPick: _send),
                   for (final message in _messages) _Message(message: message),
                   if (_thinking)
                     Padding(
@@ -433,7 +437,8 @@ class _AskAiScreenState extends State<AskAiScreen> {
             ),
           ),
           if (conversationStarted && _status == _LibraryStatus.ready) _PromptStrip(onPick: _send),
-          if (_ready && _qaris.isNotEmpty)
+          // On the first page the Qari card already says who recites.
+          if (_ready && _qaris.isNotEmpty && !restingWithPrompts)
             _ReciterRow(
               qari: _selectedQari,
               totalSurahs: _surahs.length,
@@ -836,12 +841,6 @@ class _Message extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(message.text, style: textTheme.bodyLarge?.copyWith(height: 1.55)),
-            if (message.viaAssistant) ...[
-              const SizedBox(height: 6),
-              // The user's question went to Google to get this; say so, and
-              // that it can be wrong. The app's own answers are not marked.
-              Text('Answered with Google Gemini · can make mistakes', style: textTheme.labelSmall),
-            ],
             if (message.recitation != null) ...[
               const SizedBox(height: 14),
               _AudioExampleCard(
@@ -849,6 +848,10 @@ class _Message extends StatelessWidget {
                 startWith: message.startWith,
                 controller: message.player,
               ),
+            ],
+            if (message.letters.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              _LetterAnswer(letters: message.letters),
             ],
             if (message.rule != null) ...[
               const SizedBox(height: 10),
@@ -873,6 +876,33 @@ class _Message extends StatelessWidget {
         child: Transform.translate(offset: Offset(0, (1 - t) * 8), child: child),
       ),
       child: body,
+    );
+  }
+}
+
+/// How the letters asked about are made, and the way to practise them.
+class _LetterAnswer extends StatelessWidget {
+  final List<String> letters;
+  const _LetterAnswer({required this.letters});
+
+  @override
+  Widget build(BuildContext context) {
+    final two = letters.length == 2;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (two)
+          LetterPairView(pair: letters)
+        else
+          ConstrainedBox(constraints: const BoxConstraints(maxWidth: 220), child: LetterPairView(pair: letters)),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: () => context.push(
+              two ? RoutePaths.letterPairPath(letters[0], letters[1]) : RoutePaths.letterStepsPath(letters[0])),
+          icon: Icon(two ? Icons.compare_arrows_rounded : Icons.stairs_outlined, size: 18),
+          label: Text(two ? 'Hear and say both' : 'Practise ${letters[0]} step by step'),
+        ),
+      ],
     );
   }
 }
@@ -1240,64 +1270,108 @@ class _Toggle extends StatelessWidget {
 
 // ── Prompts and composer ─────────────────────────────────────────────────────
 
-/// What the screen says before anything has been asked: one question, two
-/// large ways to answer it, and the rest of the prompts kept quiet underneath.
-/// Fewer choices at the top, bigger targets at the bottom.
+/// Rattil before anything was asked: three ways in. The Qari recites, and
+/// what is typed below goes to him; the Ustad and the Mumtahin have pages of
+/// their own.
 class _RestingLead extends StatelessWidget {
+  final List<Qari> qaris;
+  final Qari? selected;
+  final ValueChanged<Qari> onQari;
   final ValueChanged<String> onPick;
-  const _RestingLead({required this.onPick});
+  const _RestingLead({required this.qaris, required this.selected, required this.onQari, required this.onPick});
 
-  static const _cards = [
-    ('Al-Fatihah', 'الفاتحة', '7 ayahs, from the start', 'Al-Fatihah'),
-    ('Ayat al-Kursi', 'آية الكرسي', '2:255, on repeat', 'Ayat al-Kursi on loop'),
-  ];
-
-  static const _quiet = [
-    'Al-Mulk slowly',
-    'Al-Ikhlas by Alafasy',
-    'What is Ghunnah?',
-    'What should I practise next?',
-  ];
+  static const _surahs = ['Al-Fatihah', 'Ayat al-Kursi', 'Ya-Sin'];
+  static const _questions = ['What is Ghunnah?', 'What should I practise next?'];
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final q = selected;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            RosetteBadge(size: 18, stroke: AppColors.gold),
-            const SizedBox(width: 8),
-            Text('Rattil', style: textTheme.labelSmall?.copyWith(color: AppColors.goldInk, fontWeight: FontWeight.w700)),
-          ],
+        Semantics(header: true, child: Text('Who do you want to sit with?', style: textTheme.headlineMedium)),
+        const SizedBox(height: AppSpacing.md),
+        _CompanionCard(
+          title: 'Qari',
+          subtitle: 'Recites for you, or answers a question about Tajweed',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  for (final qari in qaris)
+                    Expanded(child: _QariChoice(qari: qari, selected: qari.qariId == q?.qariId, onTap: () => onQari(qari))),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Text(
+                q == null ? 'What would you like to hear?' : 'What should ${RattilRequestParser.shortName(q)} recite?',
+                style: textTheme.bodySmall,
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [for (final s in _surahs) _PromptChip(label: s, onTap: () => onPick(s))],
+              ),
+              const SizedBox(height: 12),
+              TextButton.icon(
+                onPressed: () => context.push(RoutePaths.followPath(qariId: q?.qariId)),
+                style: ActionStyles.listen,
+                icon: const Icon(Icons.graphic_eq_rounded, size: 18),
+                label: const Text('Recite after him, word by word'),
+              ),
+            ],
+          ),
         ),
-        const SizedBox(height: 10),
-        Semantics(
-          header: true,
-          child: Text('What would you like to hear?', style: textTheme.headlineMedium),
+        const SizedBox(height: 12),
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: _CompanionCard(
+                  title: 'Ustad',
+                  subtitle: 'Practises the words you got wrong',
+                  icon: Icons.school_outlined,
+                  onTap: () => context.push(RoutePaths.teacher),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _CompanionCard(
+                  title: 'Mumtahin',
+                  subtitle: 'Tests what you know by heart',
+                  icon: Icons.fact_check_outlined,
+                  onTap: () => context.push(RoutePaths.examinerPath(qariId: q?.qariId)),
+                ),
+              ),
+            ],
+          ),
         ),
-        const SizedBox(height: 4),
-        Text(
-          'Name a surah or an ayah, and a reciter if you have one in mind.',
-          style: textTheme.bodyMedium?.copyWith(color: AppColors.textSecondary, height: 1.55),
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        for (final (title, arabic, subtitle, prompt) in _cards)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: _SuggestionCard(
-              title: title,
-              arabic: arabic,
-              subtitle: subtitle,
-              onTap: () => onPick(prompt),
+        const SizedBox(height: 12),
+        _CompanionCard(
+          title: 'Two letters, side by side',
+          subtitle: 'See and hear what sets them apart',
+          child: Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final (a, b) in similarLetters.take(5))
+                  _PairChip(first: a, second: b, onTap: () => context.push(RoutePaths.letterPairPath(a, b))),
+              ],
             ),
           ),
-        const SizedBox(height: AppSpacing.sm),
+        ),
+        const SizedBox(height: AppSpacing.lg),
         Wrap(
           spacing: 8,
           runSpacing: 8,
-          children: [for (final p in _quiet) _PromptChip(label: p, onTap: () => onPick(p))],
+          children: [for (final p in _questions) _PromptChip(label: p, onTap: () => onPick(p))],
         ),
         const SizedBox(height: AppSpacing.lg),
       ],
@@ -1305,53 +1379,89 @@ class _RestingLead extends StatelessWidget {
   }
 }
 
-/// One large way in: a surah, its name in Arabic, and what will happen.
-class _SuggestionCard extends StatelessWidget {
+/// One of the three on Rattil's first page.
+class _CompanionCard extends StatelessWidget {
   final String title;
-  final String arabic;
   final String subtitle;
+  final IconData? icon;
+  final VoidCallback? onTap;
+  final Widget? child;
+  const _CompanionCard({required this.title, required this.subtitle, this.icon, this.onTap, this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final heading = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (icon != null) ...[
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(color: AppColors.primarySurface, shape: BoxShape.circle),
+            alignment: Alignment.center,
+            child: Icon(icon, size: 22, color: AppColors.onPrimarySurface),
+          ),
+          const SizedBox(height: 12),
+        ],
+        Text(title, style: textTheme.titleLarge),
+        const SizedBox(height: 2),
+        Text(subtitle, style: textTheme.bodySmall?.copyWith(color: AppColors.textSecondary, height: 1.4)),
+      ],
+    );
+    return Semantics(
+      button: onTap != null,
+      child: Material(
+        color: AppColors.surface,
+        shape: RoundedRectangleBorder(borderRadius: AppRadii.lgRadius, side: BorderSide(color: AppColors.border)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: child == null
+                ? heading
+                : SizedBox(
+                    width: double.infinity,
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [heading, child!]),
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _QariChoice extends StatelessWidget {
+  final Qari qari;
+  final bool selected;
   final VoidCallback onTap;
-  const _SuggestionCard({required this.title, required this.arabic, required this.subtitle, required this.onTap});
+  const _QariChoice({required this.qari, required this.selected, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     return Semantics(
       button: true,
-      label: 'Play $title, $subtitle',
+      selected: selected,
+      label: 'Reciter ${qari.nameEnglish}',
       excludeSemantics: true,
-      child: Material(
-        color: AppColors.surface,
-        shape: RoundedRectangleBorder(borderRadius: AppRadii.lgRadius, side: BorderSide(color: AppColors.border)),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: AppRadii.lgRadius,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-            child: Row(
-              children: [
-                Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(color: AppColors.primarySurface, shape: BoxShape.circle),
-                  alignment: Alignment.center,
-                  child: Icon(Icons.play_arrow_rounded, size: 22, color: AppColors.primary),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(title, style: textTheme.titleMedium),
-                      const SizedBox(height: 2),
-                      Text(subtitle, style: textTheme.bodySmall),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Text(arabic, textDirection: TextDirection.rtl, style: AppTypography.arabicWord(fontSize: 19, color: AppColors.goldInk)),
-              ],
-            ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: AppRadii.mdRadius,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Column(
+            children: [
+              QariPortrait(qari: qari, size: 68, selected: selected),
+              const SizedBox(height: 8),
+              Text(
+                RattilRequestParser.shortName(qari),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: textTheme.labelLarge?.copyWith(color: selected ? AppColors.primary : AppColors.textPrimary),
+              ),
+            ],
           ),
         ),
       ),
@@ -1469,8 +1579,10 @@ class _ReciterSheet extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                       child: Row(
                         children: [
+                          QariPortrait(qari: q, size: 48),
+                          const SizedBox(width: 12),
                           SizedBox(
-                            width: 104,
+                            width: 84,
                             child: Text(
                               q.nameArabic,
                               textDirection: TextDirection.rtl,
@@ -1526,6 +1638,43 @@ class _PromptStrip extends StatelessWidget {
   }
 }
 
+class _PairChip extends StatelessWidget {
+  final String first;
+  final String second;
+  final VoidCallback onTap;
+  const _PairChip({required this.first, required this.second, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: '${letterNames[first]} and ${letterNames[second]}',
+      excludeSemantics: true,
+      child: Material(
+        color: AppColors.surface,
+        shape: StadiumBorder(side: BorderSide(color: AppColors.border)),
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: onTap,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 46, minWidth: 56),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+            child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: Text(
+                '$first   $second',
+                textDirection: TextDirection.rtl,
+                style: AppTypography.arabicWord(fontSize: 21, color: AppColors.goldInk, weight: FontWeight.w700),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _PromptChip extends StatelessWidget {
   final String label;
   final VoidCallback onTap;
@@ -1542,7 +1691,11 @@ class _PromptChip extends StatelessWidget {
         child: Container(
           constraints: const BoxConstraints(minHeight: 42),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          child: Text(label, style: Theme.of(context).textTheme.labelLarge?.copyWith(fontSize: 13.5)),
+          child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: Text(label, style: Theme.of(context).textTheme.labelLarge?.copyWith(fontSize: 13.5)),
+          ),
         ),
       ),
     );

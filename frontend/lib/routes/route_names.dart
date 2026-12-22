@@ -9,6 +9,11 @@ abstract class RouteNames {
   static const String home = 'home';
   static const String quran = 'quran';
   static const String askAi = 'askAi';
+  static const String teacher = 'teacher';
+  static const String examiner = 'examiner';
+  static const String follow = 'follow';
+  static const String letterPair = 'letterPair';
+  static const String letterSteps = 'letterSteps';
   static const String progress = 'progress';
   static const String profile = 'profile';
 
@@ -55,6 +60,11 @@ abstract class RoutePaths {
   static const String home = '/home';
   static const String quran = '/quran';
   static const String askAi = '/ask-ai';
+  static const String teacher = '/teacher';
+  static const String examiner = '/examiner';
+  static const String follow = '/follow';
+  static const String letterPair = '/letters';
+  static const String letterSteps = '/letters/steps';
   static const String progress = '/progress';
   static const String profile = '/profile';
 
@@ -116,5 +126,12 @@ abstract class RoutePaths {
   static String resultPath(int number) => '/recitation/$number/result';
   static String detailedFeedbackPath(String sessionId) => '/session/$sessionId/feedback';
   static String ruleDetailsPath(String ruleId) => '/tajweed-rules/$ruleId';
+  static String examinerPath({String? qariId}) =>
+      Uri(path: examiner, queryParameters: qariId == null ? null : {'qari': qariId}).toString();
+  static String followPath({String? qariId}) =>
+      Uri(path: follow, queryParameters: qariId == null ? null : {'qari': qariId}).toString();
+  static String letterPairPath(String first, String second) =>
+      Uri(path: letterPair, queryParameters: {'first': first, 'second': second}).toString();
+  static String letterStepsPath(String letter) => Uri(path: letterSteps, queryParameters: {'letter': letter}).toString();
   static String qaidaLessonPath(String lessonId) => '/qaida/$lessonId';
 }

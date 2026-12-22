@@ -558,6 +558,29 @@ void main() {
     test('Qalqalah is not', () => expect(checked['Qalqalah'], isFalse));
   });
 
+  group('letters asked about', () {
+    test('two are told apart, with the drawing of both', () {
+      final reply = parser.decide(parser.parse('What is the difference between saad and seen?'));
+      expect(reply.letters, ['ص', 'س']);
+      expect(reply.message, contains('ص is heavy'));
+      expect(reply.unread, isFalse);
+    });
+    test('one is placed', () {
+      final reply = parser.decide(parser.parse('how do I pronounce the letter daad'));
+      expect(reply.letters, ['ض']);
+      expect(reply.message, contains('side of the tongue'));
+    });
+    test('a surah named after a letter still plays', () {
+      final request = parser.parse('surah Qaf');
+      expect(request.letters, isEmpty);
+      expect(request.surah?.number, 50);
+    });
+    test('a rule is still a rule', () {
+      final withRules = RattilRequestParser(surahs: dummySurahs, qaris: _qaris, rules: tajweedRules);
+      expect(withRules.decide(withRules.parse('What is Makhraj?')).rule, isNotNull);
+    });
+  });
+
   group('the welcome message', () {
     final text = parser.describeLibrary();
 

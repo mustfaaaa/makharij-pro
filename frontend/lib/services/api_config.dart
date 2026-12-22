@@ -75,10 +75,11 @@ class ApiConfig {
   /// The base URL every request is built on, without a trailing slash.
   static String get baseUrl => _base;
 
-  /// Whether the address can be changed on the device. Debug builds only -- but
-  /// true even when the build carried its own address, so an app installed from
-  /// VS Code can still be re-pointed from the phone.
-  static bool get isConfigurable => kDebugMode;
+  /// Whether the address can be changed on the device: in debug builds, and in
+  /// profile builds, which are the ones to test and show on a phone because
+  /// they run at full speed. True even when the build carried its own address,
+  /// so an app installed from VS Code can still be re-pointed from the phone.
+  static bool get isConfigurable => !kReleaseMode;
 
   /// Where the current address came from, for the developer screen.
   static String get source {
@@ -301,7 +302,7 @@ class ApiConfig {
 
   /// Looks for the server on the network this device is on: the machine running
   /// it is nearly always another address in the same range. Only ever started
-  /// by someone tapping "Find it for me", and only in debug builds. Returns the
+  /// by someone tapping "Find it for me", and never in a release build. Returns the
   /// address it found, or null.
   static Future<String?> findOnLocalNetwork() async {
     if (!isConfigurable || kIsWeb) return null;

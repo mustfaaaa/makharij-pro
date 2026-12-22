@@ -11,7 +11,8 @@ from ..firebase_admin_setup import get_firestore_client
 from ..analysis_metadata import ANALYSIS_VERSION, PHONEME_MODEL_ID
 from .. import verdict_policy
 from .. import audio_quality
-from .. import second_opinion
+from .. import one_word, second_opinion
+from ..phoneme_analysis_service import WordPhonemeResult
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -76,6 +77,23 @@ def _analyze_with_quality(service, audio_bytes, surah_number, from_ayah,
         enhancement = second_pass(service, samples, results, (surah_number, from_ayah, end_surah, to_ayah))
     second_opinion.review(listener, samples, results)
     return results, quality.to_dict(), enhancement
+
+
+def _judge_one_word(judge, audio_bytes, surah, ayah, index):
+    """The same as _analyze_with_quality for a take of one flagged word. A take
+    that could not be told counts as one that never reached the word: it neither
+    clears the flag nor confirms it."""
+    samples, quality = audio_quality.assess_audio(audio_bytes)
+    if not quality.usable:
+        raise audio_quality.UnusableAudioError(audio_quality.retry_message(quality))
+    judged = judge(surah, ayah, index, samples, again=True)     # flagged once already
+    right = judged.outcome == one_word.RIGHT
+    result = WordPhonemeResult(
+        ayah_number=ayah, word_index=index, display_word=judge.word(surah, ayah, index), predicted_phonemes="",
+        expected_phonemes="", start_sec=0.0, end_sec=0.0, correct=right,
+        recited=right or judged.outcome == one_word.NOT_YET, edit_distance=0, confidence=0.0,
+        error_type=None if right else judged.rule, explanation=judged.explanation or None, surah_number=surah)
+    return [result], quality.to_dict(), {"used": False}
 
 
 def record_session(uid: str, results, *, surah_number: int, from_ayah: int, qari_id: str,
@@ -327,10 +345,17 @@ async def reattempt(
             detail="word_index needs an ayah_number to identify the word.",
         )
 
+    # One word on its own is too little for the recitation check, which mostly did
+    # not find it in its ayah (see one_word.py).
+    judge = getattr(request.app.state, "one_word", None) if word_index is not None else None
     try:
-        results, quality, enhancement = await run_in_threadpool(
-            _analyze_with_quality, service, audio_bytes, surah_number, from_ayah,
-            end_surah or surah_number, to_ayah, getattr(request.app.state, "second_listener", None))
+        if judge is not None:
+            results, quality, enhancement = await run_in_threadpool(
+                _judge_one_word, judge, audio_bytes, surah_number, ayah_number, word_index)
+        else:
+            results, quality, enhancement = await run_in_threadpool(
+                _analyze_with_quality, service, audio_bytes, surah_number, from_ayah,
+                end_surah or surah_number, to_ayah, getattr(request.app.state, "second_listener", None))
     except audio_quality.UnusableAudioError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
     except ValueError as exc:

@@ -98,12 +98,14 @@ Point the app at your backend in [`lib/services/api_config.dart`](frontend/lib/s
 |---|---|
 | Windows / web, same machine | `127.0.0.1:8000` *(default)* |
 | Android emulator | `10.0.2.2:8000` |
-| Physical phone, same Wi-Fi | start the backend with `--host 0.0.0.0` and build with `--dart-define=API_BASE_URL=http://<laptop IP>:8000`. If the router gives the laptop another address, a debug build finds it again by itself; on another network, tap *Settings → Developer → Backend address → Find it for me* |
+| Physical phone, same Wi-Fi | start the backend with `--host 0.0.0.0` and build with `--dart-define=API_BASE_URL=http://<laptop IP>:8000`. If the router gives the laptop another address, a debug or profile build finds it again by itself; on another network, tap *Settings → Developer → Backend address → Find it for me* |
 | Physical phone, cable | run `adb reverse tcp:8000 tcp:8000` and keep the default |
 
 > `adb reverse` does **not** survive a disconnect — re-run it after replugging.
 
-Debug builds allow cleartext to a dev backend. Release builds do not, and must reach it over https/wss.
+Debug and profile builds allow cleartext to a dev backend. Release builds do not, and must reach it over https/wss.
+
+To test or show the app on a phone, build with `flutter build apk --profile`: a debug build runs the app's code without optimising it, so it is slower there.
 
 ### 3 · If you are not the original owner
 

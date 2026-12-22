@@ -94,32 +94,17 @@ def _heard_letters(service, letters: tuple[str, ...], take: np.ndarray) -> lette
     return letter_names.check(letters, "".join(tokens))
 
 
-_VOWEL_NAMES = {"َ": "zabar", "ِ": "zer", "ُ": "pesh"}
-
-
-def _named(sound: str, article: str) -> str:
-    return f"{article} {_VOWEL_NAMES[sound]}" if sound in _VOWEL_NAMES else sound
-
-
-def _mistake(verdict: qaida_letters.Verdict) -> str:
-    """What was heard instead, in a sentence for the learner."""
-    sound = _named(verdict.sound, "the")
-    if verdict.outcome == "missing":
-        return f"{sound[0].upper()}{sound[1:]} was not heard."
-    return f"{sound[0].upper()}{sound[1:]} was heard as {_named(verdict.said, 'a')}."
-
-
 def _by_sound(verdict: qaida_letters.Verdict, reference: np.ndarray, take: np.ndarray) -> dict:
     if verdict.outcome == "more":
         return _not_compared("more")
     if verdict.outcome == "unsure":
-        return _not_compared("unsure", f"Not sure about {_named(verdict.sound, 'the')}. Say it once more, clearly.")
+        return _not_compared("unsure", f"Not sure about {qaida_letters.named(verdict.sound, 'the')}. Say it once more, clearly.")
     right = verdict.outcome == "right"
     # The app keeps an item's best share and opens lessons by it, so one that
     # is not right must stay under the pass mark however long it is.
     share = 1.0 if right else min(verdict.heard / verdict.expected, voice_compare.PASS_MARK - 0.01)
     return _compared(reference, take, share, {"heard": verdict.heard, "expected": verdict.expected, "of": "sounds"},
-                     message=None if right else _mistake(verdict),
+                     message=None if right else qaida_letters.in_words(verdict),
                      mistake=None if right else {"kind": verdict.outcome, "sound": verdict.sound,
                                                  "said": verdict.said or None})
 
@@ -149,6 +134,20 @@ def _compared(reference: np.ndarray, take: np.ndarray, similarity: float, letter
 def _not_compared(reason: str, message: str | None = None) -> dict:
     return {"compared": False, "reason": reason, "message": message or _REASON_MESSAGES[reason],
             "similarity": None, "passed": False, "pass_mark": voice_compare.PASS_MARK}
+
+
+@router.get("/qaida/sounds")
+def get_qaida_sound_times(request: Request, item_id: str):
+    """When each sound is said in the Qari's recording of an item (see sound_times),
+    for the makhraj drawing to move with. Empty where it is not known."""
+    # FLOW-RATTIL Q2 [Backend]: Qaida ki recording mein har harf kis waqt bola gaya, woh nikalna,
+    #   taake tasveer ka munh usi waqt chale.
+    #   Agla: Q3, makhraj_head.dart
+    timer, check = (getattr(request.app.state, name, None) for name in ("sound_times", "qaida_check"))
+    if timer is None or check is None or not check.knows(item_id):
+        return {"sounds": []}
+    return {"sounds": timer(("qaida", item_id), lambda: _qaida_audio(request).samples(item_id),
+                            [check.sounds(item_id)])}
 
 
 @router.post("/qaida/compare")

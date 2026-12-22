@@ -8,11 +8,15 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request, Response
 
+from ..examiner import ayah_words
 from ..firebase_admin_setup import get_firestore_client
 from ..quran_metadata import SURAH_AYAH_COUNTS, SURAH_NAMES
+from ..sound_times import from_wav
 from ..tajweed_reference import basmala_prefix_len
 
 router = APIRouter()
+
+MOST_WORDS = 12                 # in one clip: what the examiner (examiner.LONGEST_REST) plays at most
 
 
 @router.get("/rattil/qaris")
@@ -78,6 +82,78 @@ def get_recitation(request: Request, qari_id: str, surah: int,
     }
 
 
+def _in_the_ayah(surah: int, ayah: int, word_index: int) -> tuple[int, int, int]:
+    """Where a word the app shows is recited: a Basmala before an ayah, in Al-Fatihah."""
+    prefix = basmala_prefix_len(surah, ayah)
+    return (1, 1, word_index) if 0 <= word_index < prefix else (surah, ayah, word_index - prefix)
+
+
+def _recordings(request: Request, qari_id: str, surah: int, ayah: int):
+    service = getattr(request.app.state, "reference_words", None)
+    if service is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Reference audio isn't available on this server (phoneme model not loaded).",
+        )
+    if not service.fetch(qari_id, surah, ayah):
+        raise HTTPException(
+            status_code=404,
+            detail=f"No reference audio for {qari_id} surah {surah} ayah {ayah}, and it could not be "
+                   f"fetched. Always available: surahs {sorted(SURAH_AYAH_COUNTS)}",
+        )
+    return service
+
+
+def _until_a_pause(words: list[tuple[str, str]], first: int) -> int:
+    """How many words to recite at once from `first` on: up to a pause mark where
+    there is one after half of MOST_WORDS, and never leaving one word over."""
+    left = len(words) - first
+    if left <= MOST_WORDS:
+        return left
+    marks = [n + 1 for n in range(MOST_WORDS // 2, MOST_WORDS) if not words[first + n][1]]
+    return marks[-1] if marks else MOST_WORDS - (left == MOST_WORDS + 1)
+
+
+@router.get("/rattil/sounds")
+def get_sound_times(request: Request, surah: int, ayah: int, word_index: int = 0, word_count: int | None = None,
+                    qari_id: str = "abdurrahmaan_as_sudais", index_base: Literal["ayah", "display"] = "ayah"):
+    """When each sound is said in the clip /rattil/word gives for the same words
+    (see sound_times), for the app to light each word as the Qari comes to it.
+
+    Without word_count it is as many words as fit one clip: ask for that many, and
+    begin again at `next` (null at the end of the ayah). `first` is the clip's
+    first word, and `ayah_count` how many ayat the surah has. `sounds` is empty
+    where they could not be timed; the clip can still be played."""
+    # FLOW-RATTIL P2 [Backend]: Qari ki awaz mein har lafz kis waqt aata hai, woh nikalna, taake
+    #   safhe par woh lafz usi waqt roshan ho.
+    #   Agla: P3, follow_screen.dart
+    analysis = getattr(request.app.state, "phoneme_analysis_service", None)
+    timer = getattr(request.app.state, "sound_times", None)
+    if analysis is None or timer is None:
+        raise HTTPException(status_code=503, detail="Sounds can't be timed on this server.")
+    if index_base == "display":
+        surah, ayah, word_index = _in_the_ayah(surah, ayah, word_index)
+    if not 1 <= ayah <= analysis.ayah_count(surah):
+        raise HTTPException(status_code=404, detail=f"There is no ayah {surah}:{ayah}.")
+    words = ayah_words(analysis, surah, ayah)
+    if not 0 <= word_index < len(words):
+        raise HTTPException(status_code=404, detail=f"There is no word {word_index} in {surah}:{ayah}.")
+    count = _until_a_pause(words, word_index) if word_count is None else word_count
+    if not 1 <= count <= MOST_WORDS:
+        raise HTTPException(status_code=400, detail="word_count must be between 1 and 12.")
+    service = _recordings(request, qari_id, surah, ayah)
+    clip = words[word_index:word_index + count]
+    after = word_index + len(clip)
+    return {
+        "surah": surah, "ayah": ayah, "first": word_index, "ayah_count": analysis.ayah_count(surah),
+        "next": after if after < len(words) else None,
+        "words": [shown for shown, _ in clip],
+        "sounds": timer((qari_id, surah, ayah, word_index, len(clip)),
+                        lambda: from_wav(service.word_wav(qari_id, surah, ayah, word_index, len(clip))),
+                        [phonemes for _, phonemes in clip]),
+    }
+
+
 @router.get("/rattil/word")
 def get_reference_word(request: Request, surah: int, ayah: int, word_index: int,
                              qari_id: str = "abdurrahmaan_as_sudais", word_count: int = 1,
@@ -103,28 +179,11 @@ def get_reference_word(request: Request, surah: int, ayah: int, word_index: int,
     Not async: fetching an ayah and finding the word in it take a second or more,
     and on the event loop that would hold up everyone's live recitation.
     """
-    service = getattr(request.app.state, "reference_words", None)
-    if service is None:
-        raise HTTPException(
-            status_code=503,
-            detail="Reference audio isn't available on this server (phoneme model not loaded).",
-        )
-
-    if not 1 <= word_count <= 8:
-        raise HTTPException(status_code=400, detail="word_count must be between 1 and 8.")
+    if not 1 <= word_count <= MOST_WORDS:
+        raise HTTPException(status_code=400, detail="word_count must be between 1 and 12.")
     if index_base == "display":
-        prefix = basmala_prefix_len(surah, ayah)
-        if 0 <= word_index < prefix:
-            surah, ayah = 1, 1
-        else:
-            word_index -= prefix
-    if not service.fetch(qari_id, surah, ayah):
-        raise HTTPException(
-            status_code=404,
-            detail=f"No reference audio for {qari_id} surah {surah} ayah {ayah}, and it could not be "
-                   f"fetched. Always available: surahs {sorted(SURAH_AYAH_COUNTS)}",
-        )
-
+        surah, ayah, word_index = _in_the_ayah(surah, ayah, word_index)
+    service = _recordings(request, qari_id, surah, ayah)
     wav = service.word_wav(qari_id, surah, ayah, word_index, word_count)
     if wav is None:
         raise HTTPException(

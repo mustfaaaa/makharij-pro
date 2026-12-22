@@ -98,11 +98,11 @@ class Sound {
 /// where three marks the Qaida uses for its long vowels stand for the open
 /// tanween instead. [reading], when given, is the item's Latin reading: when
 /// it ends on a consonant where the text ends on a vowel, the text is read
-/// stopping (waqf) -- ahad for أَحَدٌ, an-naas for ٱلنَّاسُ.
+/// stopping (waqf) -- ahad for أَحَدٌ, an-naas for ٱلنَّاسُ. So it is with [stopping].
 ///
 /// A text with no vowel marks at all is a row of letters said by their names:
 /// ا is alif, لا is laam alif, الٓمٓ is alif laam meem.
-List<Sound> spokenSounds(String text, {bool quran = false, String? reading}) {
+List<Sound> spokenSounds(String text, {bool quran = false, String? reading, bool stopping = false}) {
   final cs = _clusters(text);
   if (cs.isEmpty) return const [];
   if (!cs.any((c) => c.marks.any(_vowelMarks.contains))) {
@@ -169,7 +169,14 @@ List<Sound> spokenSounds(String text, {bool quran = false, String? reading}) {
     final sukoon = m.contains(_sukun) || m.contains(_sukunHigh);
     final shadda = m.contains(_shadda);
     final maddah = m.contains(_maddah);
-    final smallMeem = m.contains(_smallMeem) || m.contains(_smallLowMeem);
+    // Beside a whole tanween, the Uthmani text the server writes puts this sign
+    // on the tanween's own side for a noon turned to meem, and on the other side
+    // for an open tanween (idgham, ikhfa).
+    final smallMeem = switch (tanween) {
+      null => m.contains(_smallMeem) || m.contains(_smallLowMeem),
+      Vowel.i => m.contains(_smallLowMeem) || (m.contains(_openKasratan) && m.contains(_smallMeem)),
+      _ => m.contains(_smallMeem),
+    };
     // One haraka with a small meem is the mushaf's tanween turned to meem.
     if (smallMeem && tanween == null && vowel != null && c.base != 'ن') tanween = vowel;
     final bare = vowel == null && tanween == null && !sukoon && !shadda && !(!quran && (m.contains(_openKasratan) || m.contains(_openFathatan)));
@@ -291,7 +298,7 @@ List<Sound> spokenSounds(String text, {bool quran = false, String? reading}) {
   if (pending.isNotEmpty && out.isNotEmpty) out.last.text += pending;
   if (out.isEmpty) return const [];
 
-  if (reading != null) _waqf(out, reading);
+  if (stopping || (reading != null && _readsStopping(out, reading))) _waqf(out);
   _tajweed(out);
 
   return [
@@ -314,15 +321,19 @@ List<Sound> spokenSounds(String text, {bool quran = false, String? reading}) {
   ];
 }
 
-/// Reading the end of [out] stopping, when [reading] does.
-void _waqf(List<_Draft> out, String reading) {
+/// Whether [reading] stops at the end of [out].
+bool _readsStopping(List<_Draft> out, String reading) {
   // An apostrophe is a consonant here: ع or ء, as in joo'.
   final r = reading.trim().toLowerCase().replaceAll(RegExp(r"[^a-z']"), '');
-  if (r.isEmpty || 'aeiou'.contains(r[r.length - 1])) return;
+  if (r.isEmpty || 'aeiou'.contains(r[r.length - 1])) return false;
+  // The tanween lesson reads its noon: an in un.
+  return !(out.last.fromTanween && r.endsWith('n'));
+}
+
+/// The end of [out], said stopping.
+void _waqf(List<_Draft> out) {
   var last = out.last;
   if (last.fromTanween) {
-    // The tanween lesson reads its noon: an in un.
-    if (r.endsWith('n')) return;
     out.removeLast();
     last = out.last;
     // A tanween fath is stopped on as a madd: ahadaa.
@@ -572,12 +583,13 @@ const Map<String, String> _latin = {
   'غ': 'gh', 'ف': 'f', 'ق': 'q', 'ك': 'k', 'ل': 'l', 'م': 'm', 'ن': 'n', 'ه': 'h', 'و': 'w', 'ي': 'y',
 };
 
-/// The letters' names, as the Qaida's first lesson says them.
+/// The letters' names, as the Qaida's first lesson says them: baa and taa, with
+/// no hamza after them, the same as its `nameAr` and the server's check.
 const Map<String, String> _letterNames = {
-  'ا': 'أَلِف', 'ب': 'بَاء', 'ت': 'تَاء', 'ث': 'ثَاء', 'ج': 'جِيم', 'ح': 'حَاء', 'خ': 'خَاء', 'د': 'دَال',
-  'ذ': 'ذَال', 'ر': 'رَاء', 'ز': 'زَاي', 'س': 'سِين', 'ش': 'شِين', 'ص': 'صَاد', 'ض': 'ضَاد', 'ط': 'طَاء',
-  'ظ': 'ظَاء', 'ع': 'عَيْن', 'غ': 'غَيْن', 'ف': 'فَاء', 'ق': 'قَاف', 'ك': 'كَاف', 'ل': 'لَام', 'م': 'مِيم',
-  'ن': 'نُون', 'و': 'وَاو', 'ه': 'هَاء', 'ء': 'هَمْزَة', 'ي': 'يَاء', 'ى': 'يَاء', 'ة': 'تَاء',
+  'ا': 'أَلِف', 'ب': 'بَا', 'ت': 'تَا', 'ث': 'ثَا', 'ج': 'جِيم', 'ح': 'حَا', 'خ': 'خَا', 'د': 'دَال',
+  'ذ': 'ذَال', 'ر': 'رَا', 'ز': 'زَا', 'س': 'سِين', 'ش': 'شِين', 'ص': 'صَاد', 'ض': 'ضَاد', 'ط': 'طَا',
+  'ظ': 'ظَا', 'ع': 'عَيْن', 'غ': 'غَيْن', 'ف': 'فَا', 'ق': 'قَاف', 'ك': 'كَاف', 'ل': 'لَام', 'م': 'مِيم',
+  'ن': 'نُون', 'و': 'وَاو', 'ه': 'هَا', 'ء': 'هَمْزَة', 'ي': 'يَا', 'ى': 'يَا', 'ة': 'تَا',
 };
 
 /// The opening letters of the surahs as the Quran says them, with the madd

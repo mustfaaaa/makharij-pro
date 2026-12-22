@@ -98,6 +98,10 @@ class AboutScreen extends StatelessWidget {
                       'Anis Coquelet, Abdulloh Fauzan, Abdullah Arif, Jasurbek Hasanov, Paul Bill and Ali Burhan, '
                           'on Unsplash',
                       'Used under the Unsplash License',
+                      'Sheikh Alafasy: Islamisches Kulturzentrum Graz, on Flickr, CC BY-NC 2.0, cropped',
+                      "Sheikh As-Sudais: Prime Minister's Office, Government of India, via Wikimedia Commons, "
+                          'GODL-India, cropped',
+                      'Sheikh Al-Dosari: MAL MALDIVE, via Wikimedia Commons, CC BY-SA 4.0, cropped',
                     ],
                   ),
                 ],

@@ -14,7 +14,7 @@ abstract class ActionStyles {
         minimumSize: const Size(48, 46),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         shape: const StadiumBorder(),
-        textStyle: const TextStyle(fontFamily: 'Figtree', fontSize: 14, fontWeight: FontWeight.w600),
+        textStyle: const TextStyle(fontFamily: 'Figtree', fontFamilyFallback: ['Amiri'], fontSize: 14, fontWeight: FontWeight.w600),
       );
 
   /// Listening: tonal, on the emerald wash.
@@ -27,6 +27,6 @@ abstract class ActionStyles {
         minimumSize: const Size(48, 46),
         padding: const EdgeInsets.symmetric(horizontal: 12),
         shape: const StadiumBorder(),
-        textStyle: const TextStyle(fontFamily: 'Figtree', fontSize: 14, fontWeight: FontWeight.w600),
+        textStyle: const TextStyle(fontFamily: 'Figtree', fontFamilyFallback: ['Amiri'], fontSize: 14, fontWeight: FontWeight.w600),
       );
 }

@@ -112,7 +112,8 @@ const privacySections = [
   LegalSection('Your practice', [
     'For each recitation we save the surah and ayahs, the date, the score, what the model heard for each word and how '
         'clear the recording was. If you tap "I said it right", that answer is saved with it.',
-    'We also save your Qaida results, bookmarks, target surahs and hasanah count, so that they follow your account.',
+    'We also save your Qaida results, bookmarks, target surahs, hasanah count and the words you put right with the '
+        'Ustad, so that they follow your account. Answers to the Mumtahin are not saved.',
     'We may use saved word results and your answers to measure and improve the feedback.',
   ]),
   LegalSection('Questions you ask Rattil', [

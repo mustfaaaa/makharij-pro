@@ -10,12 +10,13 @@ from .firebase_admin_setup import init_firebase
 from .phoneme_analysis_service import PhonemeAnalysisService
 from .qaida_audio import QaidaAudio
 from .reference_words import ReferenceWordAudio
+from .sound_times import SoundTimes
 from .tajweed_reference import TajweedReference
 from . import config
 from .analysis_metadata import ANALYSIS_VERSION, AUDIO_QUALITY_VERSION, PHONEME_MODEL_ID
 from .rattil_assistant import AssistantUnavailable, FirestoreAssistantData, GeminiClient, RattilAssistant
-from . import qaida_letters, second_listener
-from .routers import assistant, live, qaida, rattil, sessions, tajweed
+from . import one_word, qaida_letters, second_listener
+from .routers import assistant, coach, live, qaida, rattil, sessions, tajweed
 
 logging.basicConfig(level=logging.INFO)
 
@@ -64,6 +65,13 @@ async def lifespan(app: FastAPI):
     # Checks a Qaida take by the letters said. It listens through the second
     # recogniser; without it, takes are compared with the Qari's by sound.
     app.state.qaida_check = qaida_letters.load(app.state.second_listener)
+
+    # Times each sound of a Qari's clip, for the makhraj drawing to move with.
+    app.state.sound_times = SoundTimes(app.state.second_listener) if app.state.second_listener else None
+
+    # Judges one word of an ayah said on its own, for Rattil's teacher.
+    app.state.one_word = one_word.load(app.state.phoneme_analysis_service, app.state.reference_words,
+                                       app.state.second_listener)
 
     # Per-word Tajweed reference. Loaded before the phoneme model and kept
     # independent of it on purpose: this is text data, not a prediction, so it
@@ -115,6 +123,7 @@ app.add_middleware(
 app.include_router(sessions.router, prefix="/api/v1")
 app.include_router(rattil.router, prefix="/api/v1")
 app.include_router(assistant.router, prefix="/api/v1")
+app.include_router(coach.router, prefix="/api/v1")
 app.include_router(tajweed.router, prefix="/api/v1")
 app.include_router(qaida.router, prefix="/api/v1")
 # Live word-position streaming (WebSocket) for highlighting words as the

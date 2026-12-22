@@ -12,6 +12,15 @@ abstract class AppPhotos {
   static const archesIvory = 'assets/images/photos/arches_ivory.jpg';
   static const domeCalligraphy = 'assets/images/photos/dome_calligraphy.jpg';
   static const quranGreenCloth = 'assets/images/photos/quran_green_cloth.jpg';
+
+  /// Portraits of the reciters, by qariId. Only photographs whose licence lets
+  /// the app carry them; a reciter without one is shown by the first letter of
+  /// his name.
+  static const reciters = <String, String>{
+    'alafasy': 'assets/images/reciters/alafasy.jpg',
+    'abdurrahmaan_as_sudais': 'assets/images/reciters/abdurrahmaan_as_sudais.jpg',
+    'yasser_ad_dussary': 'assets/images/reciters/yasser_ad_dussary.jpg',
+  };
 }
 
 /// A decoded-at-display-size photograph. Decoding a 1200px JPEG into a
