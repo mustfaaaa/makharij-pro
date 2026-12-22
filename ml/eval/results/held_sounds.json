@@ -1,0 +1,192 @@
+{
+ "ghunnah": {
+  "at_least": 2.33,
+  "in_the_app": 2.3,
+  "holds": {
+   "learners_wrong": 281,
+   "learners_right": 1213,
+   "qaris": 773
+  },
+  "qaris_shorter": 0.4,
+  "caught": 82.6,
+  "right_learners_shorter": 0.2,
+  "stopped_by_a_limit_set_without_them": {
+   "learners": 0.2,
+   "qaris": 0.5
+  },
+  "rechecked_by_experts": {
+   "caught": "25 of 40",
+   "right_stopped": "0 of 118"
+  },
+  "retasy": {
+   "right": "5 of 29",
+   "unsure": "11 of 25",
+   "wrong": "10 of 22"
+  },
+  "crowd": {
+   "None": "95 of 516"
+  }
+ },
+ "ikhfa": {
+  "at_least": 2.58,
+  "in_the_app": 2.5,
+  "holds": {
+   "learners_wrong": 595,
+   "learners_right": 802,
+   "qaris": 701
+  },
+  "qaris_shorter": 0.4,
+  "caught": 46.6,
+  "right_learners_shorter": 0.0,
+  "stopped_by_a_limit_set_without_them": {
+   "learners": 0.0,
+   "qaris": 0.9
+  },
+  "rechecked_by_experts": {
+   "caught": "32 of 80",
+   "right_stopped": "0 of 65"
+  },
+  "retasy": {
+   "right": "2 of 12",
+   "unsure": "12 of 15",
+   "wrong": "4 of 7"
+  },
+  "crowd": {
+   "None": "89 of 500"
+  }
+ },
+ "idgham": {
+  "at_least": 2.68,
+  "in_the_app": 2.3,
+  "holds": {
+   "learners_wrong": 0,
+   "learners_right": 0,
+   "qaris": 273
+  },
+  "qaris_shorter": 0.4,
+  "retasy": {
+   "right": "0 of 5",
+   "unsure": "3 of 4",
+   "wrong": "1 of 4"
+  },
+  "crowd": {
+   "None": "65 of 302"
+  }
+ },
+ "merged": {
+  "at_least": 1.38,
+  "in_the_app": 1.2,
+  "holds": {
+   "learners_wrong": 0,
+   "learners_right": 0,
+   "qaris": 117
+  },
+  "qaris_shorter": 0.0,
+  "retasy": {
+   "right": "0 of 2",
+   "unsure": "0 of 5",
+   "wrong": "2 of 3"
+  },
+  "crowd": {
+   "None": "2 of 126"
+  }
+ },
+ "shaddah": {
+  "at_least": 0.89,
+  "in_the_app": 1.2,
+  "holds": {
+   "learners_wrong": 0,
+   "learners_right": 0,
+   "qaris": 2976
+  },
+  "qaris_shorter": 2.2,
+  "retasy": {
+   "right": "34 of 238",
+   "unsure": "99 of 441",
+   "wrong": "46 of 168"
+  },
+  "crowd": {
+   "None": "34 of 1572"
+  }
+ },
+ "madd": {
+  "at_least": 3.32,
+  "in_the_app": 3.5,
+  "holds": {
+   "learners_wrong": 0,
+   "learners_right": 0,
+   "qaris": 507
+  },
+  "qaris_shorter": 0.6,
+  "retasy": {
+   "right": "0 of 1",
+   "unsure": "0 of 1"
+  },
+  "crowd": {
+   "None": "30 of 158"
+  }
+ },
+ "lazim": {
+  "at_least": 6.63,
+  "in_the_app": 5.0,
+  "holds": {
+   "learners_wrong": 0,
+   "learners_right": 0,
+   "qaris": 78
+  },
+  "qaris_shorter": 0.0,
+  "retasy": {
+   "right": "1 of 2",
+   "unsure": "6 of 29",
+   "wrong": "2 of 16"
+  },
+  "crowd": {
+   "None": "4 of 39"
+  }
+ },
+ "ahead": {
+  "at_least": 4.33,
+  "in_the_app": 3.5,
+  "holds": {
+   "learners_wrong": 628,
+   "learners_right": 848,
+   "qaris": 581
+  },
+  "qaris_shorter": 29.3,
+  "caught": 48.9,
+  "right_learners_shorter": 0.1,
+  "stopped_by_a_limit_set_without_them": {
+   "learners": 0.6
+  },
+  "rechecked_by_experts": {
+   "caught": "35 of 55",
+   "right_stopped": "0 of 103"
+  },
+  "retasy": {
+   "right": "6 of 13",
+   "unsure": "7 of 13",
+   "wrong": "4 of 7"
+  },
+  "crowd": {
+   "None": "65 of 230"
+  }
+ },
+ "natural": {
+  "at_least": 1.44,
+  "in_the_app": 1.25,
+  "holds": {
+   "learners_wrong": 0,
+   "learners_right": 0,
+   "qaris": 4202
+  },
+  "qaris_shorter": 0.1,
+  "retasy": {
+   "right": "16 of 237",
+   "unsure": "43 of 329",
+   "wrong": "7 of 98"
+  },
+  "crowd": {
+   "None": "42 of 3382"
+  }
+ }
+}

@@ -9,6 +9,7 @@ features directly into the character stream rather than as separate symbols:
   - ghunnah            -> a run of 3+ repeated  م / ن
   - shaddah            -> a consonant written twice ( رر , لل , تت , ... )
   - ikhfa              -> the dedicated  ں  (noon) /  ۾  (meem) symbols
+  - idgham             -> the next word's first letter doubled, or  ييي / ووو
   - qalqalah           -> the  ڇ  marker
 
 So collapsing both strings into (character, repeat-count) runs and diffing the
@@ -25,7 +26,10 @@ own +/-2 count jitter. False negatives are recoverable here; false positives
 destroy the user's trust in every other verdict on the screen.
 """
 import os
+import re
 from dataclasses import dataclass
+
+import numpy as np
 
 # Vowel-lengthening carriers. A run of N of these means "held for N counts".
 ELONGATION_CHARS = frozenset("اۥۦ")
@@ -70,15 +74,33 @@ TIMESTAMP_BACKED_GHUNNAH_TOLERANCE = 0
 # frontend/lib/models/tajweed_error.dart.
 MADD = "madd"
 GHUNNAH = "ghunnah"
+IKHFA = "ikhfa"
+IDGHAM = "idgham"
 SHADDAH = "shaddah"
 MAKHRAJ = "makhraj"
+HARAKAT = "harakat"        # a zabar, zer or pesh said as another; see second_opinion.py
 SKIPPED = "skipped"
+# The rules that ask for a nasal hum.
+HUMS = frozenset({GHUNNAH, IKHFA, IDGHAM})
+
+# A word written with a shaddah on its very first letter (مِّن, رَّبِّهِمْ) takes in the
+# noon, tanween or meem that the word before it ends in: idgham.
+_MERGED = re.compile("^[ء-ي][\u064b-\u0650]*\u0651")
+
+
+def takes_in_the_word_before(display_word: str, first: str, counts: int) -> bool:
+    """Does this word begin with an idgham? [first]: its first sound, [counts] long.
+
+    A noon merged into ي or و keeps its hum and is written without a shaddah
+    (مَن يَقُولُ), but no other ي or و is three counts long.
+    """
+    return counts >= 2 and (first in "يو" and counts >= 3 or bool(_MERGED.match(display_word)))
 
 
 # Which finding gets to speak for the word when several fire at once. A named
 # rule the user can actually go and practise beats a generic "that letter was
 # off", so the specific rules rank above MAKHRAJ.
-SEVERITY_ORDER = (SKIPPED, MADD, GHUNNAH, SHADDAH, MAKHRAJ)
+SEVERITY_ORDER = (SKIPPED, HARAKAT, MADD, IDGHAM, IKHFA, GHUNNAH, SHADDAH, MAKHRAJ)
 MAX_REPORTED_FINDINGS = 2
 # Past this many findings the word wasn't "mispronounced in one way", it just
 # didn't match -- listing every letter reads as noise and isn't actionable.
@@ -149,6 +171,26 @@ def runs(s: str) -> list[tuple[str, int]]:
     return out
 
 
+# From here on [distances] is quicker than the plain loop.
+_MANY_CELLS = 2000
+
+
+def distances(a, b) -> list[memoryview]:
+    """[align]'s table, a row at a time: the same numbers, some 30 times sooner
+    for the minutes of recitation the final analysis aligns at once."""
+    ids: dict = {}
+    first = [ids.setdefault(x, len(ids)) for x in a]
+    second = np.array([ids.setdefault(x, len(ids)) for x in b])
+    steps = np.arange(len(b) + 1, dtype=np.int32)
+    table = np.empty((len(a) + 1, len(b) + 1), dtype=np.int32)
+    table[0] = steps
+    for i, x in enumerate(first, 1):
+        row = table[i - 1] + 1
+        row[1:] = np.minimum(row[1:], table[i - 1, :-1] + (second != x))
+        table[i] = np.minimum.accumulate(row - steps) + steps
+    return [memoryview(row) for row in table]
+
+
 def align(a, b) -> tuple[int, list[tuple[int | None, int | None]]]:
     """Levenshtein DP with backtrace over any two sequences (str or list).
 
@@ -158,19 +200,22 @@ def align(a, b) -> tuple[int, list[tuple[int | None, int | None]]]:
     insertion (element of `b` missing from `a`) has None on the a side.
     """
     n, m = len(a), len(b)
-    dp = [[0] * (m + 1) for _ in range(n + 1)]
-    for i in range(n + 1):
-        dp[i][0] = i
-    for j in range(m + 1):
-        dp[0][j] = j
-    for i in range(1, n + 1):
-        ai = a[i - 1]
-        row, prev = dp[i], dp[i - 1]
-        for j in range(1, m + 1):
-            if ai == b[j - 1]:
-                row[j] = prev[j - 1]
-            else:
-                row[j] = 1 + min(prev[j], row[j - 1], prev[j - 1])
+    if n * m > _MANY_CELLS:
+        dp = distances(a, b)
+    else:
+        dp = [[0] * (m + 1) for _ in range(n + 1)]
+        for i in range(n + 1):
+            dp[i][0] = i
+        for j in range(m + 1):
+            dp[0][j] = j
+        for i in range(1, n + 1):
+            ai = a[i - 1]
+            row, prev = dp[i], dp[i - 1]
+            for j in range(1, m + 1):
+                if ai == b[j - 1]:
+                    row[j] = prev[j - 1]
+                else:
+                    row[j] = 1 + min(prev[j], row[j - 1], prev[j - 1])
 
     i, j = n, m
     pairs: list[tuple[int | None, int | None]] = []
@@ -193,10 +238,42 @@ def _kind(ch: str, count: int) -> str:
     if ch in NASAL_CHARS and count >= 3:
         return GHUNNAH
     if ch in IKHFA_CHARS:
-        return "ikhfa"
+        return IKHFA
     if count >= 2:
         return SHADDAH
     return MAKHRAJ
+
+
+def _added_hums(expected: list[tuple[str, int]], heard: list[tuple[str, int]],
+                pairs: list[tuple[int | None, int | None]]) -> dict[int, int]:
+    """Hums heard on a noon or meem that has none: a single one with no vowel of its own
+    (عَذَابٌ أَلِيمٌ). Position in [heard] -> position in [expected].
+
+    Never written down so in 633 such places that Qaris recited (ml/eval/README.md)."""
+    clear = {i for i, (letter, counts) in enumerate(expected) if letter in NASAL_CHARS and counts == 1 and (
+        i + 1 == len(expected) or expected[i + 1][0] not in MARK_CHARS | ELONGATION_CHARS)}
+    out = {}
+    for at, (p, e) in enumerate(pairs):
+        if p is None or not (heard[p][0] in IKHFA_CHARS or heard[p][0] in NASAL_CHARS and heard[p][1] >= 3):
+            continue
+        # The hum may stand beside the noon instead of in its place: عَذَابُمممن.
+        near = [e] if e is not None else [x for _, x in pairs[max(0, at - 2):at + 3]]
+        belongs = next((x for x in near if x in clear), None)
+        if belongs is not None:
+            out[p] = belongs
+    return out
+
+
+def hums_too_much(expected: str, predicted: str) -> bool:
+    """Was a noon or meem of this word written with a ghunnah it does not have?"""
+    meant, heard = runs(expected), runs(predicted)
+    return bool(_added_hums(meant, heard, align(heard, meant)[1]))
+
+
+def _not_merged(display_word: str, letter: str) -> str:
+    hum = "" if letter in "لر" else ", with a nasal hum of about two counts"
+    return (f"At the start of “{display_word}”, the end of the word before should merge into "
+            f"“{letter}” (idgham){hum}. That didn’t come through — listen back.")
 
 
 def classify(display_word: str, expected: str, predicted: str, *,
@@ -224,9 +301,18 @@ def classify(display_word: str, expected: str, predicted: str, *,
     _dist, pairs = align(pred_runs, exp_runs)
 
     findings: list[Finding] = []
+    added_hums = _added_hums(exp_runs, pred_runs, pairs)
     for pi, ei in pairs:
         p_ch, p_n = pred_runs[pi] if pi is not None else (None, 0)
         e_ch, e_n = exp_runs[ei] if ei is not None else (None, 0)
+
+        if pi in added_hums:
+            findings.append(Finding(
+                GHUNNAH,
+                f"The “{exp_runs[added_hums[pi]][0]}” in “{display_word}” is said clearly here, with no "
+                f"ghunnah (izhar). A nasal hum came through — listen back.",
+            ))
+            continue
 
         if ei is None:
             # Extra sound the reference does not have. Repeats and hesitations
@@ -240,6 +326,7 @@ def classify(display_word: str, expected: str, predicted: str, *,
             continue
 
         kind = _kind(e_ch, e_n)
+        merged = ei == 0 and kind in (GHUNNAH, SHADDAH) and takes_in_the_word_before(display_word, e_ch, e_n)
 
         if p_ch is None:
             # Expected run heard nowhere.
@@ -252,6 +339,8 @@ def classify(display_word: str, expected: str, predicted: str, *,
                     f"“{display_word}” expects about {e_n} counts of elongation (madd). "
                     f"None came through — listen back and compare.",
                 ))
+            elif merged:
+                findings.append(Finding(IDGHAM, _not_merged(display_word, e_ch)))
             elif kind == GHUNNAH:
                 findings.append(Finding(
                     GHUNNAH,
@@ -264,9 +353,9 @@ def classify(display_word: str, expected: str, predicted: str, *,
                     f"The “{e_ch}” in “{display_word}” should sound doubled (shaddah). "
                     f"It didn’t come through that way — listen back.",
                 ))
-            elif kind == "ikhfa":
+            elif kind == IKHFA:
                 findings.append(Finding(
-                    GHUNNAH,
+                    IKHFA,
                     f"“{display_word}” expects an ikhfa — the noon/meem hidden into the next "
                     f"letter with a nasal hum. That didn’t come through — listen back.",
                 ))
@@ -289,7 +378,7 @@ def classify(display_word: str, expected: str, predicted: str, *,
                 # the ikhfa itself not being made -- the same rule as the ikhfa
                 # heard nowhere above -- not a letter from the wrong makhraj.
                 findings.append(Finding(
-                    GHUNNAH,
+                    IKHFA,
                     f"“{display_word}” expects an ikhfa — the noon/meem hidden into the next "
                     f"letter with a nasal hum. It came through as a clear “{p_ch}” instead — "
                     f"listen back.",
@@ -332,14 +421,17 @@ def classify(display_word: str, expected: str, predicted: str, *,
             )
             if confirmed_by_count or timestamp_candidate:
                 findings.append(Finding(
-                    GHUNNAH,
+                    IDGHAM if merged else GHUNNAH,
+                    _not_merged(display_word, e_ch) if merged else
                     f"The nasal hum (ghunnah) on “{e_ch}” in “{display_word}” sounded shorter "
                     f"than the two counts expected — listen back.",
                     needs_duration_confirmation=not confirmed_by_count,
                 ))
-        elif kind == SHADDAH and p_n < e_n:
+        elif kind == SHADDAH and p_n < e_n and not (e_n >= 3 and p_n >= 2):
+            # (ي or و merged with its hum is written three times; two is the recogniser's jitter.)
             findings.append(Finding(
-                SHADDAH,
+                IDGHAM if merged else SHADDAH,
+                _not_merged(display_word, e_ch) if merged else
                 f"The “{e_ch}” in “{display_word}” should sound doubled (shaddah) — that "
                 f"didn’t come through clearly. Listen back.",
             ))
@@ -358,7 +450,7 @@ def summarize(display_word: str, findings: list[Finding]) -> Finding | None:
     # to outweigh recognizer noise; a named rule always speaks for itself.
     if all(f.error_type == MAKHRAJ for f in findings) and len(findings) < MAKHRAJ_MIN_FINDINGS:
         return None
-    named = [f for f in findings if f.error_type in {MADD, GHUNNAH, SHADDAH}]
+    named = [f for f in findings if f.error_type in {MADD, SHADDAH} | HUMS]
     named_types = {f.error_type for f in named}
     if len(findings) >= GARBLED_FINDING_COUNT and len(named_types) != 1:
         return Finding(

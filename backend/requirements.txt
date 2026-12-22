@@ -10,6 +10,9 @@ firebase-admin==6.6.0
 # (app/phoneme_analysis_service.py). Without it the app still starts, but
 # /sessions/analyze_word_level 503s -- which is the whole feature.
 sherpa-onnx==1.13.6
+# Runs the small second recogniser that checks every flag (app/second_listener.py).
+# Without it the app still works, but shows the false alarms it would have removed.
+onnxruntime==1.32.0
 
 # Reads the evaluation corpus's parquet shards (ml/eval). Not needed to serve
 # the API, but the harness fails at import without it.

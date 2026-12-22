@@ -225,3 +225,36 @@ lighter surfaces for elevation, no shadows.
   follows along; tapping one stops on it, and the slower button plays at about half speed. It is a teaching drawing
   of the word itself, the same for every reciter, and the word sheet says that it does not show how the
   learner said it.
+- 2026-12-22 The Qaida has one voice: all 347 items are read by Mufti Mohammed Ghiyas Mohiuddin (Al Qaida
+  Al Nooraniya, Qamar Apps, CC BY-SA 4.0). This replaces the owner's own takes and the words cut from
+  Sudais, and the lessons' content follows his recordings. The Qari pane names him and About credits him.
+- 2026-12-22 A Qaida take is checked by its letters and vowels, no longer by how alike it sounds. The
+  result says "Said right", or names the mistake in one line ("ص was heard as س."), with "Heard 5 of 6
+  sounds" under it and no percentage. A sound that cannot be told is not scored: "Not sure about ص. Say
+  it once more, clearly." The percentage stays only when the server has no letter check. Length, shaddah
+  and qalqalah are not judged, and the screen does not claim they are.
+- 2026-12-23 The makhraj diagram is drawn as an anatomical plate, replacing the flat outline of 2026-12-05
+  and 2026-12-07: skin and lips in section, teeth with their roots in the bone, gums, the hard palate, the
+  soft palate and uvula, the nose with its shelves, the tongue as muscle, the epiglottis, the voice box with
+  its folds, and the spine. It is our own drawing in code (head_anatomy.dart), no picture taken from
+  anywhere. The tissues keep their natural colours; the five legend colours are now light on them, strongest
+  at the spot where a letter is made, so the spot is never hidden under its own colour. More of the head
+  moves: the soft palate drops for ن م and ghunnah and shuts the nose for the rest; the vocal folds close
+  for ء, meet for voiced letters and part for the whispered ones; the epiglottis goes back for ع ح; the back
+  of the tongue rises for ص ض ط ظ; the jaw and both lips take part. The tongue is a slim band from its
+  root to its tip, with the row of lower teeth in view beneath it: cut through the middle, a real one is
+  as deep as the jaw, but that hid the teeth and did not read as a tongue to the people learning from it.
+  All eight teeth of a side are drawn, above and below: two cutting teeth, the eye tooth, and five behind.
+- 2026-12-23 A round close-up under the chin shows the spot itself, joined to its place by a cone and named
+  below it. It has three views: "Close-up" enlarges the cut; "From below" shows the roof of the mouth and
+  the teeth with the patch the tongue touches, first for ض and ل, whose sides of the tongue a cut cannot
+  show; "From the front" shows the lips, for ب م و and for every vowel. In a word it follows the sounds.
+  This replaces the closer crops of the mouth, so every letter is seen in the same head. The drawing is up
+  to 360 wide wherever it is used.
+- 2026-12-23 No part of the drawing is painted twice. Painted afresh every frame it ran at 7 frames a second
+  on a vivo Y85A, nearly all of it spent on paths. Now what never moves is one image and each shape of the
+  mouth another, kept up to 40 MB; a frame lays them down and draws only the point, the rings and the
+  streaks of air. The mouth moves in 25 steps a second so that each round of a scene meets the same shapes,
+  and a shape only passed through is painted at 0.6 of the size. So the light on an area is steady: what
+  beats is the point and its rings. Anything new that changes the head must also go into its name
+  (_shapeOf), or an old image is shown for it.

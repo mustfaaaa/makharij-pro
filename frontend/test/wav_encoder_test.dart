@@ -12,6 +12,41 @@ String _ascii(Uint8List bytes, int offset, int length) =>
     String.fromCharCodes(bytes.sublist(offset, offset + length));
 
 void main() {
+  group('louder', () {
+    Uint8List tone(int size, {int click = 0}) {
+      final d = ByteData(3200);
+      for (var i = 0; i < 1600; i++) {
+        d.setInt16(i * 2, i.isEven ? size : -size, Endian.little);
+      }
+      if (click != 0) d.setInt16(0, click, Endian.little);
+      return d.buffer.asUint8List();
+    }
+
+    int at(Uint8List pcm, int i) => ByteData.sublistView(pcm).getInt16(i * 2, Endian.little);
+
+    test('brings a quiet voice up to a recording\'s loudness, in shape', () {
+      final out = louder(tone(1000));
+      expect(at(out, 10), closeTo(0.7 * 32767, 2));
+      expect(at(out, 11), closeTo(-0.7 * 32767, 2));
+    });
+
+    test('one click does not keep it quiet, and does not wrap round', () {
+      final out = louder(tone(1000, click: 30000));
+      expect(at(out, 10), closeTo(0.7 * 32767, 2));
+      expect(at(out, 0), 32767);
+    });
+
+    test('leaves a loud one, silence and nothing alone', () {
+      expect(louder(tone(30000)), tone(30000));
+      expect(louder(Uint8List(3200)), Uint8List(3200));
+      expect(louder(Uint8List(0)), isEmpty);
+    });
+
+    test('does not blow up the hiss of an empty room', () {
+      expect(at(louder(tone(3)), 10), 72);
+    });
+  });
+
   group('pcm16ToWav', () {
     final pcm = Uint8List.fromList(List.generate(320, (i) => i % 256));
 

@@ -4,90 +4,90 @@
   "recitations": 45,
   "recitations_with_overrun": 0,
   "recitations_with_overrun_pct": 0.0,
-  "progress_updates": 850,
+  "progress_updates": 990,
   "overrun_updates": 0,
   "overrun_updates_pct": 0.0,
   "how_far_ahead_in_ayahs": {},
   "per_surah": {
     "S1": {
       "recitations": 3,
-      "updates": 80,
+      "updates": 85,
       "overruns": 0
     },
     "S101": {
       "recitations": 3,
-      "updates": 98,
+      "updates": 107,
       "overruns": 0
     },
     "S102": {
       "recitations": 3,
-      "updates": 75,
+      "updates": 82,
       "overruns": 0
     },
     "S103": {
       "recitations": 3,
-      "updates": 29,
+      "updates": 40,
       "overruns": 0
     },
     "S104": {
       "recitations": 3,
-      "updates": 84,
+      "updates": 93,
       "overruns": 0
     },
     "S105": {
       "recitations": 3,
-      "updates": 55,
+      "updates": 67,
       "overruns": 0
     },
     "S106": {
       "recitations": 3,
-      "updates": 43,
+      "updates": 49,
       "overruns": 0
     },
     "S107": {
       "recitations": 3,
-      "updates": 67,
+      "updates": 73,
       "overruns": 0
     },
     "S108": {
       "recitations": 3,
-      "updates": 26,
+      "updates": 29,
       "overruns": 0
     },
     "S109": {
       "recitations": 3,
-      "updates": 67,
+      "updates": 75,
       "overruns": 0
     },
     "S110": {
       "recitations": 3,
-      "updates": 46,
+      "updates": 56,
       "overruns": 0
     },
     "S111": {
       "recitations": 3,
-      "updates": 52,
+      "updates": 67,
       "overruns": 0
     },
     "S112": {
       "recitations": 3,
-      "updates": 25,
+      "updates": 41,
       "overruns": 0
     },
     "S113": {
       "recitations": 3,
-      "updates": 52,
+      "updates": 67,
       "overruns": 0
     },
     "S114": {
       "recitations": 3,
-      "updates": 51,
+      "updates": 59,
       "overruns": 0
     }
   },
   "examples": [],
   "control_coverage": {
-    "mean_share_of_surah_highlighted": 0.977,
+    "mean_share_of_surah_highlighted": 0.978,
     "recitations_below_90pct": 0,
     "recitations": 45,
     "note": "whole surah recited, so the cursor should reach the last word; anything short is the cost of holding the frontier"

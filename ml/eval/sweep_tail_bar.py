@@ -1,5 +1,9 @@
 """Where should the tail bar sit? Measured on both regimes at once.
 
+Kept as the record of how that bar was chosen; it no longer runs. Neither value
+served both regimes, and on 2026-12-22 the bar was replaced by `_where_it_stopped`
+(phoneme_analysis_service.py). To repeat the sweep, check out commit 9300090.
+
 The tension
 -----------
 TAIL_EXTEND_RATIO decides how strongly the *last* word of a recited span must

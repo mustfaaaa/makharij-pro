@@ -14,6 +14,7 @@ from .tajweed_reference import TajweedReference
 from . import config
 from .analysis_metadata import ANALYSIS_VERSION, AUDIO_QUALITY_VERSION, PHONEME_MODEL_ID
 from .rattil_assistant import AssistantUnavailable, FirestoreAssistantData, GeminiClient, RattilAssistant
+from . import qaida_letters, second_listener
 from .routers import assistant, live, qaida, rattil, sessions, tajweed
 
 logging.basicConfig(level=logging.INFO)
@@ -52,6 +53,17 @@ async def lifespan(app: FastAPI):
         app.state.phoneme_analysis_service = None
         app.state.reference_words = None
         logging.warning(f"Phoneme analysis service not available, word-level analysis will 503: {exc}")
+
+    # Checks the first recogniser's flags before a learner sees them. None (and
+    # every flag stands, as before) if its model or onnxruntime is missing.
+    app.state.second_listener = (
+        second_listener.load() if app.state.phoneme_analysis_service else None)
+    if app.state.second_listener:
+        logging.info("Second recogniser loaded -- flags are checked before they are shown")
+
+    # Checks a Qaida take by the letters said. It listens through the second
+    # recogniser; without it, takes are compared with the Qari's by sound.
+    app.state.qaida_check = qaida_letters.load(app.state.second_listener)
 
     # Per-word Tajweed reference. Loaded before the phoneme model and kept
     # independent of it on purpose: this is text data, not a prediction, so it
@@ -124,4 +136,6 @@ async def health():
         "model_id": PHONEME_MODEL_ID,
         "analysis_version": ANALYSIS_VERSION,
         "audio_quality_version": AUDIO_QUALITY_VERSION,
+        "second_opinion": getattr(app.state, "second_listener", None) is not None,
+        "qaida_letters": getattr(app.state, "qaida_check", None) is not None,
     }

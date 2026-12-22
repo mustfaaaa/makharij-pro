@@ -14,7 +14,10 @@ import '../../theme/app_typography.dart';
 /// so three of the four rules could not be told apart on the page.
 Map<String, Color> get tajweedRuleColors => {
   'Makhraj': AppColors.ruleMakhraj,
+  'Harakat': AppColors.ruleHarakat,
   'Ghunnah': AppColors.ruleGhunnah,
+  'Ikhfa': AppColors.ruleIkhfa,
+  'Idgham': AppColors.ruleIdgham,
   'Shaddah': AppColors.ruleShaddah,
   'Madd': AppColors.ruleMadd,
   'Qalqalah': AppColors.error,

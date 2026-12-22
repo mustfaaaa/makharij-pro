@@ -36,6 +36,8 @@ import app.phoneme_analysis_service as pas  # noqa: E402
 from app.phoneme_analysis_service import PhonemeAnalysisService, SpanWords  # noqa: E402
 
 RECITATIONS = Path(__file__).resolve().parent.parent / "app" / "static" / "recitations"
+# Ayat the repository does not hold, once scripts/fetch_test_recitations.py has run.
+FETCHED = Path(__file__).resolve().parent.parent / "reference_cache"
 QARI = "abdurrahmaan_as_sudais"
 SR = 16000
 GAP = np.zeros(int(0.35 * SR), dtype=np.float32)
@@ -43,9 +45,12 @@ BASMALA = (1, 1)   # Al-Fatihah 1:1 is the Basmala, recited on its own
 
 
 def _clip(surah, ayah):
-    path = RECITATIONS / QARI / f"{surah:03d}{ayah:03d}.mp3"
+    name = f"{surah:03d}{ayah:03d}.mp3"
+    path = RECITATIONS / QARI / name
     if not path.is_file():
-        pytest.skip(f"no reference audio for {surah}:{ayah}")
+        path = FETCHED / QARI / name
+    if not path.is_file():
+        pytest.skip(f"no recording of {surah}:{ayah}; run scripts/fetch_test_recitations.py")
     return librosa.load(str(path), sr=SR, mono=True)[0]
 
 
@@ -239,3 +244,41 @@ def test_the_single_surah_cursor_is_unchanged(service):
 def test_a_span_that_ends_before_it_begins_is_refused(service):
     with pytest.raises(ValueError):
         service.analyze_span(b"", 3, 5, 2, 10)
+
+
+# ── Reading on past the ayah that was asked for ──────────────────────────────
+
+@pytest.mark.parametrize("surah, ayah, more", [(1, 2, 1), (112, 1, 3), (105, 1, 1), (1, 7, 0)])
+def test_reading_on_past_the_end_does_not_spoil_the_last_word(service, surah, ayah, more):
+    asked = (surah, ayah, None, ayah)
+    alone = service.analyze_span(_wav(_samples([(surah, ayah)])), *asked)
+    on = service.analyze_span(_wav(_samples(_seq(surah, ayah, ayah + more))), *asked)
+    assert [(r.word_index, r.recited, r.correct) for r in on] == [(r.word_index, r.recited, r.correct) for r in alone]
+    assert all(r.correct for r in on if r.recited) and on[-1].recited
+    assert len(on[-1].predicted_phonemes) <= len(on[-1].expected_phonemes) + 3
+    if more:
+        assert on[-1].end_sec <= on[-1].followed_at_sec
+
+
+@pytest.mark.parametrize("surah, ayah", [(1, 2), (1, 7), (112, 4), (105, 1)])
+def test_stopping_where_asked_leaves_nothing_over(service, surah, ayah):
+    results = service.analyze_span(_wav(_samples([(surah, ayah)])), surah, ayah, None, ayah)
+    assert all(r.recited and r.correct for r in results if r.expected_phonemes and r.word_index > 3 or ayah > 1)
+    assert results[-1].followed_at_sec is None
+
+
+def test_a_wrong_last_word_is_still_wrong_when_the_reciter_reads_on(service, monkeypatch):
+    """112:1 ends in ahad; against a text that says asad there, the Qari is wrong."""
+    original = service._range_words
+
+    def changed(surah, first, last):
+        words = original(surah, first, last)
+        if (surah, first) != (112, 1):
+            return words
+        *others, (ayah, index, display, expected) = words
+        assert "ح" in expected
+        return [*others, (ayah, index, display, expected.replace("ح", "س"))]
+
+    monkeypatch.setattr(service, "_range_words", changed)
+    last = service.analyze_span(_wav(_samples(_seq(112, 1, 3))), 112, 1, None, 1)[-1]
+    assert last.recited and not last.correct and last.error_type == "makhraj"

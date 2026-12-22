@@ -19,9 +19,16 @@ import 'app_colors.dart';
 /// |---------|-----------|-----|
 /// | madd    | dashed    | a long stroke — the elongation that was cut short |
 /// | ghunnah | wavy      | the nasal hum |
+/// | ikhfa   | wavy      | the same hum, over a hidden noon or meem |
 /// | shaddah | double    | the letter that should have sounded twice |
+/// | idgham  | double    | the letter doubled by the noon it takes in |
+/// | harakat | solid     | the vowel mark itself |
 /// | makhraj | dotted    | an unsteady letter, off its articulation point |
 /// | skipped | struck through | a word that was never said |
+///
+/// Text has five underlines and there are more rules, so the two pairs that ask
+/// for the same thing share one; their colours are far apart in lightness of hue,
+/// and the rule's name is one tap away and in the legend.
 abstract class TajweedRuleStyle {
   static Color color(TajweedErrorType type) {
     switch (type) {
@@ -29,6 +36,12 @@ abstract class TajweedRuleStyle {
         return AppColors.ruleMadd;
       case TajweedErrorType.ghunnah:
         return AppColors.ruleGhunnah;
+      case TajweedErrorType.ikhfa:
+        return AppColors.ruleIkhfa;
+      case TajweedErrorType.idgham:
+        return AppColors.ruleIdgham;
+      case TajweedErrorType.harakat:
+        return AppColors.ruleHarakat;
       case TajweedErrorType.shaddah:
         return AppColors.ruleShaddah;
       case TajweedErrorType.makhraj:
@@ -46,11 +59,14 @@ abstract class TajweedRuleStyle {
       case TajweedErrorType.madd:
         return TextDecorationStyle.dashed;
       case TajweedErrorType.ghunnah:
+      case TajweedErrorType.ikhfa:
         return TextDecorationStyle.wavy;
+      case TajweedErrorType.idgham:
       case TajweedErrorType.shaddah:
         return TextDecorationStyle.double;
       case TajweedErrorType.makhraj:
         return TextDecorationStyle.dotted;
+      case TajweedErrorType.harakat:
       case TajweedErrorType.skipped:
         return TextDecorationStyle.solid;
     }
@@ -62,7 +78,11 @@ abstract class TajweedRuleStyle {
       case TajweedErrorType.madd:
         return 'dashed';
       case TajweedErrorType.ghunnah:
+      case TajweedErrorType.ikhfa:
         return 'wavy';
+      case TajweedErrorType.harakat:
+        return 'solid';
+      case TajweedErrorType.idgham:
       case TajweedErrorType.shaddah:
         return 'double';
       case TajweedErrorType.makhraj:

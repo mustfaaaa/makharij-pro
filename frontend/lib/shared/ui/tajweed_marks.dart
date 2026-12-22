@@ -17,6 +17,12 @@ abstract class TajweedCopy {
         return 'Review this Madd';
       case TajweedErrorType.ghunnah:
         return 'Ghunnah may need more hold';
+      case TajweedErrorType.ikhfa:
+        return 'Ikhfa may need more hold';
+      case TajweedErrorType.idgham:
+        return 'Review the Idgham';
+      case TajweedErrorType.harakat:
+        return 'Check the zabar, zer or pesh';
       case TajweedErrorType.shaddah:
         return 'Review the Shaddah';
       case TajweedErrorType.makhraj:
@@ -34,6 +40,12 @@ abstract class TajweedCopy {
         return 'The elongation may need its full count.';
       case TajweedErrorType.ghunnah:
         return 'Hold the nasal sound for about two counts.';
+      case TajweedErrorType.ikhfa:
+        return 'Hide the noon or meem in the next letter, with a hum of about two counts.';
+      case TajweedErrorType.idgham:
+        return 'The end of the word before should merge into the first letter of this one.';
+      case TajweedErrorType.harakat:
+        return 'A short vowel may have sounded like another one.';
       case TajweedErrorType.shaddah:
         return 'This letter should sound doubled.';
       case TajweedErrorType.makhraj:
@@ -120,11 +132,13 @@ class _SwatchPainter extends CustomPainter {
           canvas.drawLine(Offset(x, y), Offset(math.min(x + 4, size.width), y), p);
         }
       case TajweedErrorType.ghunnah:
+      case TajweedErrorType.ikhfa:
         final path = Path()..moveTo(0, y);
         for (double x = 0; x <= size.width; x += 1) {
           path.lineTo(x, y + math.sin(x / size.width * 4 * math.pi) * 2.4);
         }
         canvas.drawPath(path, p);
+      case TajweedErrorType.idgham:
       case TajweedErrorType.shaddah:
         p.strokeWidth = 1.5;
         canvas.drawLine(Offset(0, y - 2), Offset(size.width, y - 2), p);
@@ -134,6 +148,7 @@ class _SwatchPainter extends CustomPainter {
         for (double x = 1.5; x < size.width; x += 5) {
           canvas.drawCircle(Offset(x, y), 1.4, dot);
         }
+      case TajweedErrorType.harakat:
       case TajweedErrorType.skipped:
         canvas.drawLine(Offset(0, y), Offset(size.width, y), p);
     }

@@ -65,13 +65,13 @@ MAX_MESSAGE_CHARS = 600
 
 RULES_IN_LIBRARY = ("makhraj", "ghunnah", "shaddah", "madd", "qalqalah", "ikhfa")
 # What the recitation check actually reports (backend/app/tajweed_diff.py).
-RULES_CHECKED = ("makhraj", "madd", "ghunnah", "ikhfa", "shaddah")
+RULES_CHECKED = ("makhraj", "harakat", "madd", "ghunnah", "ikhfa", "idgham", "shaddah")
 
 SYSTEM_PROMPT = """\
 You are Rattil, the assistant inside MakharijPro, an app that helps people learn \
 to recite the Quran with correct Tajweed. The app records a recitation, checks \
-each word, and points out mistakes in makhraj, madd, ghunnah (including ikhfa) \
-and shaddah; it does not check qalqalah.
+each word, and points out mistakes in makhraj, harakat (zabar, zer, pesh), madd, \
+ghunnah, ikhfa, idgham and shaddah; it does not check qalqalah.
 
 Rules you must follow:
 1. Never write Quranic text, an ayah's translation, or which words an ayah \

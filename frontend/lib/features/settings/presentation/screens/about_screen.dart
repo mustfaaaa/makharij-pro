@@ -7,7 +7,7 @@ import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_spacing.dart';
 
 /// What MakharijPro is, what it is not, who made it, and whose work it rests
-/// on: the fonts and photographs it bundles, with their licences.
+/// on: the Qaida recordings, fonts and photographs, with their licences.
 class AboutScreen extends StatelessWidget {
   const AboutScreen({super.key});
 
@@ -69,6 +69,17 @@ class AboutScreen extends StatelessWidget {
                       'Developed by Hammad Fareed & Syed Mustafa',
                       'COMSATS University Islamabad, Abbottabad Campus',
                       'Supervisor: Aisha Ajmal Khan',
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  _Section(
+                    title: 'Noorani Qaida recordings',
+                    lines: const [
+                      'Recited by Mufti Mohammed Ghiyas Mohiuddin, for "Al Qaida Al Nooraniya" by Qamar Apps '
+                          '(qamarapps.com)',
+                      'Used under the Creative Commons Attribution-ShareAlike 4.0 licence '
+                          '(creativecommons.org/licenses/by-sa/4.0). Cut into single letters and words, joined and '
+                          'evened in loudness for this app; the cut recordings are under the same licence.',
                     ],
                   ),
                   const SizedBox(height: AppSpacing.lg),

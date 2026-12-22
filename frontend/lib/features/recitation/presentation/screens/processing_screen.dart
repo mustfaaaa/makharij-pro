@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../dummy/dummy_surahs.dart';
 import '../../../../routes/route_names.dart';
+import '../../../../services/api_config.dart';
 import '../../../../shared/ui/geometric_pattern.dart';
 import '../../../../shared/ui/ornaments.dart';
 import '../../../../shared/widgets/states/error_state_widget.dart';
@@ -67,8 +68,11 @@ class _ProcessingScreenState extends State<ProcessingScreen> with SingleTickerPr
   /// (the recording is being uploaded): only how long it has taken, and --
   /// once that is long -- that long recitations take longer.
   String _statusLine(RecitationState state) {
+    if (state.waitingForServer) return 'Trying again every few seconds';
     final fraction = state.analysisProgress;
     final length = state.recordedDuration;
+    final sent = state.sendingProgress;
+    if (sent != null && length != null) return 'Sent ${_clock(length * sent)} of ${_clock(length)}';
     if (fraction != null && length != null && length > Duration.zero) {
       return 'Checked ${_clock(length * fraction)} of ${_clock(length)}';
     }
@@ -155,7 +159,12 @@ class _ProcessingScreenState extends State<ProcessingScreen> with SingleTickerPr
                                 style: AppTypography.arabicWord(fontSize: 26, color: AppColors.goldInk, weight: FontWeight.w700)),
                           Semantics(
                             liveRegion: true,
-                            child: Text('Checking your recitation',
+                            child: Text(
+                                state.waitingForServer
+                                    ? 'Waiting for the connection'
+                                    : state.sendingProgress != null
+                                        ? 'Sending your recitation'
+                                        : 'Checking your recitation',
                                 textAlign: TextAlign.center, style: textTheme.headlineMedium),
                           ),
                           const SizedBox(height: AppSpacing.sm),
@@ -165,7 +174,13 @@ class _ProcessingScreenState extends State<ProcessingScreen> with SingleTickerPr
                           ),
                           const SizedBox(height: AppSpacing.md),
                           Text(
-                            'Each word you recited is being compared with its expected pronunciation.',
+                            state.waitingForServer
+                                ? 'The server cannot be reached. Your recitation is safe on this phone and is checked as '
+                                    'soon as the connection is back.${ApiConfig.isConfigurable ? ' If you use a cable, plug it in again.' : ''}'
+                                : state.sendingProgress != null
+                                    ? 'The connection is slow, so the last of your recitation is still on its way. '
+                                        'Nearer the Wi-Fi router it goes faster.'
+                                    : 'Each word you recited is being compared with its expected pronunciation.',
                             textAlign: TextAlign.center,
                             style: textTheme.bodyMedium,
                           ),
@@ -177,7 +192,7 @@ class _ProcessingScreenState extends State<ProcessingScreen> with SingleTickerPr
                               // Filled only by the server's own count of how
                               // much it has checked; without one the bar only
                               // says that work is happening.
-                              child: LinearProgressIndicator(value: state.analysisProgress, minHeight: 3),
+                              child: LinearProgressIndicator(value: state.sendingProgress ?? state.analysisProgress, minHeight: 3),
                             ),
                           ),
                           const SizedBox(height: AppSpacing.sm),
@@ -189,7 +204,7 @@ class _ProcessingScreenState extends State<ProcessingScreen> with SingleTickerPr
                               style: AppTypography.numeric(
                                 fontSize: 13,
                                 weight: FontWeight.w500,
-                                color: _isSlow && state.analysisProgress == null
+                                color: state.waitingForServer || (_isSlow && state.analysisProgress == null && state.sendingProgress == null)
                                     ? AppColors.warning
                                     : AppColors.textMuted,
                               ),

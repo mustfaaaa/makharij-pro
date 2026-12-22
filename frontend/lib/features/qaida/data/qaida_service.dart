@@ -11,9 +11,8 @@ import '../../../core/errors/app_exception.dart';
 import '../../../services/api_client.dart';
 import 'qaida_content.dart';
 
-/// The Qari reciting the Quran words in the Tajweed lessons (the recitations
-/// /rattil/word cuts words from).
-const String qaidaWordQari = 'abdurrahmaan_as_sudais';
+/// The one Qari who reads the whole Qaida (credited in full on the About page).
+const String qaidaQari = 'Mufti Mohammed Ghiyas Mohiuddin';
 
 /// A take matches the Qari at this similarity. The server sends its own value
 /// with every comparison; this is only the fallback before the first one.
@@ -22,22 +21,27 @@ const double qaidaPassMark = 0.70;
 /// A lesson opens the next one when this share of its scored items match.
 const double qaidaLessonPass = 0.80;
 
-/// The result of comparing one take with the Qari's recording.
+/// The result of checking one take of an item.
 class QaidaComparison {
   final bool compared;
 
-  /// Why nothing was compared: no_speech, too_quiet, too_long, clipped.
+  /// Why the take was not scored: no_speech, too_quiet, too_long, clipped, more
+  /// (other things were said too) or unsure (a sound could not be told).
   final String? reason;
+
+  /// What to tell the learner: why the take was not scored, or which sound was
+  /// heard as another ("ص was heard as س.").
   final String? message;
   final double? similarity;
   final bool passed;
   final double passMark;
 
-  /// For the Muqatta'aat, which the server checks by the letters it heard: how
-  /// many of the item's letters those were, and how many it has. Null for every
-  /// other item, which is compared with the Qari by sound.
+  /// How many of the item's sounds were heard, and how many it has; letters
+  /// rather than sounds for the Muqatta'aat ([countsLetters]). Null when the
+  /// server could only compare the take with the Qari's recording by sound.
   final int? lettersHeard;
   final int? lettersExpected;
+  final bool countsLetters;
 
   /// The loudness of each recording over time, 0..1, from the server: the
   /// real shape of both sounds, drawn side by side.
@@ -53,15 +57,21 @@ class QaidaComparison {
     this.similarity,
     this.lettersHeard,
     this.lettersExpected,
+    this.countsLetters = true,
     this.referenceEnvelope = const [],
     this.attemptEnvelope = const [],
   });
 
-  /// What the percentage was measured by, for the line under it.
+  /// Checked sound by sound: a share of them says little, and [message] says
+  /// which was wrong.
+  bool get bySounds => lettersHeard != null && !countsLetters;
+
+  /// What the result rests on, for the line under it.
   String get basis {
     final heard = lettersHeard, expected = lettersExpected;
     if (heard == null || expected == null) return "Compared with the Qari's recording";
-    return 'Heard $heard of $expected ${expected == 1 ? 'letter' : 'letters'}';
+    final what = countsLetters ? 'letter' : 'sound';
+    return 'Heard $heard of $expected $what${expected == 1 ? '' : 's'}';
   }
 
   factory QaidaComparison.fromJson(Map<String, dynamic> j) {
@@ -75,6 +85,7 @@ class QaidaComparison {
       similarity: (j['similarity'] as num?)?.toDouble(),
       lettersHeard: (letters?['heard'] as num?)?.toInt(),
       lettersExpected: (letters?['expected'] as num?)?.toInt(),
+      countsLetters: letters?['of'] != 'sounds',
       passed: j['passed'] == true,
       passMark: (j['pass_mark'] as num?)?.toDouble() ?? qaidaPassMark,
       referenceEnvelope: envelope('reference'),
@@ -104,10 +115,6 @@ class QaidaService extends ChangeNotifier {
   /// answered. Null while unknown (not asked yet, or the server was not reached).
   Map<String, String>? _audio;
 
-  /// The ayahs ("surah:ayah") the server can cut [qaidaWordQari]'s words from.
-  /// Null when the server does not say (an older server): every Quran word is
-  /// then taken to be there, as before.
-  Set<String>? _wordAyahs;
   bool _audioFailed = false;
   double _passMark = qaidaPassMark;
 
@@ -121,12 +128,10 @@ class QaidaService extends ChangeNotifier {
   @visibleForTesting
   void debugReset({
     Map<String, String>? audio,
-    Set<String>? wordAyahs,
     Map<String, double> best = const {},
     Set<String> visited = const {},
   }) {
     _audio = audio;
-    _wordAyahs = wordAyahs;
     _audioFailed = false;
     _passMark = qaidaPassMark;
     _best
@@ -141,18 +146,9 @@ class QaidaService extends ChangeNotifier {
   bool get audioUnreachable => _audioFailed && _audio == null;
   double get passMark => _passMark;
 
-  /// Whether [item] has a Qari recording to listen to and be compared with.
-  /// A Quran word does when the server holds the recitation of its ayah; a
-  /// Qaida recording once it is on the server. An item without one is not
-  /// scored, so it never holds the next lesson back.
-  bool hasAudio(QaidaItem item) {
-    if (item.audio == QaidaAudioSource.word) {
-      final q = item.quran;
-      final ayahs = _wordAyahs;
-      return q != null && (ayahs == null || ayahs.contains('${q.surah}:${q.ayah}'));
-    }
-    return _audio?.containsKey(item.id) ?? false;
-  }
+  /// Whether the server has the Qari's recording of [item]. An item without
+  /// one is not scored, so it never holds the next lesson back.
+  bool hasAudio(QaidaItem item) => _audio?.containsKey(item.id) ?? false;
 
   double? best(String itemId) => _best[itemId];
   bool passed(String itemId) => (_best[itemId] ?? 0) >= _passMark;
@@ -214,8 +210,6 @@ class QaidaService extends ChangeNotifier {
           // at; only the path is kept, and fetched from the current address.
           e.key as String: Uri.parse(e.value as String).path,
       };
-      final ayahs = res['word_ayahs'];
-      _wordAyahs = ayahs is List && res['word_qari'] == qaidaWordQari ? {for (final a in ayahs) '$a'} : null;
       _passMark = (res['pass_mark'] as num?)?.toDouble() ?? _passMark;
       _audioFailed = false;
     } catch (_) {
@@ -229,14 +223,7 @@ class QaidaService extends ChangeNotifier {
   Future<Uint8List?> clip(QaidaItem item) async {
     final cached = _clips[item.id];
     if (cached != null) return cached;
-    final String? path;
-    if (item.audio == QaidaAudioSource.word) {
-      final q = item.quran!;
-      path = '/api/v1/rattil/word?surah=${q.surah}&ayah=${q.ayah}&word_index=${q.word}'
-          '&word_count=${q.count}&qari_id=$qaidaWordQari';
-    } else {
-      path = _audio?[item.id];
-    }
+    final path = _audio?[item.id];
     if (path == null) return null;
     final bytes = await _client.getBytes(path);
     if (bytes != null) _clips[item.id] = bytes;
@@ -246,22 +233,12 @@ class QaidaService extends ChangeNotifier {
   /// Compares [pcm] (16 kHz mono PCM16) with the Qari's recording of [item].
   /// Throws [AppException] with a message to show when the server refuses.
   Future<QaidaComparison> compare(QaidaItem item, Uint8List pcm) async {
-    final q = item.quran;
-    final fields = item.audio == QaidaAudioSource.word && q != null
-        ? {
-            'surah': '${q.surah}',
-            'ayah': '${q.ayah}',
-            'word_index': '${q.word}',
-            'word_count': '${q.count}',
-            'qari_id': qaidaWordQari,
-          }
-        : {'item_id': item.id};
     final Map<String, dynamic> res;
     try {
       // FLOW-QAIDA 04 [Frontend]: User ki awaz server ko bhejna, saath item ka naam.
       //   Agla: 05, qaida.py
       res = await _client.postAudio('/api/v1/qaida/compare', pcm16ToWav(pcm),
-          fields: fields, authRequired: false, timeout: const Duration(seconds: 30));
+          fields: {'item_id': item.id}, authRequired: false, timeout: const Duration(seconds: 30));
     } on AppException catch (e) {
       if (e.statusCode == 404) {
         throw const AppException("The Qari's recording of this item has not been added yet, so it cannot be checked.");

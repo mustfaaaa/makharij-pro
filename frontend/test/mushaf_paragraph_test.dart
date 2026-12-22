@@ -333,6 +333,27 @@ void main() {
     });
   });
 
+  group('finding a line', () {
+    testWidgets('a word far into a long ayah is on a line of its own, below the first', (tester) async {
+      const long = 'ٱلْحَمْدُ لِلَّهِ رَبِّ ٱلْعَٰلَمِينَ';
+      final words = [for (var i = 0; i < 20; i++) ...long.split(' ')];
+      final key = GlobalKey<MushafParagraphState>();
+      await tester.pumpWidget(_app(MushafParagraph(
+        key: key,
+        ayahs: [_para(_ayah2, words: words), _para(_ayah3)],
+        script: QuranScript.uthmani,
+        fontSize: 28,
+      )));
+      final first = key.currentState!.locate(2)!.rect;
+      final late = key.currentState!.locate(2, word: 60)!.rect;
+      final last = key.currentState!.locate(2, word: 79)!.rect;
+      expect(late.top, greaterThan(first.bottom));
+      expect(last.top, greaterThan(late.top));
+      expect(key.currentState!.locate(2, word: 0)!.rect, first);
+      expect(key.currentState!.locate(3)!.rect.top, greaterThanOrEqualTo(last.top));
+    });
+  });
+
   group('ayah numbering', () {
     test('renders Arabic-Indic digits, as a printed mushaf does', () {
       expect(arabicNumber(1), '١');

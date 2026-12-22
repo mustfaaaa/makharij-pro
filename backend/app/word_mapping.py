@@ -20,10 +20,12 @@ Two further offsets are handled here:
 
 The mapping is derived, not assumed: both sides are reduced to a comparable
 letter alphabet and aligned, so a word gets exactly the phoneme characters that
-line up with its letters. tests/test_word_mapping.py measures the result across
+line up with its letters. The phonetic units come first: where one ends a word
+ends too, so only the words fused into one unit are ever divided by letters. tests/test_word_mapping.py measures the result across
 all 6,236 ayahs rather than trusting it.
 """
 import json
+import re
 import unicodedata
 from functools import lru_cache
 from pathlib import Path
@@ -52,6 +54,11 @@ _ARABIC_LETTER_MAP = {
 # entirely (ٱلْكِتَٰبِ -> لكِتَاابِ). Mapping it to a letter shifted every
 # following word's phonemes one position to the left.
 _ARABIC_DROP = {"ٱ"}
+# A letter said twice with a vowel between is two letters, not a long one.
+# Without this the ه of فِيهِ and the ه of هُدًى (2:2) were taken for one, and
+# فِيهِ got both: the sound of هُدًى was then just دَ.
+_VOWELS = frozenset("\u064b\u064c\u064d\u064e\u064f\u0650\u0656\u0657\u08f0\u08f1\u08f2")
+_TANWEEN = re.compile("[\u064b\u064c\u064d\u0656\u0657\u065e\u08f0\u08f1\u08f2]")
 
 BASMALA_AYAH = (1, 1)
 # At-Tawbah is the one surah with no Basmala, and Al-Fatihah's Basmala is its
@@ -73,7 +80,10 @@ def _reduce(text: str, letter_map: dict, drop: set) -> tuple[str, list[int]]:
     index of the source character it came from."""
     letters: list[str] = []
     origin: list[int] = []
+    vowel_since = space_since = False
     for i, ch in enumerate(text):
+        vowel_since |= ch in _VOWELS
+        space_since |= ch == " "
         if ch in drop or ch.isspace():
             continue
         mapped = letter_map.get(ch)
@@ -89,8 +99,13 @@ def _reduce(text: str, letter_map: dict, drop: set) -> tuple[str, list[int]]:
         # forward from each anchored character, so anchoring on the last one
         # left the earlier characters of the run to be claimed by the previous
         # word (ٱللَّهِ's opening ل was landing on بِسْمِ).
-        if letters and letters[-1] == mapped:
+        # Except between two words: كُم مِّن is one held م, and it is written,
+        # with its shaddah, on the second.
+        if letters and letters[-1] == mapped and not vowel_since:
+            if space_since:
+                origin[-1], space_since = i, False
             continue
+        vowel_since = space_since = False
         letters.append(mapped)
         origin.append(i)
     return "".join(letters), origin
@@ -143,12 +158,95 @@ def _align_letters(a: str, b: str) -> list[tuple[int | None, int | None]]:
     return pairs
 
 
+# How many written words one unit may cover, and how much worse than the best a
+# way of pairing units with words may be and still be followed.
+_MOST_WORDS_FUSED = 12
+_BEAM = 24
+
+
+def _costs_by_word(unit: str, words: list[str]) -> list[int]:
+    """Edit cost of [unit]'s letters against the first 1, 2, 3 ... of [words]."""
+    row = [i * _COST_INDEL for i in range(len(unit) + 1)]
+    out = []
+    for word in words:
+        for letter in word:
+            above, row = row, [row[0] + _COST_INDEL]
+            for i, mine in enumerate(unit, 1):
+                row.append(min(above[i - 1] + (0 if mine == letter else _COST_SUB),
+                               above[i] + _COST_INDEL, row[i - 1] + _COST_INDEL))
+        out.append(row[-1])
+        if min(row) > _BEAM * 2:
+            break
+    return out
+
+
+def _pair_units(units: list[str], words: list[str]) -> list[tuple[int, int, int, int]] | None:
+    """(first unit, end, first word, end) for each stretch the two sides share.
+
+    A unit covers one written word or several fused ones; only the spelled-out
+    letters that open some surahs (الٓمٓ) are one word made of several units.
+    None if the two cannot be paired.
+    """
+    heard = [_reduce_phonemes(u)[0] for u in units]
+    letters, origin = _reduce_arabic(" ".join(words))
+    word_at = [j for j, w in enumerate(words) for _ in range(len(w) + 1)]
+    written = ["" for _ in words]
+    for letter, o in zip(letters, origin):
+        written[word_at[o]] += letter
+    spelled = [not _VOWELS & set(w) and len(written[j]) > 1 for j, w in enumerate(words)]
+    # at[i]: number of words used by the first i units -> (cost, units before, words before)
+    at: list[dict[int, tuple[int, int, int]]] = [{} for _ in range(len(units) + 1)]
+    at[0][0] = (0, -1, -1)
+
+    def reach(i, j, cost, i0, j0):
+        if j not in at[i] or cost < at[i][j][0]:
+            at[i][j] = (cost, i0, j0)
+
+    for i, unit in enumerate(heard):
+        if not at[i]:
+            continue
+        best = min(cost for cost, *_ in at[i].values())
+        for j, (cost, *_) in list(at[i].items()):
+            if cost > best + _BEAM or j >= len(words):
+                continue
+            for n, more in enumerate(_costs_by_word(unit, written[j:j + _MOST_WORDS_FUSED]), 1):
+                reach(i + 1, j + n, cost + more, i, j)
+            if spelled[j]:
+                for end in range(i + 2, min(i + 5, len(units)) + 1):
+                    reach(end, j + 1, cost, i, j)
+    if len(words) not in at[-1]:
+        return None
+    out = []
+    i, j = len(units), len(words)
+    while i:
+        _cost, i0, j0 = at[i][j]
+        out.append((i0, i, j0, j))
+        i, j = i0, j0
+    return out[::-1]
+
+
 def split_phonemes_by_word(phoneme_text: str, display_words: list[str]) -> list[str]:
     """Divide one ayah's phoneme string between its displayed words.
 
     Returns one phoneme substring per entry of [display_words] (possibly empty,
     for a word the phonemization has no sound for).
     """
+    out = ["" for _ in display_words]
+    spoken = [i for i, w in enumerate(display_words) if _reduce_arabic(w)[0]]
+    units = phoneme_text.split()
+    pairs = _pair_units(units, [display_words[i] for i in spoken])
+    if pairs is None:
+        return _split_by_letters(phoneme_text, display_words)
+    for u0, u1, w0, w1 in pairs:
+        sounds = "".join(units[u0:u1])
+        shares = [sounds] if w1 - w0 == 1 else _split_by_letters(sounds, [display_words[i] for i in spoken[w0:w1]])
+        for i, share in zip(spoken[w0:w1], shares):
+            out[i] = share
+    return out
+
+
+def _split_by_letters(phoneme_text: str, display_words: list[str]) -> list[str]:
+    """[split_phonemes_by_word] for sounds with no boundary to go by but the letters."""
     if not display_words:
         return []
 
@@ -249,3 +347,41 @@ class WordMapper:
 
         display = text.split()
         return tuple(zip(display, split_phonemes_by_word(phonemes, display)))
+
+
+def other_ways(display: str, phonemes: str, *, after_pause: bool, before_pause: bool,
+               joined: bool) -> list[str]:
+    """How else this word is rightly said, given where the reciter breathed.
+
+    The phoneme table has every ayah in one breath, stopping at its end. A
+    reciter who takes a breath elsewhere, or none at an ayah's end, says the
+    word there differently, and that is the rule and not a mistake:
+
+    [before_pause] (inside an ayah): the tanween goes, a taa marbuta is a haa,
+    a noon has no letter to hide in, a madd has no hamza ahead of it.
+    [after_pause]: nothing is there for the first letter to be merged with.
+    [joined]: an ayah's last word said on into the next: the tanween is heard,
+    a taa marbuta is a taa.
+    """
+    forms = []
+    letters = [c for c in display if unicodedata.category(c) == "Lo"]
+    marbuta = bool(letters) and letters[-1] == "\u0629"
+    tanween = bool(_TANWEEN.search(display))
+    if before_pause:
+        form = phonemes
+        if tanween:
+            form = re.sub("(?<=[َُِ])[نں۾]+$", "", form)
+        else:
+            form = re.sub("[ں۾]+$", "ن" if letters and letters[-1] == "ن" else "م", form)
+        if marbuta:
+            form = re.sub("ت[َُِ]?$", "ه", form)
+        form = re.sub("([اۥۦ])\\1{3,}$", r"\1\1", form)
+        forms.append(form)
+    if joined:
+        form = re.sub("ه$", "تُ", phonemes) if marbuta else phonemes
+        if tanween:
+            forms += [form + end for end in ("ن", "ںںں", "۾۾۾")]
+        forms.append(form)
+    if after_pause and not display.startswith("\u0671"):
+        forms += [re.sub(r"^(.)\1+", r"\1", form) for form in [phonemes, *forms]]
+    return [form for form in dict.fromkeys(forms) if form and form != phonemes]

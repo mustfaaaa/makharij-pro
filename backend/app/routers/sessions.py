@@ -1,5 +1,7 @@
 import logging
 
+import numpy as np
+
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from starlette.concurrency import run_in_threadpool
 
@@ -9,6 +11,7 @@ from ..firebase_admin_setup import get_firestore_client
 from ..analysis_metadata import ANALYSIS_VERSION, PHONEME_MODEL_ID
 from .. import verdict_policy
 from .. import audio_quality
+from .. import second_opinion
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -26,9 +29,38 @@ def _analyze(service, audio_bytes, surah_number, from_ayah, to_ayah):
     return service.analyze_range(audio_bytes, surah_number, from_ayah, to_ayah)
 
 
+# A recording up to this long is decoded again whole for the second pass. In a
+# longer one only the ayat with a flag are: the rest have nothing to confirm.
+SECOND_PASS_WHOLE_SEC = 60.0
+
+
+def second_pass(service, samples, results, span) -> dict:
+    """Have an unclear recording's flags confirmed by its enhanced copy (see
+    verdict_policy.apply_second_pass_consensus). Returns the enhancement record."""
+    def analyze(clip, *span):
+        if clip.dtype == np.int16:
+            clip = clip.astype(np.float32) / 32768.0
+        return service.analyze_span(audio_quality.wav_bytes(audio_quality.enhance(clip)), *span)
+
+    rate = audio_quality.SAMPLE_RATE
+    if len(samples) <= SECOND_PASS_WHOLE_SEC * rate:
+        comparison = analyze(samples, *span)
+    else:
+        comparison = []
+        for words, start, end in second_opinion.passages(results, samples):
+            if any(w.recited and not w.correct for w in words):
+                surah, ayah = words[0].surah_number, words[0].ayah_number
+                heard = {w.word_index for w in words}
+                comparison += [r for r in analyze(samples[int(start * rate):int(end * rate)], surah, ayah, surah, ayah)
+                               if r.word_index in heard]
+    verdict_policy.apply_second_pass_consensus(results, comparison)
+    return audio_quality.enhancement_metadata()
+
+
 def _analyze_with_quality(service, audio_bytes, surah_number, from_ayah,
-                          end_surah, to_ayah):
-    """Quality-gated analysis, with consensus only where audio needs it."""
+                          end_surah, to_ayah, listener=None):
+    """Quality-gated analysis, with consensus only where audio needs it, and
+    [listener]'s say on every flag before the learner sees it."""
     # FLOW-RECITE B3 [Backend]: Awaz ki quality: shor, bohat halki ya kati hui to nahi? Is ke baad
     #   flow 14 se aage wahi hai.
     #   Kharab awaz ho to dobara record karne ka message (422). Darmiyani ho to do dafa suna jata
@@ -41,12 +73,8 @@ def _analyze_with_quality(service, audio_bytes, surah_number, from_ayah,
         audio_bytes, surah_number, from_ayah, end_surah, to_ayah)
     enhancement = {"used": False}
     if quality.needs_second_pass:
-        comparison = service.analyze_span(
-            audio_quality.wav_bytes(audio_quality.enhance(samples)),
-            surah_number, from_ayah, end_surah, to_ayah,
-        )
-        verdict_policy.apply_second_pass_consensus(results, comparison)
-        enhancement = audio_quality.enhancement_metadata()
+        enhancement = second_pass(service, samples, results, (surah_number, from_ayah, end_surah, to_ayah))
+    second_opinion.review(listener, samples, results)
     return results, quality.to_dict(), enhancement
 
 
@@ -207,7 +235,8 @@ async def analyze_word_level(
         #   check karta hai.
         #   Agla: B3, sessions.py
         results, quality, enhancement = await run_in_threadpool(
-            _analyze_with_quality, service, audio_bytes, surah_number, from_ayah, end_surah, to_ayah)
+            _analyze_with_quality, service, audio_bytes, surah_number, from_ayah, end_surah, to_ayah,
+            getattr(request.app.state, "second_listener", None))
     except audio_quality.UnusableAudioError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
     except ValueError as exc:
@@ -301,7 +330,7 @@ async def reattempt(
     try:
         results, quality, enhancement = await run_in_threadpool(
             _analyze_with_quality, service, audio_bytes, surah_number, from_ayah,
-            end_surah or surah_number, to_ayah)
+            end_surah or surah_number, to_ayah, getattr(request.app.state, "second_listener", None))
     except audio_quality.UnusableAudioError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
     except ValueError as exc:

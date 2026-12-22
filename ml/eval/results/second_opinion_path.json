@@ -1,0 +1,50 @@
+{
+ "qdat": {
+  "learners": 158,
+  "refused": 0,
+  "wrongly_flagged": {
+   "before": 38,
+   "after": 28,
+   "lowers_score": 14
+  },
+  "noticed": {
+   "ghunnah": {
+    "mistakes": 40,
+    "before": 7,
+    "after": 25,
+    "lowers_score": 7
+   },
+   "ikhfa": {
+    "mistakes": 93,
+    "before": 19,
+    "after": 39,
+    "lowers_score": 18
+   },
+   "madd_ahead": {
+    "mistakes": 56,
+    "before": 0,
+    "after": 34,
+    "lowers_score": 0
+   }
+  }
+ },
+ "joined": {
+  "recordings": 48,
+  "ayat": 288,
+  "ayat_flagged_before": 191,
+  "ayat_flagged_after": 145,
+  "ayat_flagged_lowers_score": 84
+ },
+ "seconds": {
+  "qdat": {
+   "audio": 9.2,
+   "whole_path": 1.65,
+   "second_opinion": 0.41
+  },
+  "joined": {
+   "audio": 28.3,
+   "whole_path": 3.89,
+   "second_opinion": 1.31
+  }
+ }
+}

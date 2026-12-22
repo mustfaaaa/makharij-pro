@@ -1,0 +1,83 @@
+{
+ "clips": 655,
+ "trustworthy": {
+  "before": {
+   "false_accusations": 30.9,
+   "caught": 77.5,
+   "balanced": 73.3,
+   "accuracy": 72.7
+  },
+  "after": {
+   "false_accusations": 14.7,
+   "caught": 63.1,
+   "balanced": 74.2,
+   "accuracy": 75.8
+  },
+  "after_spread": {
+   "false_accusations": 0.3,
+   "caught": 1.1,
+   "balanced": 0.5,
+   "accuracy": 0.4
+  }
+ },
+ "budget": 0.15,
+ "all": {
+  "before": {
+   "false_accusations": 36.1,
+   "caught": 71.1,
+   "balanced": 67.5,
+   "accuracy": 67.8
+  },
+  "after": {
+   "false_accusations": 19.3,
+   "caught": 55.5,
+   "balanced": 68.1,
+   "accuracy": 67.1
+  },
+  "after_spread": {
+   "false_accusations": 0.3,
+   "caught": 0.8,
+   "balanced": 0.4,
+   "accuracy": 0.4
+  }
+ },
+ "certain_mistakes_kept": {
+  "retasy_unseen_reciters": 80.5,
+  "qdat": 91.2,
+  "clips": [
+   185,
+   159
+  ]
+ },
+ "qdat_before_after": {
+  "learners": 158,
+  "learners_wrongly_flagged": [
+   47,
+   19
+  ],
+  "makhraj_wrong": [
+   45,
+   11
+  ],
+  "ghunnah_wrong": [
+   7,
+   7
+  ],
+  "ghunnah_right": [
+   19,
+   19
+  ],
+  "madd_wrong": [
+   28,
+   6
+  ],
+  "madd_right": [
+   4,
+   2
+  ],
+  "shaddah_wrong": [
+   2,
+   0
+  ]
+ }
+}

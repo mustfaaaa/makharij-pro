@@ -209,3 +209,356 @@ establishes what was said in them; nothing here does.
 
 Either way the harness is still the thing that settles it: any change can be
 run against the same 773 clips and put next to these numbers.
+
+### Route 3 — ask a second recogniser before accusing anyone. Tried. It is in the app.
+
+Most false flags are the recogniser's own mishearings, and one recogniser cannot
+tell those from a mistake. So each word it flags is now heard again by a small,
+differently built one (HisnLabs Tajweed v2, 23 MB, Apache-2.0), and
+`backend/app/second_opinion.py` withdraws the flag when that one does not back
+it. The figures here are of that step alone; what it was later given to add is
+under Routes 4 and 5.
+
+Measured on reciters the check was not fitted to:
+
+| | before | after |
+|---|---|---|
+| **QDAT, 158 learners against experts' transcripts** — told of a mistake the expert did not hear | 47 (29.7%) | **19 (12.0%)** |
+| **RetaSy, 333 clips with a trustworthy label** — correct clips flagged | 30.9% | **14.7%** |
+| … wrong clips noticed | 77.5% | 63.1% |
+| … accuracy | 72.7% | 75.8% |
+| **RetaSy, all 655 distinct clips** — correct clips flagged | 36.1% | **19.3%** |
+| … wrong clips noticed | 71.1% | 55.5% |
+| … accuracy | 67.8% | 67.1% |
+
+What to read from it:
+
+- **False accusations are halved or better. Overall accuracy is not much
+  higher.** The app now misses more real mistakes: that is the price, and it was
+  chosen, because an invented mistake costs a learner more than a missed one.
+- *Trustworthy* means an expert's label, or three or more annotators agreeing.
+  On the rest the annotators disagreed among themselves, so no detector can
+  score well there. 105 of the 773 clips are repeats of another file; each
+  recording is used once, and not at all if its copies were labelled differently.
+- The second recogniser was trained on RetaSy audio (not on its right/wrong
+  labels), so RetaSy may flatter it. QDAT is the independent check: nothing was
+  fitted to it. Two choices were made with its figures in view, though: leaving
+  ghunnah alone, and how much the planted mistakes below weigh.
+- **A figure that looked fine and was not.** Fitted on clip labels alone, the
+  check scored slightly better on RetaSy while withdrawing four in five mistakes
+  that both recognisers plainly heard. `planted_mistakes.py` exposed it: correct
+  recitations against a text with one letter changed, so the mistake is certain.
+  With some of those in the fit, 91% of QDAT's and 81% of RetaSy's (unseen
+  reciters) are kept. All of them were flagged before, so roughly one clear
+  letter mistake in ten to five is now let through.
+- Ghunnah flags are not checked here. Against the experts, 19 of 26 were right.
+- It adds about 0.25 s to a 9 s recording, and nothing when no word is flagged.
+
+A 0.6B model (`uabbas79/quran-phoneme-w2v-bert`) was tried as the second
+listener too. It did not improve on the 23 MB one and ran about ten times slower.
+
+To repeat it (QDAT's file: see `second_opinion_examples.py`), each script in
+four parts, `k` = 0 to 3:
+
+```bash
+python ml/eval/second_opinion_examples.py k 4    # what both recognisers say per word
+python ml/eval/planted_mistakes.py k 4           # mistakes that are certain
+python ml/train/fit_word_verifier.py             # fits, tests on unseen reciters, writes the weights
+python ml/eval/measure_second_opinion.py k 4     # the app's whole upload path; then `report`
+```
+
+### Route 4 — time the sounds that must be held. Tried. It is in the app.
+
+Route 3 cost real mistakes, so the next question was which ones the app misses.
+Against QDAT's experts it noticed 7 of 40 missing ghunnahs and 19 of 93 missing
+ikhfas: a recogniser writes the hum the text leads it to expect. So
+`backend/app/held_sounds.py` measures the hold from the second recogniser's
+timings, in lengths of the reciter's own ordinary letters, and calls it short
+below a limit that about one in 200 *right* holds falls under
+(`measure_held_sounds.py`; 1,505 QDAT recordings of 161 people, and Qaris from
+everyayah.com on about fifty other ayat). No wrong recitation set the limits.
+
+| | missing ghunnah | missing ikhfa | short madd |
+|---|---|---|---|
+| wrong ones noticed, QDAT's own labels | 82.6% of 281 | 48.4% of 595 | 45.2% of 577 (1) |
+| … experts' re-check of 159 recordings | 25 of 40 | 33 of 80 | 29 of 49 (1) |
+| right ones stopped, learners | 0.2% | 0.0% | 0.1% |
+| … experts' re-check | 0 of 118 | 0 of 65 | 0 of 103 |
+| right ones stopped, Qaris | 0.6% | 0.9% | 1.0% |
+
+(1) Measured on QDAT's madd before a hamza in the *next* word: nearly a third of the
+Qaris shorten it, and that is valid, so the app only asks the learner to listen
+again (Route 5). For the other madds there are no labelled mistakes, only the
+Qaris' false alarms and the sounds cut short in Route 5.
+
+The whole app, before any of this / with Route 3 / with both / after the fixes
+under "Reciting on and on" below (3):
+
+| | original | Route 3 | Routes 3 + 4 | the same after the fixes, before Route 5 |
+|---|---|---|---|---|
+| **RetaSy, 333 trustworthy clips** — correct clips flagged | 30.9% | 14.9% | 16.3% | **15.4%** |
+| … wrong clips noticed | 77.5% | 63.1% | 68.1% | **67.3%** |
+| … accuracy | 72.7% | 75.8% | 77.1% | **77.2%** |
+| **QDAT, 158 learners** — told of a mistake the expert did not hear (2) | 46 | 19 | 15 | **12** |
+| … missing ghunnah noticed, of 40 | 7 | 7 | 24 | **25** |
+| … missing ikhfa noticed, of 93 | 19 | 19 | 39 | **39** |
+
+(2) A flagged hum the expert also found missing no longer counts as a false one, so
+the original is 46 here and 47 above; the 19 is by the older count.
+
+(3) The weights of the letter check are still those fitted before the fixes. Fitted
+again on the new word boundaries they kept fewer certain mistakes (RetaSy 72%
+against 81%, QDAT 84% against 87%; QDAT was 91% before the fixes), so that fit was
+not used. In `measure_second_opinion.py`'s joined recordings, ayat with a false flag
+went from 84 to 90 of 288: one clip, drawn into 12 of the 48 recordings, has last
+words that used to be shown as not recited and are now judged.
+
+- A short hum that only the second recogniser noticed is `needs_review`: shown,
+  never counted against the score. Teachers pass some of them (see the exam below).
+- Echo and noise down to 8 dB did not raise the Qaris' false alarms; recitation
+  sped up 1.5 times did (5 of 61 ghunnahs).
+- It adds about 0.5 s to a 9 s recording, since most ayat hold such a sound.
+- **Tried and dropped:** a small model over several measurements (caught no more,
+  and called a 0.8 s madd short); Qari recordings as a pattern of how each *letter*
+  should score; and thresholds per letter pair learned from 3,229 recordings of
+  ordinary people. Neither of the last two found more wrong letters. What would
+  is recordings of wrong letters with the word named.
+
+### Route 5 — mistakes made on purpose. Tried. It is in the app.
+
+Someone read ten ayat of Al-Baqarah with madds and vowels wrong on purpose and was
+told about none of them but the ghunnahs. Three reasons:
+
+- The main recogniser had written the verse as it should be: nothing was flagged.
+- Route 3 withdrew nearly every flag for a natural madd or a shaddah. Its model
+  knows letters, not lengths, and no measurement above had those mistakes in it.
+- Vowels were left to that same first recogniser, which noticed one wrong zabar in
+  fifty in a Qari's voice.
+
+So now every word is heard again, all held sounds are timed (`held_sounds.py`:
+natural madds, idgham and shaddah too, and the madd before the next word's hamza),
+and the second recogniser may report another zabar, zer or pesh, and ع/ء, ح/ه and
+ق/ك exchanged, by itself. `spliced_mistakes.py` makes the mistakes, in correct
+recitations: it cuts a sound short, or puts the same reciter's other vowel or
+letter in its place.
+
+| mistakes noticed | Qaris: at first / Route 3 / **now** | ordinary people: at first / Route 3 / **now** |
+|---|---|---|
+| natural madd left out | 70 / 1 / **94%** of 171 | 68 / 7 / **92%** of 188 |
+| natural madd drawn out | 5 / 4 / **22%** of 171 | 9 / 9 / **22%** of 131 |
+| obligatory madd cut short | 14 / 92 / **97%** of 81 | 11 / 85 / **88%** of 42 |
+| madd before the next word's hamza | 4 / 1 / **94%** of 71 | 4 / 4 / **95%** of 41 |
+| ghunnah | 79 / 92 / **96%** of 152 | 90 / 89 / **89%** of 108 |
+| ikhfa | 86 / 91 / **91%** of 138 | 75 / 78 / **78%** of 76 |
+| idgham cut short | 85 / 0 / **100%** of 14 | 67 / 8 / **89%** of 46 |
+| idgham said with a clear noon | 14 / 52 / **85%** of 48 | 48 / 29 / **82%** of 75 |
+| shaddah said once | 35 / 1 / **84%** of 171 | 51 / 2 / **89%** of 147 |
+| another zabar, zer or pesh | 2 / 1 / **68%** of 171 | 13 / 8 / **67%** of 151 |
+| another letter | 9 / 7 / **34%** of 166 | 33 / 25 / **39%** of 89 |
+| *spliced, nothing changed* | 1 / 1 / *2%* of 172 | 5 / 6 / *8%* of 159 |
+
+The limits were chosen with these in view. Seven Qaris' 2:1-10 was then joined with
+one mistake in every ayah and given to the whole app; the last four were not used
+until everything was settled:
+
+| | first app | Route 3 | now |
+|---|---|---|---|
+| the three used while working, mistakes noticed of 30 | 9 | 6 | **25** |
+| the four new ones, of 40 | 17 | 15 | **34** |
+| flags on other words, all seven (686 words) | 6 | 0 | 2 |
+
+What it costs, on recitations that are right:
+
+- 3,903 words of 40 Qaris: 9 flags, and 53 more on the madd before the next word's
+  hamza. Qaris may read that one with two counts, so it only asks to listen again.
+- 2:1-30 through the live socket, eight Qaris, 3,823 words: 24 flags, 19 of them on
+  one Qari (eight for that same madd). Three lower the score.
+- RetaSy clips labelled right with any flag: 14.7% before, **32.5%** now; with one
+  that lowers the score: 7.3% before, **11.0%** now. Wrong clips with any flag: 66.2%
+  before, 77.5% now. Many of the new ones are really there to hear (*maliki* for
+  *maaliki*, *rabi* for *rabbi*) in clips a teacher passed as a whole, but that was
+  judged from the transcripts, not by a teacher.
+- QDAT, 158 learners told of something the expert did not hear: 38 at first, 12
+  before this, **28** now, 14 of them with a lower score. The new ones are mostly a
+  two-count madd that the second recogniser did not write and the expert did. The
+  hums noticed are as in Route 4; of 56 madds the expert heard short before the next
+  word's hamza, 34 are noticed and were 0.
+- The wait after 2:1-30 at real speed: 3.3 s, no flags, the cursor 1.2 s behind the
+  start of an ayah (median).
+- So what only the second recogniser noticed is shown as "listen again" and lowers
+  no score.
+
+What was tried on the way: without asking that the sounds on both sides be heard as
+written, it misheard ط as ت, ص as س and د as ت too often on correct learners; that is
+why only three pairs are reported. *Ghishaawatun wa lahum* came out with a zabar for
+five Qaris of eight: a vowel whose noon merges into و or ي is not judged.
+
+```bash
+python ml/eval/spliced_mistakes.py qari k 4      # or crowd; every kind of mistake
+python ml/eval/heard_otherwise.py qari k 4       # or long, retasy, bench, crowd: false hearings
+```
+
+### A ghunnah where there is none (izhar). It is in the app.
+
+The same learner drew out the noon of وَلَهُمْ عَذَابٌ أَلِيمٌ on purpose: a tanween before a
+throat letter is said clearly. The app said it was right. It only ever asked whether a
+hum was too *short*, and the first recogniser had written the verse as it should be.
+
+So a noon, tanween or meem that no rule hums is timed as well (`held_sounds.py`,
+"clear"). Over 3.0 ordinary letters it is reported as a ghunnah mistake; 2.2 are enough
+where the first recogniser wrote a hum too. The limit comes from the Qaris:
+270 of their clear noons last 1.8 letters (median) and 2.6 at most, where their real
+ghunnahs last 4.5. `measure_clear_noons.py` tells how many of the right ones are longer.
+
+Meem is harder. A reciter may stop on it and breathe, and in a mosque the echo fills
+the pause: with loudness alone, four stops of one Qari on 2:1-30 were called a hum. A long
+meem now counts only if the second recogniser wrote it at least twice and the next letter
+follows it at once.
+
+| | noon and tanween | meem |
+|---|---|---|
+| hummed on purpose (spliced), Qaris' voices: noticed by the whole app | **67** of 72 | **94** of 127 |
+| … ordinary people's voices | **41** of 51 | **19** of 72 |
+| the learner's own words, 2:7 and 2:10, eight Qaris' voices | **9** of 11 | **9** of 12 |
+| right recitations, some fifty ayat of the Qaris: flagged | **0** of 280 | **1** of 1,079 |
+| right recitations, 2:1-30 and 32:1-30 of eight Qaris: flagged | **0** of 67 | **0** of 408 (1) |
+| ordinary people's recordings that nobody has judged: flagged | 5 of 253 | 1 of 418 |
+
+(1) The two rules for meem were made with these recitations in view, so that 0 is not
+a test of them. 84 of the ayat are too long to be heard at once and were left out.
+
+The hums are put in by `spliced_mistakes.py`: the reciter's own ghunnah in place of the
+clear noon, or the noon drawn out to its length. Nobody has yet judged a real recording of this
+mistake; the six in ordinary people's voices are only known to be long.
+
+```bash
+python ml/eval/measure_clear_noons.py
+python ml/eval/spliced_mistakes.py qari k 4 0 extra_ghunnah,drawn_noon
+```
+
+### Reciting on and on: the cursor, and where the result ends
+
+Shown to a teacher, the highlight stopped after 2:2 and never moved again. The
+labelled sets above could not show it, because their clips are one ayah each. So:
+2:1-30 and 32:1-30 joined from ayah recordings of nine Qaris (everyayah.com) and
+of ordinary people (Tarteel's users, a different voice for every ayah), 15
+recitations of three to twelve minutes, given to the app's own code. All of them
+are correct recitations that end at a known word.
+
+| | before | now |
+|---|---|---|
+| ayat of 30 the cursor followed: ordinary people (2:26 has no recording) | 10-11 | **28 of 28-29** |
+| … the Qaris | 24-30 | **30** |
+| stopping after any ayah, 699 Qari stops: last word shown as not recited | 264 | **3** |
+| … words never said shown as recited | 272 | **0** |
+| … false flags, before the second recogniser is asked | 815 | **378** |
+| the same, 213 stops of ordinary people: last word missing / flags | 125 / 1264 | **0 / 1137** |
+| wait for the result after 7-8 minutes | 59-101 s, or refused | **5.6 and 5.7 s** (1) |
+
+(1) Through the app's own socket at the speed of the recitation, both at once on
+one laptop (`live_recitation.py <who> 2 1 30 1`): ordinary people and Sudais. The
+cursor was 2.4 s and 1.8 s behind the start of an ayah (median) and at most 11.7 s
+and 6.9 s. The "before" is two Qaris and ordinary people, not timed through the socket.
+
+What was wrong:
+
+- **A waqf mark counted as a word heard.** Marks are written as words and are
+  silent. 2:2 has two; one misheard word beside them and the cursor waited for ever.
+  A cursor that has lost the reciter now looks for where they are.
+- **Sounds were given to the wrong word** (2:2 *fihi*, *hudan*). Over a quarter of
+  the Quran, words misfit by two sounds or more: 76 before, 7 now.
+- **The last word needed an 85% match**, or it was "not recited". `_where_it_stopped`
+  now picks the end whose text explains the whole recording best, and leaves out
+  what is not of the text: an ayah said twice, "Ameen", "Sadaqallah", talking.
+- **An ayah's last word lit up only when the next ayah began**, if its closing madd
+  was held two counts (as right as six): 49 of 60 ayat, and "Alif Laam Meem" however
+  long it was held. Now none of the 60.
+- **Someone reciting on without pauses was "unclear"**: with less than a fifth of
+  the recording silent, their own voice was taken for the noise.
+- **Everything was listened to again only after stopping.** The finished ayat are
+  now heard while the reciter goes on, and one step that took 26 s and 4 GB for a
+  28-second ayah takes 0.2 s (the same answers to 13 digits).
+- **"I seek refuge in Allah" at the beginning** sent the cursor from Al-Ikhlas to
+  Al-Falaq, which opens with those words, and was then judged as the Basmala. So
+  was another word after a very short first ayah. Both formulas are recognised now.
+- **A breath inside an ayah was a mistake**: *rahmah* for *rahmatun* when stopping,
+  and an ayah joined to the next one's *w* or *y*. Both are the rule; see
+  `word_mapping.other_ways`.
+
+The Qaris' 30 ayat again with something else in between; false flags in 2,250 words,
+before the second recogniser is asked:
+
+| plain | Ameen after every ayah | talking | every ayah twice | going back | "I seek refuge" first |
+|---|---|---|---|---|---|
+| 28 | 29 | 28 | 29 (174 before) | 28-29 | 28 |
+
+Asked for one ayah, reciters often read the next one too, and all of that went to
+the last word asked for (`measure_reading_on.py`, 160 recordings, 39 Qaris).
+Recordings with a false flag: 130 at first, **2** now, the same two as when the
+ayah is read alone. With an ayah of another surah after it instead: the same two.
+
+The stop rule's few numbers were set on 2:1-30 and 32:1-30. On the
+bundled recitations it had not seen (`measure_recited_spill.py`: Al-Fatihah and
+101-114, three Qaris, 213 stops), words shown as recited that were not: 27 before,
+**0** now, and none of those recited went missing. The live cursor was ahead of the
+voice in 0 of 990 updates (`measure_live_overrun.py`).
+
+```bash
+python ml/eval/live_recitation.py crowd 2 1 30 1   # through the real socket at real speed
+python ml/eval/measure_reading_on.py k 4           # then `report`
+python ml/eval/crossmodel/measure_recited_spill.py
+```
+
+### Marks on the live page that the result does not have
+
+A learner began Al-Furqan 4, saw وَقَالَ underlined while still reading, and found
+nothing about it on the result, which was right. The live check began where the cursor
+had *reported* the ayah, after its first word was said, so the beginning of the
+recitation was judged with its first sounds missing. It now begins with the recording, and a
+word that a later check opens on is not reported.
+
+| short right recitations through the live socket, at 1.5 times their speed | before | now |
+|---|---|---|
+| eight Qaris, with a mark on a word the result calls right | 12 of 16 | **0** of 26, Al-Furqan 4-5 among them |
+| ordinary people | not measured | 1 of 30 (one word of 174) |
+
+A live mark can still be taken back: it is made with less of the recitation at hand
+than the result. The score and the history come from the result alone.
+
+```bash
+python ml/eval/live_marks.py qari k 4 26 1.5     # then: live_marks.py report qari
+```
+
+### The exam: learners corrected word by word
+
+`measure_reviewed_words.py`, on
+[quran-recitation-errors](https://huggingface.co/datasets/sobolev210/quran-recitation-errors):
+172 clips of 31 recordings, 46 with a mistake. Nothing was fitted to it.
+
+| | original | Route 3 | Routes 3 + 4 | the same after the fixes, before Route 5 |
+|---|---|---|---|---|
+| clips the reviewer passed: flagged, of 126 | 30 | 28 | 29 | **24** |
+| … score lowered | 15 | 15 | 9 | **1** |
+| clips with a mistake: noticed, of 46 | 13 | 9 | 18 | **16** |
+| … the very word the reviewer named, of 53 | 4 | 2 | 6 | **5** |
+
+With Route 5 on top: 34 of the 126 passed clips have something to listen to again (24
+before) and 1 loses score (1 before); 19 of the 46 are noticed (16 before), with the
+very word in 6 of 53 (5 before). Nothing was changed after seeing this. So on real
+learners it finds a little more and asks to listen again more often; the large gains
+of Route 5 are on mistakes made by cutting and swapping sounds.
+
+- **It is an easier exam than it should be.** It was opened once for a fitted
+  length model (46 of 126 flagged, 19 of 46 noticed). Seeing that, the model was
+  replaced by the plain limit, short hums were made review-only, and the reading-on
+  bug was found and fixed. So the last column is not a first look.
+- Route 3 did not halve false flags here (30 to 28): most were the reading-on bug.
+- **Wrong letters are the open problem.** 40 of the reviewer's notes are about
+  letters, and mostly both recognisers hear the right one. Of the 16 clips noticed,
+  only 5 are flagged at the very word the reviewer named.
+
+```bash
+python ml/eval/held_sound_timings.py qdat k 4    # also qari, retasy; sources in the file
+python ml/eval/measure_held_sounds.py            # the limits, and how they do
+python ml/eval/measure_reviewed_words.py k 4     # then `report`
+```

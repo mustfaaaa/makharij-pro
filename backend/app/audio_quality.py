@@ -28,6 +28,7 @@ from .analysis_metadata import AUDIO_QUALITY_VERSION, ENHANCEMENT_VERSION
 
 SAMPLE_RATE = 16_000
 FRAME_MS = 20
+QUIETEST_SEC = 3.0
 
 
 class UnusableAudioError(ValueError):
@@ -103,7 +104,12 @@ def assess(samples: np.ndarray, sample_rate: int = SAMPLE_RATE) -> AudioQualityR
     else:
         frame_db = np.array([_db(rms)])
 
-    noise = float(np.percentile(frame_db, 20))
+    # The background is what the quietest fifth of a clip is below -- but never
+    # more than its quietest three seconds. Someone who recites on without a
+    # pause is not silent for a fifth of a minute and a half: their own voice was
+    # taken for noise, and clean recitations were turned away as unclear.
+    quiet_frames = min(0.20 * frame_db.size, QUIETEST_SEC * 1000 / FRAME_MS)
+    noise = float(np.percentile(frame_db, 100 * quiet_frames / frame_db.size))
     speech = float(np.percentile(frame_db, 90))
     snr = max(0.0, speech - noise)
     speech_threshold = max(noise + 8.0, -42.0)

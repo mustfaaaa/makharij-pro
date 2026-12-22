@@ -10,8 +10,10 @@ import '../../../../core/errors/app_exception.dart';
 import '../../../../models/quran_position.dart';
 import '../../../../models/recitation_span.dart';
 import '../../../../models/session_result.dart';
+import '../../../../services/api_config.dart';
 import '../../../../services/live_recitation_channel.dart';
 import '../../../../services/quran_text_repository.dart';
+import '../../../../services/server_watch.dart';
 import '../../../../services/service_locator.dart';
 import '../../../../services/session_service.dart' show finishTimeoutFor, resultAfterReattempt;
 import 'recitation_state.dart';
@@ -122,6 +124,13 @@ class RecitationCubit extends Cubit<RecitationState> {
     final connected = await live.connect(span: span);
     if (connected) {
       _live = live;
+      // Dropped along the way: the page says that nothing follows the reciter
+      // any more. The recording goes on.
+      unawaited(live.ended.then((_) {
+        if (_live == live && !isClosed && state.status == RecitationStatus.listening) {
+          emit(state.copyWith(liveConnected: false));
+        }
+      }));
       _positionSubscription = live.positions.listen((p) {
         emit(state.copyWith(livePosition: p));
       });
@@ -245,6 +254,7 @@ class RecitationCubit extends Cubit<RecitationState> {
       status: RecitationStatus.processing,
       recordedDuration: duration,
       clearAnalysisProgress: true,
+      waitingForServer: false,
     ));
 
     final live = _live;
@@ -252,12 +262,24 @@ class RecitationCubit extends Cubit<RecitationState> {
       final progress = live.analysisProgress.listen((fraction) {
         if (run == _run) emit(state.copyWith(analysisProgress: fraction));
       });
-      // FLOW-RECITE 12 [Frontend]: App server ko "finish" bhej kar poori tilawat ka faisla mangti
-      //   hai.
-      //   Connection toot gaya ho ya awaz saaf na ho to app B1 (upload) par jati hai.
-      //   Agla: 13, live.py
-      final json = await live.finish(timeout: finishTimeoutFor(duration));
+      final sending = live.sending.listen((fraction) {
+        if (run == _run) emit(state.copyWith(sendingProgress: fraction));
+      });
+      Map<String, dynamic>? json;
+      try {
+        // FLOW-RECITE 12 [Frontend]: App server ko "finish" bhej kar poori tilawat ka faisla mangti
+        //   hai.
+        //   Connection toot gaya ho ya awaz saaf na ho to app B1 (upload) par jati hai.
+        //   Agla: 13, live.py
+        json = await whileServerAnswers(
+          live.finish(timeout: finishTimeoutFor(duration)),
+          answers: ApiConfig.stillThere,
+        );
+      } on ServerLost {
+        // The upload below waits for it to come back.
+      }
       await progress.cancel();
+      await sending.cancel();
       if (run != _run) return;
       if (json != null) {
         SessionResult? result;
@@ -287,13 +309,22 @@ class RecitationCubit extends Cubit<RecitationState> {
     final span = _recording;
     if (_unjudged == null || span == null) return;
     final run = ++_run;
-    emit(state.copyWith(status: RecitationStatus.processing, clearAnalysisProgress: true));
+    emit(state.copyWith(status: RecitationStatus.processing, clearAnalysisProgress: true, waitingForServer: false));
     await _upload(span, run);
   }
 
   Future<void> _upload(RecitationSpan span, int run) async {
     final pcm = _unjudged;
     if (pcm == null) return;
+    // Nothing is sent to a server that is not there. The recording waits here
+    // and goes as soon as the connection is back.
+    final reached = await untilServerAnswers(
+      answers: ApiConfig.serverAnswers,
+      wanted: () => run == _run && !isClosed,
+      onWaiting: () => emit(state.copyWith(waitingForServer: true)),
+    );
+    if (!reached) return;
+    if (state.waitingForServer) emit(state.copyWith(waitingForServer: false));
     try {
       final retryId = _reattemptSessionId;
       final retryBase = _reattemptBase;

@@ -268,7 +268,7 @@ class _HowItIsSaid extends StatelessWidget {
         const _Section(label: 'How it is said'),
         Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 300, maxHeight: 470),
+            constraints: const BoxConstraints(maxWidth: 360, maxHeight: 540),
             child: Container(
               decoration: BoxDecoration(color: AppColors.surfaceAlt, borderRadius: AppRadii.mdRadius),
               padding: const EdgeInsets.all(6),

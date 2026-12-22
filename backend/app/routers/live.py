@@ -45,7 +45,8 @@ Protocol (client -> server):
      {"type": "stop"} (or just close the socket) -- discard it
 
 Server -> client:
-  {"type": "ready",    "surah_number": 1, "total_words": 29, "finish": true}
+  {"type": "ready",    "surah_number": 1, "total_words": 29, "finish": true, "receipts": true}
+  {"type": "received", "bytes": 64000}    # audio had so far; every 2 s of it, and while judging
   {"type": "progress", "surah": 1, "ayah": 1, "word_index": 2, "global_index": 2}
   {"type": "ayah_result", "surah": 1, "ayah": 1, "words": [...]}   # words that have settled
   {"type": "analysis_progress", "fraction": 0.42}                  # after "finish"
@@ -65,7 +66,9 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from ..firebase_admin_setup import verify_id_token
 from ..phoneme_analysis_service import SpanWords
 from ..audio_quality import StreamingQualityTracker
-from .sessions import record_session
+from ..second_listener import Remembering
+from .. import second_opinion
+from .sessions import record_session, second_pass
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -80,6 +83,12 @@ DEFAULT_QARI_ID = "abdurrahmaan_as_sudais"
 # per-word analysis is throttled separately by SETTLE_MARGIN_SEC and its own
 # one-at-a-time guard.
 MIN_SECONDS_BETWEEN_UPDATES = 0.15
+
+# How often the client hears that its audio is arriving: after this much audio,
+# and this often while the finished recitation is judged. The app takes 20 s
+# without a word for a dead connection.
+RECEIPT_EVERY_SEC = 2.0
+RECEIPT_WHILE_JUDGING_SEC = 4.0
 
 # Least audio between one per-word check and the next.
 #
@@ -97,6 +106,13 @@ MIN_SECONDS_BETWEEN_CHECKS = 2.0
 # CPU on a recitation of Al-Baqarah's length. Past it the preview stops and the
 # results screen still judges the whole recording at the end.
 MAX_LIVE_ANALYSIS_AYAHS = 30
+
+# How often, in seconds of recitation, the second recogniser listens to the ayat
+# finished since it last did. It has to hear nearly every ayah before the result
+# can be shown. Left until the end, that was 40 seconds of waiting after 15
+# minutes of recitation. The last ayat are left out: they may still be going on.
+LISTEN_AHEAD_EVERY_SEC = 20.0
+LISTEN_BEHIND_AYAHS = 2
 
 # How many ayahs before the words being judged the live analysis window opens.
 # Enough of a running start for the recogniser, without the cost growing with
@@ -206,7 +222,8 @@ def _ayahs_before(service, position: tuple[int, int], count: int,
 async def _settled_word_verdicts(service, recent: tuple[np.ndarray, int], span: SpanWords,
                                  span_start: tuple[int, int], through: tuple[int, int],
                                  first_global: int, last_global: int,
-                                 ayah_first_sample: dict[tuple[int, int], int]) -> list[dict]:
+                                 ayah_first_sample: dict[tuple[int, int], int],
+                                 listener=None) -> list[dict]:
     """Verdicts for the recitation's words [first_global, last_global], grouped
     by (surah, ayah).
 
@@ -227,9 +244,13 @@ async def _settled_word_verdicts(service, recent: tuple[np.ndarray, int], span: 
     So the window starts a couple of ayahs before the words being judged. That
     is ample left context -- what the recogniser needs is a running start, not
     the whole history -- and it makes each pass a constant cost instead of a
-    growing one. The window's own opening words are not reported, only used as
-    context, so the cursor's boundaries being a little late does not matter here
-    the way it did when the slice had to contain the judged words exactly.
+    growing one.
+
+    An ayah's place in [ayah_first_sample] is where the cursor *reported* it, when
+    its first word had been said. So a window that opens the recitation starts with
+    the recording, and the word another window opens on is only context: half of it
+    may be missing. Without that, the beginning of 12 of 16 right recitations was
+    marked while they were read, and the result then said they were right.
 
     Runs off the event loop -- a decode takes long enough that doing it inline
     would stall the socket and drop incoming audio.
@@ -249,7 +270,8 @@ async def _settled_word_verdicts(service, recent: tuple[np.ndarray, int], span: 
     earliest = min((surah, ayah) for surah, ayah, _ in targets)
     window_from = _ayahs_before(service, earliest, LIVE_CONTEXT_AYAHS, span_start)
     received = held_from + held.size
-    start = max(ayah_first_sample.get(window_from, held_from) - int(AYAH_LEAD_IN_SEC * SAMPLE_RATE), 0)
+    start = 0 if window_from == span_start else max(
+        ayah_first_sample.get(window_from, held_from) - int(AYAH_LEAD_IN_SEC * SAMPLE_RATE), 0)
 
     # Clamp the window to a fixed span of audio, then move `window_from` up to
     # whichever ayah that lands in, so the expected text still lines up with
@@ -261,14 +283,17 @@ async def _settled_word_verdicts(service, recent: tuple[np.ndarray, int], span: 
         if later:
             window_from = max(window_from, later[-1])
             start = min(start, ayah_first_sample[window_from])
-    audio = held[max(start, held_from) - held_from:]
+    start = max(start, held_from)
+    audio = held[start - held_from:]
     if audio.size < SAMPLE_RATE // 4:
         return []
 
+    def judge():
+        results = service.analyze_span(_encode_wav(audio), *window_from, *through)
+        return second_opinion.review(listener, audio, results, only=targets)
+
     try:
-        results = await asyncio.to_thread(
-            service.analyze_span, _encode_wav(audio), window_from[0], window_from[1],
-            through[0], through[1])
+        results = await asyncio.to_thread(judge)
     except Exception:
         # Live feedback is a bonus, never the authoritative verdict. If this
         # fails the recitation carries on and the results screen still judges
@@ -279,13 +304,14 @@ async def _settled_word_verdicts(service, recent: tuple[np.ndarray, int], span: 
     # A word is ready when its own audio finished comfortably before the end of
     # the window -- everything here is in the window's own time frame.
     window_end = audio.size / SAMPLE_RATE
+    cut = next((r for r in results if r.recited), None) if start else None
 
     by_ayah: dict[tuple[int, int], list[dict]] = {}
     for r in results:
         if (r.surah_number, r.ayah_number, r.word_index) not in targets or not r.recited:
             continue
-        if window_end - r.end_sec < SETTLE_MARGIN_SEC:
-            continue          # still too close to the live edge to trust
+        if r is cut or window_end - r.end_sec < SETTLE_MARGIN_SEC:
+            continue          # the window begins inside it, or it is too close to the live edge
         by_ayah.setdefault((r.surah_number, r.ayah_number), []).append({
             "word_index": r.word_index,
             "word": r.display_word,
@@ -336,8 +362,24 @@ async def _finished_check(task) -> list[dict]:
         return []
 
 
+def _listen_ahead(service, listener: Remembering, tokens, timestamps, span: tuple,
+                  recording: list[np.ndarray], already: set) -> None:
+    """Have [listener] hear the ayat finished since it last did, and add them to
+    [already]. Nothing is concluded here: the final analysis asks for the same
+    stretches and finds them remembered."""
+    results = service.analyze_decoded_span(tokens, timestamps, *span)
+    ayat = list(dict.fromkeys((r.surah_number, r.ayah_number) for r in results if r.recited))
+    finished = set(ayat[:-LISTEN_BEHIND_AYAHS]) - already
+    if finished:
+        second_opinion.review(listener, np.concatenate(recording), results, only={
+            (r.surah_number, r.ayah_number, r.word_index) for r in results
+            if (r.surah_number, r.ayah_number) in finished})
+        already |= finished
+
+
 async def _finish(websocket, service, stream, uid: str, span: tuple, qari_id: str,
-                  audio_quality: dict | None = None) -> None:
+                  quality=None, listener=None,
+                  recording: list[np.ndarray] | None = None) -> None:
     """Judge the whole recitation from this socket's own stream, store it, and
     send it back -- the "finish" the client asks for when recording stops.
 
@@ -353,11 +395,19 @@ async def _finish(websocket, service, stream, uid: str, span: tuple, qari_id: st
     def report(fraction: float) -> None:          # from the analysing thread
         loop.call_soon_threadsafe(progress.put_nowait, fraction)
 
+    enhancement = {"used": False}
+
     def judge():
         # FLOW-RECITE 13 [AI]: Poori tilawat ke phonemes aur un ka waqt, phir faisla shuru.
         #   Agla: 14, phoneme_analysis_service.py
         tokens, timestamps = service.finish_stream(stream)
-        return service.analyze_decoded_span(tokens, timestamps, *span, on_progress=report)
+        results = service.analyze_decoded_span(tokens, timestamps, *span, on_progress=report)
+        if recording:
+            samples = np.concatenate(recording)
+            if quality is not None and quality.needs_second_pass:
+                enhancement.update(second_pass(service, samples, results, span))
+            second_opinion.review(listener, samples, results)
+        return results
 
     task = asyncio.ensure_future(asyncio.to_thread(judge))
     sent = -1.0
@@ -386,7 +436,7 @@ async def _finish(websocket, service, stream, uid: str, span: tuple, qari_id: st
     try:
         response = await asyncio.to_thread(
             record_session, uid, results, surah_number=span[0], from_ayah=span[1],
-            qari_id=qari_id, audio_quality=audio_quality, enhancement={"used": False})
+            qari_id=qari_id, audio_quality=quality.to_dict() if quality else None, enhancement=enhancement)
     except Exception as exc:
         logger.exception("Storing a live recitation failed")
         await websocket.send_text(json.dumps({"type": "error", "detail": f"Could not store the recitation: {exc}"}))
@@ -401,11 +451,26 @@ def _pcm16_to_float32(data: bytes) -> np.ndarray:
     return np.frombuffer(data, dtype="<i2").astype(np.float32) / 32768.0
 
 
+async def _say_received(websocket: WebSocket, samples: int) -> None:
+    await websocket.send_text(json.dumps({"type": "received", "bytes": samples * 2}))
+
+
+async def _keep_saying_received(websocket: WebSocket, samples: int) -> None:
+    """Says at once that "finish" arrived, and then that the server is still at it."""
+    try:
+        while True:
+            await _say_received(websocket, samples)
+            await asyncio.sleep(RECEIPT_WHILE_JUDGING_SEC)
+    except (RuntimeError, WebSocketDisconnect):
+        pass  # the client has gone
+
+
 @router.websocket("/sessions/stream")
 async def stream_recitation(websocket: WebSocket):
     await websocket.accept()
 
     service = websocket.app.state.phoneme_analysis_service
+    listener = getattr(websocket.app.state, "second_listener", None)
     if service is None:
         await websocket.send_text(json.dumps({
             "type": "error",
@@ -447,11 +512,15 @@ async def stream_recitation(websocket: WebSocket):
         "type": "ready", "surah_number": surah, "total_words": span.first_segment_length(),
         # This server can judge the recording itself when told to "finish".
         "finish": True,
+        # It says what it has received, so that a client on a slow connection
+        # can tell that from a connection that has died.
+        "receipts": True,
     }))
 
     # --- streaming decode ------------------------------------------------
     stream = service.recognizer.create_stream()
     samples_seen = 0
+    next_receipt_at = RECEIPT_EVERY_SEC * SAMPLE_RATE
     next_update_at = 0.0
     last_token_count = 0
     word_cursor = 0        # next word we expect to hear
@@ -462,6 +531,9 @@ async def stream_recitation(websocket: WebSocket):
     # complete audio of a word rather than the partial decode the cursor runs
     # on -- which is exactly why the cursor is not allowed to report mistakes.
     recent = _RecentAudio(int(KEEP_AUDIO_SEC * SAMPLE_RATE))
+    # All of it, for the second opinion at the end: any word may be flagged.
+    # 16-bit, so an hour is 115 MB; not kept when there is no one to ask.
+    recording: list[np.ndarray] = []
     # Last (correct, rule) signature sent for each word. Overlapping lookbacks
     # stay quiet when unchanged and send a correction when added context
     # changes the verdict.
@@ -476,6 +548,12 @@ async def stream_recitation(websocket: WebSocket):
     # keeps going.
     checking: asyncio.Task | None = None
     next_check_at = 0            # in samples of audio received
+    # The second recogniser's own pass over what is finished (see _listen_ahead).
+    remembering = Remembering(listener) if listener is not None else None
+    listening: asyncio.Task | None = None
+    judging: asyncio.Task | None = None          # the receipts sent meanwhile
+    listened: set[tuple[int, int]] = set()
+    next_listen_at = LISTEN_AHEAD_EVERY_SEC * SAMPLE_RATE
     quality_tracker = StreamingQualityTracker(SAMPLE_RATE)
 
     try:
@@ -495,18 +573,20 @@ async def stream_recitation(websocket: WebSocket):
                 except (ValueError, AttributeError):
                     kind = None
                 if kind == "finish":
+                    judging = asyncio.create_task(_keep_saying_received(websocket, samples_seen))
                     # The live check shares the recogniser lock with the final
                     # analysis and its verdicts are no longer wanted: the
                     # client is waiting for the whole recitation's.
                     if checking is not None:
                         checking.cancel()
                         checking = None
+                    if listening is not None:
+                        await asyncio.wait([listening])
                     quality = quality_tracker.report()
-                    if quality.status != "good":
+                    if not quality.usable or (quality.needs_second_pass and not recording):
                         # The client already retains the PCM. Returning an
-                        # error makes it use the upload endpoint, where the
-                        # degraded recording receives the enhanced second pass
-                        # (or a precise retry message if it is unusable).
+                        # error makes it use the upload endpoint, which gives a
+                        # precise retry message if it is unusable.
                         await websocket.send_text(json.dumps({
                             "type": "error",
                             "detail": "Recording needs quality verification via upload.",
@@ -514,7 +594,8 @@ async def stream_recitation(websocket: WebSocket):
                     else:
                         await _finish(
                             websocket, service, stream, uid, span_args, qari_id,
-                            audio_quality=quality.to_dict())
+                            quality=quality, listener=remembering,
+                            recording=recording)
                 # "stop", or anything else: the recitation is discarded.
                 break
 
@@ -526,14 +607,26 @@ async def stream_recitation(websocket: WebSocket):
             if samples.size == 0:
                 continue
             samples_seen += samples.size
+            if samples_seen >= next_receipt_at:
+                next_receipt_at = samples_seen + RECEIPT_EVERY_SEC * SAMPLE_RATE
+                await _say_received(websocket, samples_seen)
             quality_tracker.add(samples)
             recent.append(samples)
+            if listener is not None:
+                recording.append((samples * 32768.0).astype(np.int16))
             # FLOW-RECITE 07 [AI]: AI model (Zipformer) awaz ko phonemes, yani awaz ke chhote
             #   hisson, mein badalta hai.
             #   Agla: 08, live.py
             stream.accept_waveform(SAMPLE_RATE, samples)
             while service.recognizer.is_ready(stream):
                 service.recognizer.decode_stream(stream)
+
+            if (remembering is not None and samples_seen >= next_listen_at
+                    and (listening is None or listening.done())):
+                next_listen_at = samples_seen + LISTEN_AHEAD_EVERY_SEC * SAMPLE_RATE
+                listening = asyncio.create_task(asyncio.to_thread(
+                    _listen_ahead, service, remembering, service.recognizer.tokens(stream),
+                    service.recognizer.timestamps(stream), span_args, list(recording), listened))
 
             # A finished check's verdicts go out as soon as they are ready,
             # rather than waiting for the cursor to move again -- a reciter
@@ -597,7 +690,7 @@ async def stream_recitation(websocket: WebSocket):
                 checking = asyncio.create_task(_settled_word_verdicts(
                     service, recent.snapshot(), span, span_start, (at_surah, ayah),
                     max(0, global_index - SETTLE_LOOKBACK_WORDS), global_index,
-                    dict(ayah_first_sample)))
+                    dict(ayah_first_sample), listener))
 
     except WebSocketDisconnect:
         return
@@ -607,6 +700,8 @@ async def stream_recitation(websocket: WebSocket):
         # Nothing is listening for it any more.
         if checking is not None and not checking.done():
             checking.cancel()
+        if judging is not None:
+            judging.cancel()
 
     try:
         await websocket.close()

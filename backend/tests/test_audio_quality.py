@@ -75,3 +75,25 @@ def test_streaming_tracker_matches_the_same_audio_as_one_piece():
     whole = assess(samples)
     assert streamed.status == whole.status
     assert abs(streamed.rms_dbfs - whole.rms_dbfs) < 0.01
+
+
+def _voice(seconds, pause_every=None, background=0.0):
+    """Tone that rises and falls like speech, over [background] noise, with half a
+    second of silence every [pause_every] seconds."""
+    samples = _tone(seconds, amplitude=0.2)
+    t = np.arange(samples.size) / SAMPLE_RATE
+    if pause_every:
+        samples[(t % pause_every) > pause_every - 0.5] = 0.0
+    noise = np.random.default_rng(2).standard_normal(samples.size)
+    return (samples + max(background, 1e-4) * noise).astype(np.float32)
+
+
+def test_reciting_on_without_long_pauses_is_not_noise():
+    """A minute and a half with a breath every eight seconds is silent for a
+    sixteenth of it. Asked for a fifth, the reciter's own voice was the noise."""
+    report = assess(_voice(90, pause_every=8))
+    assert report.status == "good" and report.estimated_snr_db > 20
+
+
+def test_a_noisy_room_is_still_noticed_in_a_long_recitation():
+    assert "low_estimated_snr" in assess(_voice(90, pause_every=8, background=0.12)).reasons

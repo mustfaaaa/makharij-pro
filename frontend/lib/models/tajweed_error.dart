@@ -1,12 +1,20 @@
-enum TajweedErrorType { makhraj, ghunnah, shaddah, madd, skipped }
+/// [harakat]: a zabar, zer or pesh said as another. The rest are the Tajweed
+/// rules by name. Every screen lists them in this order.
+enum TajweedErrorType { makhraj, harakat, madd, ghunnah, ikhfa, idgham, shaddah, skipped }
 
 extension TajweedErrorTypeLabel on TajweedErrorType {
   String get label {
     switch (this) {
       case TajweedErrorType.makhraj:
         return 'Makhraj';
+      case TajweedErrorType.harakat:
+        return 'Harakat';
       case TajweedErrorType.ghunnah:
         return 'Ghunnah';
+      case TajweedErrorType.ikhfa:
+        return 'Ikhfa';
+      case TajweedErrorType.idgham:
+        return 'Idgham';
       case TajweedErrorType.shaddah:
         return 'Shaddah';
       case TajweedErrorType.madd:

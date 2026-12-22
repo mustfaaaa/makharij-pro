@@ -21,6 +21,7 @@ from statistics import median
 from .analysis_metadata import ANALYSIS_VERSION
 from .tajweed_diff import (
     ELONGATION_CHARS,
+    HUMS,
     IKHFA_CHARS,
     NASAL_CHARS,
     TIMESTAMP_BACKED_GHUNNAH_TOLERANCE,
@@ -57,13 +58,15 @@ def build(rule: str | None, expected: str, predicted: str,
     if rule == "madd":
         target = ELONGATION_CHARS
         tolerance = TIMESTAMP_BACKED_MADD_TOLERANCE
-    elif rule == "ghunnah":
+    elif rule in HUMS:
         target = NASAL_CHARS | IKHFA_CHARS
         tolerance = TIMESTAMP_BACKED_GHUNNAH_TOLERANCE
     else:
         return None
 
     expected_count = _expected_count(expected, target)
+    if not expected_count:                 # an idgham into a letter that is not nasal
+        return None
     found = _longest_run(predicted, target)
     heard_count = found[2] if found else 0
 
@@ -110,7 +113,7 @@ def build(rule: str | None, expected: str, predicted: str,
         "acousticUnits": round(acoustic_units, 2),
         "direction": direction,
         "verification": verification,
-        "decisionActive": rule == "ghunnah",
+        "decisionActive": rule in HUMS,
     }
 
 

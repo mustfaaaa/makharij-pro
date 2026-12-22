@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -83,6 +84,7 @@ class LiveRecitationChannel {
     Future<String?> Function()? idToken,
     Future<Uri> Function()? endpoint,
     WebSocketChannel Function(Uri uri)? open,
+    this.silence = const Duration(seconds: 20),
   })  : _idToken = idToken ?? _firebaseIdToken,
         _endpoint = endpoint ?? _streamEndpoint,
         _open = open ?? WebSocketChannel.connect;
@@ -90,6 +92,12 @@ class LiveRecitationChannel {
   final Future<String?> Function() _idToken;
   final Future<Uri> Function() _endpoint;
   final WebSocketChannel Function(Uri uri) _open;
+
+  /// Without a word from the server for this long while it owes one, the
+  /// connection is dead. It is only slow while the server still says, now and
+  /// then, that more of the voice has arrived: a phone far from the router
+  /// sends about as fast as someone speaks, and falls behind by many seconds.
+  final Duration silence;
 
   static Future<String?> _firebaseIdToken() async =>
       FirebaseAuth.instance.currentUser?.getIdToken().timeout(const Duration(seconds: 5));
@@ -100,6 +108,53 @@ class LiveRecitationChannel {
     return Uri.parse('$base/api/v1/sessions/stream').replace(scheme: base.startsWith('https') ? 'wss' : 'ws');
   }
 
+  /// Voice not given to the socket yet. A slow connection is given only a
+  /// little more than the server says it has: with half a minute of voice
+  /// queued in the socket, the answer to the server's own "are you there?"
+  /// waited behind it, and the server hung up.
+  final Queue<Uint8List> _held = Queue();
+
+  /// Bytes of voice given to the socket, and how many the server says it has.
+  /// It says so after every 64000 (two seconds of voice), so with more than
+  /// [_owed] between the two it owes a word.
+  int _sent = 0;
+  int _received = 0;
+  static const _owed = 80000;
+  static const _window = 96000;
+
+  bool _receipts = false;
+  bool _finishWanted = false;
+  bool _judging = false;
+  Timer? _watch;
+  final Stopwatch _sinceHeard = Stopwatch();
+
+  void _watchForSilence() {
+    _sinceHeard.start();
+    _watch = Timer.periodic(silence ~/ 8, (_) {
+      final owes = _judging || _sent - _received > _owed;
+      if (owes && _sinceHeard.elapsed > silence) _teardown();
+    });
+  }
+
+  /// Gives the socket what it may have now, and "finish" after the last of it.
+  void _flush() {
+    final channel = _channel;
+    if (channel == null || _closed) return;
+    try {
+      while (_held.isNotEmpty && (!_receipts || _sent - _received < _window)) {
+        final chunk = _held.removeFirst();
+        channel.sink.add(chunk);
+        _sent += chunk.length;
+      }
+      if (_finishWanted && !_judging && _held.isEmpty) {
+        _judging = true;
+        channel.sink.add(jsonEncode({'type': 'finish'}));
+      }
+    } catch (_) {
+      _teardown(); // the socket died mid-recitation; recording continues
+    }
+  }
+
   WebSocketChannel? _channel;
   StreamSubscription<dynamic>? _subscription;
   bool _closed = false;
@@ -107,6 +162,7 @@ class LiveRecitationChannel {
   final _positions = StreamController<LivePosition>.broadcast();
   final _verdicts = StreamController<LiveAyahVerdicts>.broadcast();
   final _analysisProgress = StreamController<double>.broadcast();
+  final _sending = StreamController<double>.broadcast();
 
   /// Word positions as the reciter reaches them. Always moves forward.
   Stream<LivePosition> get positions => _positions.stream;
@@ -118,7 +174,21 @@ class LiveRecitationChannel {
   /// Measured on the server as it goes, never estimated here.
   Stream<double> get analysisProgress => _analysisProgress.stream;
 
+  /// After [finish], on a connection slower than speech: how much of the voice
+  /// the server has, 0..1. Says nothing when the last of it goes at once.
+  Stream<double> get sending => _sending.stream;
+
+  void _saySending() {
+    if (!_finishWanted || _held.isEmpty || _sending.isClosed) return;
+    final all = _sent + _held.fold<int>(0, (n, chunk) => n + chunk.length);
+    _sending.add(_received / all);
+  }
+
   bool get isConnected => _channel != null && !_closed;
+
+  /// Completes when the socket is gone, whichever side ended it.
+  Future<void> get ended => _ended.future;
+  final _ended = Completer<void>();
 
   /// Whether this server judges the recitation itself on [finish]. It says so
   /// in its first message; one that does not gets the recording uploaded.
@@ -177,17 +247,15 @@ class LiveRecitationChannel {
   Future<Map<String, dynamic>?> finish({required Duration timeout}) async {
     if (!canFinish) return null;
     final done = _finished = Completer<Map<String, dynamic>?>();
-    try {
-      _channel!.sink.add(jsonEncode({'type': 'finish'}));
-    } catch (_) {
-      _teardown();
-      return null;
-    }
+    _finishWanted = true;
+    _flush();
+    _saySending();
     return done.future.timeout(timeout, onTimeout: () => null);
   }
 
   void _onMessage(dynamic raw) {
     if (raw is! String) return;
+    _sinceHeard.reset();
     final Map<String, dynamic> message;
     try {
       message = jsonDecode(raw) as Map<String, dynamic>;
@@ -197,6 +265,14 @@ class LiveRecitationChannel {
     switch (message['type']) {
       case 'ready':
         _serverFinishes = message['finish'] == true;
+        // An older server does not say what it has received, so its silence
+        // means nothing.
+        _receipts = message['receipts'] == true;
+        if (_receipts && _watch == null) _watchForSilence();
+      case 'received':
+        _received = message['bytes'] as int? ?? _received;
+        _flush();
+        _saySending();
       case 'progress':
         // FLOW-RECITE 09 [Frontend]: App ko "yahan pohanch gaye" ka message mila, screen par lafz
         //   gehra ho jata hai.
@@ -251,11 +327,8 @@ class LiveRecitationChannel {
   /// Forwards one chunk of 16-bit PCM straight from the recorder.
   void sendAudio(Uint8List chunk) {
     if (_channel == null || _closed) return;
-    try {
-      _channel!.sink.add(chunk);
-    } catch (_) {
-      _teardown(); // the socket died mid-recitation; recording continues
-    }
+    _held.add(chunk);
+    _flush();
   }
 
   Future<void> close() async {
@@ -270,10 +343,14 @@ class LiveRecitationChannel {
     await _positions.close();
     await _verdicts.close();
     await _analysisProgress.close();
+    await _sending.close();
   }
 
   void _teardown() {
     _closed = true;
+    _watch?.cancel();
+    _held.clear();
+    if (!_ended.isCompleted) _ended.complete();
     // Whoever is waiting on [finish] learns now rather than at its timeout.
     _completeFinish(null);
     _subscription?.cancel();

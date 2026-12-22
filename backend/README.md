@@ -66,8 +66,12 @@ Until you do this, the public endpoints (Rattil, the Tajweed reference) keep wor
   authoritative analysis of the whole recitation run on the socket's own decoded stream: the same
   response and the same stored session as the upload above, without uploading or decoding the
   recording again, with `analysis_progress` messages as it goes. `{"type": "stop"}` discards the
-  recitation. The socket keeps only its last 35 seconds of audio. The protocol is at the top of
-  `app/routers/live.py`; pinned by `tests/test_live_finish.py`.
+  recitation. Finished ayat are heard by the second recogniser while the reciter goes on, so the
+  result comes a few seconds after "finish" however long the recitation was. An unclear recording
+  is judged here too; only an unusable one answers `error`. The protocol is at the top of
+  `app/routers/live.py`; pinned by `tests/test_live_finish.py`, and what the cursor and the result
+  do when an ayah is repeated, left out or followed by "Ameen" by
+  `tests/test_following_the_reciter.py`.
 - `POST /api/v1/sessions/{session_id}/reattempt` — FR-8/BR-5 self-correction, **at word
   granularity**. The reciter re-records either the whole passage or, with `ayah_number` (optionally
   plus `word_index`), the single place they want another go at. Only words the session already
@@ -95,34 +99,26 @@ Until you do this, the public endpoints (Rattil, the Tajweed reference) keep wor
 - `GET /api/v1/qaida/audio` — which Noorani Qaida lesson items have a Qari recording, as
   `{item_id: url}`, plus the pass mark. No auth. Items not listed have no recording yet; the app
   says so and does not score them (see "Noorani Qaida recordings" below).
-- `POST /api/v1/qaida/compare` — how similar a take sounds to the Qari's recording of one item
-  (multipart: `audio`, and either `item_id` or `surah` + `ayah` + `word_index`, 0-based as
-  `/rattil/word` takes it). Returns `similarity` (0..1) and `passed`; or `compared: false` with a
-  `reason` (`no_speech`, `too_quiet`, `too_long`, `clipped`). MFCC + DTW against the reference
-  (`app/voice_compare.py`): it compares sound with sound and does not recognise which letter was
-  said. No auth, and nothing is stored.
+- `POST /api/v1/qaida/compare` — whether a take says what one item says (multipart: `audio` and
+  `item_id`). Each letter and vowel is checked (`app/qaida_letters.py`): `letters` is how many were
+  heard, and `mistake` and `message` name the sound that was not and what was heard instead ("ص was
+  heard as س."). `compared: false` comes with a `reason` (`no_speech`, `too_quiet`, `too_long`,
+  `clipped`, `more` for other things said too, `unsure` for a sound that could not be told). Without
+  the second recogniser, and for `surah` + `ayah` + `word_index`, which older apps send, the take is
+  compared with the recording by sound (MFCC + DTW, `app/voice_compare.py`). No auth, and nothing is
+  stored.
 
 ## Noorani Qaida recordings
 
-A letter on its own, a syllable or a joined form is not in any ayah, so the Qaida's letter
-lessons need their own Qari recordings. Put one file per lesson item in `app/static/qaida/`,
-named after the item's `id` in `frontend/assets/qaida/qaida.json` (e.g. `mufradaat-baa.mp3`;
-`.mp3 .m4a .wav .ogg .opus .flac` all work). No restart is needed. The Tajweed-rule lessons use
-words from the 15 surahs above through `/rattil/word`, so they work without any recordings.
+All 347 items are read by one Qari, Mufti Mohammed Ghiyas Mohiuddin, from "Al Qaida Al Nooraniya" by
+Qamar Apps (CC BY-SA 4.0; the app's About screen credits them). `app/static/qaida/` holds one file per
+item, named after its `id` in `frontend/assets/qaida/qaida.json`; `app/static/qaida/README.md` has the
+source, the licence and how the files are made. The lesson content follows the words in his recordings.
 
-The quicker way is one take per lesson, read from `docs/Noorani-Qaida-recording-script.pdf` (the
-12 lessons to record, items in order, and how to read them). Put the takes in `qaida_takes/`
-(git-ignored) as `<lesson id>.m4a` and run, from the repository root,
-`backend/.venv/Scripts/python.exe -I scripts/split_qaida_takes.py`. It cuts each take at its
-N−1 longest pauses into one MP3 per item, and cuts nothing from a take whose pauses cannot be
-told apart from the breaths inside an item; `--status` lists what is still missing. The PDF is
-rebuilt with `scripts/qaida_pdf/build_html.py` and then `node scripts/qaida_pdf/print_pdf.mjs`.
-
-Similarity is mapped from the DTW cost by a curve fitted with
-`scripts/calibrate_voice_compare.py` on the repository's own recordings (the same word by two
-different Qaris, against different words of similar length); its numbers are in the constants of
-`app/voice_compare.py`. A learner on a phone differs from a Qari by more than one Qari differs from
-another, so those rates are a best case.
+`app/qaida_sounds.json` says which sounds each item has, and is written with the content by
+`scripts/build_qaida_content.py`. `app/qaida_letters.npz` is the project's own letter model and
+`app/qaida_allowance.json` goes with it: `ml/qaida/README.md` has the training, the results and what
+the check cannot do. `/health` shows `qaida_letters: true` when it is in use.
 
 ## Rattil AI repository
 
@@ -181,6 +177,7 @@ separate architectural extension, tracked as future work, not a gap in this endp
 |---|---|
 | FastAPI skeleton + model loading at startup | **done, verified** |
 | Canonical feature extraction ported from `ml/notebooks/02_qdat_manifest.ipynb` §7, resampling added for non-16kHz uploads | **done, verified** (16kHz and 44.1kHz both tested) |
+| Tests on long ayat (`tests/test_span_analysis.py`, `tests/test_live_finish.py`) | **done** — nine of them recite 35 ayat the repository does not hold, and are skipped until `scripts/fetch_test_recitations.py` has been run once (needs internet) |
 | Local smoke test (`archive/backend/tests/smoke_test.py`) + live HTTP test (`archive/backend/tests/make_test_wav.py` + curl) — superseded by the pytest suite | **done, passed** |
 | Real-audio spot check against 3 held-out QDAT test clips with known labels | **done** — see "Real-audio validation" below |
 | Stereo-audio robustness fix (`predict_from_waveform` now downmixes defensively) | **done, verified no prediction change** |
@@ -190,6 +187,7 @@ separate architectural extension, tracked as future work, not a gap in this endp
 | Progress stats (`GET /api/v1/progress`, FR-13) | **done, verified end-to-end** — day streak, avg score, and daily chart data all confirmed correct against a 4-session/3-day test history |
 | Practice plan (`GET /api/v1/practice-plan`, FR-14) | **done, verified end-to-end** — beginner-plan fallback and personalized ranking both confirmed correct |
 | Rattil AI repository + retrieval (`GET /api/v1/rattil/qaris`, `GET /api/v1/rattil/recitation`) | **done, verified end-to-end** — 258 real clips (3 Qaris × 15 surahs: 1, 101-114), served from local disk (Firebase Storage needs a billing account now, see "Rattil AI repository" below). Surah 100 deliberately excluded — the source dataset is missing ayahs 1-2 for all three reciters there, a real gap, not a bug. Qaris list + recitation retrieval + all error cases tested against real HTTP, a served clip confirmed to decode as valid playable audio (MPEG layer III). |
+| The Qari's word beside the learner's (`GET /api/v1/rattil/word`) | **done** — any ayah: what is not in the repository is fetched from everyayah.com when first asked for (needs internet that once) and kept in `reference_cache/`, which is not in git. `index_base=display` counts words as the app shows them, with the Basmala before a surah's first ayah; the Qaida counts without it |
 | Achievements (`GET /api/v1/achievements`) | **done, verified with fake session data** — every badge derived from real session history (total sessions, day streak, best score, distinct surahs); "Tajweed Scholar" honestly reported locked (no read-tracking exists yet for the Rules library) |
 | Notifications (`GET /api/v1/notifications`) | **done, verified with fake session data** — a real derived status feed (streak, achievement unlocks, top practice-plan focus), not a stored/triggered system; no push infrastructure exists |
 | Activity heatmap + rule mastery (added to `GET /api/v1/progress`) | **done, verified with fake session data** — 10-week session-count grid and rolling per-rule correct-rate, both computed from existing session documents, no new schema |
@@ -254,6 +252,16 @@ The three files the app loads:
 Without them the server still starts, but `POST /api/v1/sessions/analyze_word_level`
 and the `/api/v1/sessions/stream` socket return 503 — startup logs
 `Phoneme analysis service not available` rather than failing silently.
+
+### Second recogniser
+
+`models_cache/hisnlabs-tajweed-v2/` (23 MB, Apache-2.0, committed too) hears every
+recited word again. `app/second_opinion.py` withdraws the letter flags it does not
+back, and reports another zabar, zer or pesh and ع/ء, ح/ه, ق/ك exchanged.
+`app/held_sounds.py` uses its timings to find a madd, ghunnah, ikhfa, idgham or
+shaddah that was too short, and a ghunnah made where there is none (izhar). What only it noticed is `needs_review` and lowers no
+score. It needs `onnxruntime`. Without either, startup logs `No second opinion on
+this server`, every flag stands, and `GET /health` says `"second_opinion": false`.
 
 ## Python dependencies
 

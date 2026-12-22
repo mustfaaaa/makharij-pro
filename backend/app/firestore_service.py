@@ -33,6 +33,9 @@ from . import verdict_policy
 RULE_LABELS = {
     "madd": "Madd (elongation)",
     "ghunnah": "Ghunnah (nasalization)",
+    "ikhfa": "Ikhfa (hidden noon or meem)",
+    "idgham": "Idgham (merging into the next word)",
+    "harakat": "Harakat (zabar, zer, pesh)",
     "shaddah": "Shaddah (doubling)",
     "makhraj": "Makhraj (articulation point)",
     "skipped": "Skipped words",

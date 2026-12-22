@@ -23,6 +23,7 @@ import io
 import json
 import logging
 import os
+import re
 import threading
 from dataclasses import dataclass
 from functools import lru_cache
@@ -35,7 +36,7 @@ import sherpa_onnx
 from . import tajweed_diff
 from . import duration_verifier
 from .tajweed_diff import align as _align
-from .word_mapping import WordMapper
+from .word_mapping import BASMALA_AYAH, WordMapper, other_ways
 
 logger = logging.getLogger(__name__)
 
@@ -87,57 +88,33 @@ LEAD_PADDING = (np.random.default_rng(1).standard_normal(int(LEAD_PADDING_SECOND
 HEARD_MATCH_RATIO = 0.5
 HEARD_MATCH_MIN_CHARS = 3
 
-# A word may only *extend* the recited span on stronger evidence than a word
-# sitting inside it. Measured over 213 stop points built from reference Qari
-# recitations (ml/eval/crossmodel/measure_recited_spill.py): 25.4% of them
-# reported words the recording did not contain, 4.5 on average, and the first
-# spilled word was *always* the opening word of the next ayah. That is the tail
-# of the real recitation being attributed forward across the boundary.
+# Where the recitation stopped (see _where_it_stopped). The recording is laid
+# along the text from its beginning, a point for a sound that agrees and one
+# off for a sound that differs, is missing or is extra, and it stopped at the
+# word that leaves the most points. Text never reached can only lose points, and
+# so can an Ameen or anything else said after the last word.
 #
-# The asymmetry decides the thresholds. A weak match inside the span is a
-# mispronunciation worth reporting. A weak match at the very end is usually
-# audio that does not exist, and showing a reciter words they never said as
-# "recited" costs far more trust than greying out one genuinely-final word that
-# was cut short. So the tail is judged strictly and the interior is not.
+# It used to be the last word that matched 85%. A real last word often does not:
+# stopping shortens its madd. Over 699 places professional Qaris stopped at, that
+# last word came back as "not recited" 264 times.
 #
-# 0.75 was the first value tried and it left a clear failure behind: stopping
-# Al-Fatihah at "al-'aalameen" still dragged three words of ayah 4 in, because
-# ad-deen scored exactly 0.75 off the tail of al-'aalameen -- the two share
-# their whole ending. Re-measured over the same 213 stop points, with the
-# zero-evidence rule below also in force:
-#
-#     tail 0.75 -> 17/213 cases spill, 45 words wrong
-#     tail 0.85 ->  9/213 cases spill, 27 words wrong
-#
-# That measurement looked only at truncated recitations, which turned out to be
-# half the picture. Sweeping the labelled learner corpus (773 *finished*
-# recitations) against the same 213 truncation points showed the two regimes
-# pulling in opposite directions:
-#
-#     ratio   learner: caught   wrongly unread  | truncated: spill
-#      0.5            73.3%           14.2%     |   14.1%  (66 words)
-#      0.65           69.8%           15.9%     |    8.0%  (45 words)
-#      0.75           67.9%           16.8%     |    8.0%  (45 words)
-#      0.85           61.7%           25.3%     |    4.2%  (27 words)
-#
-# No single value is good at both, and choosing one is the wrong move anyway:
-# the regimes are distinguishable. The bar exists to stop the span reaching into
-# text the reciter never got to, and when the span already ends at the last word
-# of the requested range there is no such text for it to protect. So
-# _recited_span exempts that case (see its `at_range_end`), which keeps this
-# strict for the reciter who stopped part-way without charging the reciter who
-# finished for it.
-TAIL_EXTEND_RATIO = 0.85
-TAIL_EXTEND_MIN_CHARS = 4
-
-# How many words past the last confidently-heard one to keep in view when
-# re-aligning. A word the user only got halfway through never clears the
-# "heard" bar itself, so trimming exactly at the last heard word would push its
-# audio onto the previous word instead.
-TRAILING_MARGIN_WORDS = 2
-# The re-align loop converges in one or two rounds in practice; the cap only
-# guards against a pathological input oscillating.
-MAX_REALIGN_ROUNDS = 3
+# A last word must earn this many points over stopping before it, so that two
+# sounds of something else do not count as one.
+STOP_MIN_GAIN = 2
+# And the first words of a new ayah, this share of what they are worth, while
+# they are all there is of it: after the ayah before, an Ameen is half of أَلَآ.
+NEW_AYAH_MIN_GAIN = 0.7
+NEW_AYAH_CHARS = 20
+# Leaving out a whole stretch, of the text or of the recording, costs this much
+# and then almost nothing: ayat skipped, a phrase said twice, talking in between.
+# A little less between two words, which is where people do those things. Given
+# to a word, a phrase said twice made that word a mistake nearly every time.
+SKIP_COST = 6
+SKIP_COST_INSIDE_WORD = 7
+SKIP_COST_PER_CHAR = 0.05
+# A few sounds left over after the last word are part of how it was said, unless
+# there was a silence this long before them.
+LEFTOVER_PAUSE_SEC = 0.7
 
 # How many words ahead of the live cursor `live_advance` looks. Two ayahs'
 # worth is far more than a reciter covers between updates, and keeping it small
@@ -160,6 +137,23 @@ LIVE_START_RESYNC_TAIL_CHARS = 10
 # Just enough slack for the word currently being spoken, no more -- see
 # live_advance for what a wide window does to a short tail.
 LIVE_WINDOW_SLACK = 1.5
+# How many sounds a run of heard words may take, as a multiple of what they have.
+LIVE_MOST_SAID = 1.5
+# Finding the reciter again once the cursor has lost them (see _relocate): the
+# last sounds heard are looked for in the text around the cursor.
+#
+# How many of the last sounds: enough to be found in one place only, so more are
+# used while two places fit about equally well.
+LIVE_FIND_CHARS = (24, 40, 60)
+LIVE_FIND_START_CHARS = 12
+# How well they must fit, and how much better than anywhere else, in sounds.
+LIVE_FIND_RATIO = 0.72
+LIVE_FIND_MARGIN = 3
+# Where they are looked for, in words. Behind the cursor because a reciter who
+# repeats an ayah is not further on; ahead by as much as was said since, for one
+# who left some words out, and never less than an ayah or two.
+LIVE_FIND_BEHIND_WORDS = 60
+LIVE_FIND_AHEAD_WORDS = 40
 # The word at the *frontier* of a live advance -- the one the cursor is about
 # to claim the reciter has just finished -- is judged by the same stricter bar
 # the final analysis uses for the end of its span, and for the same reason.
@@ -175,17 +169,19 @@ LIVE_WINDOW_SLACK = 1.5
 # second, so a word withheld now is claimed ~0.35s later once its audio has
 # actually arrived. The unconsumed phonemes stay in the tail and are re-matched
 # on the next round, so nothing is lost by waiting.
-# Pinned rather than tied to TAIL_EXTEND_RATIO. The two happen to share a value
-# but answer different questions and were measured separately, so a change to one
-# must not silently move the other. This one judges a word still being spoken:
-# at 0.85 the live cursor ran ahead of the voice on 0 of 850 updates, against 13
+#
+# This one judges a word still being spoken: at 0.85 the live cursor ran ahead
+# of the voice on 0 of 850 updates, against 13
 # without it (ml/eval/crossmodel/measure_live_overrun.py).
 LIVE_FRONTIER_RATIO = 0.85
-LIVE_FRONTIER_MIN_CHARS = TAIL_EXTEND_MIN_CHARS
+LIVE_FRONTIER_MIN_CHARS = 4
 
-# How much of the recording's opening is compared against the optional Basmala
-# prefix, as a multiple of the Basmala's own phoneme length.
-PREFIX_PROBE_SLACK = 1.25
+# What is said before reciting begins, and is not part of the text: "I seek refuge
+# in Allah", and the Basmala where the text has none. Either was said when no more
+# than this share of it was heard differently. In 220 recordings of a first ayah,
+# those that open with the Basmala are within 0.2 of it and the others beyond 0.5.
+ISTIADHA = "ءَعُۥۥذُبِللَااهِمِنَششَيطَاانِررَجِۦۦۦۦم"
+FORMULA_MOST_WRONG = 0.4
 
 # Alignment is O(len(predicted) x len(expected)) in pure Python. A recitation
 # is always a prefix of the requested range, so the expected side is trimmed to
@@ -242,6 +238,98 @@ GUARD_WORDS = 12
 CONTINUE_MIN_CHARS = 8
 
 
+def _cost_of_ending_at(query: list[str], text: np.ndarray) -> np.ndarray:
+    """For each position in [text] (character codes), the fewest edits between
+    [query] and some stretch of the text that ends there."""
+    steps = np.arange(text.size + 1)
+    row = np.zeros(text.size + 1, dtype=np.int64)
+    for n, char in enumerate(query, 1):
+        above = row
+        row = above + 1
+        row[1:] = np.minimum(row[1:], above[:-1] + (text != ord(char)))
+        row[0] = n
+        row = np.minimum.accumulate(row - steps) + steps
+    return row
+
+
+class _Path:
+    """The sounds heard laid along the text of [words] from its beginning, for
+    the most points (see STOP_MIN_GAIN). In whole numbers: a point is _POINT."""
+
+    _POINT = round(1 / SKIP_COST_PER_CHAR)
+
+    def __init__(self, heard: list[str], words: list[tuple[int, int, str, str]]):
+        self.heard = heard
+        self.codes = np.array([ord(c) for w in words for c in w[3]])
+        self.ends = np.cumsum([len(w[3]) for w in words])
+        size, point = self.codes.size + 1, self._POINT
+        never = -10 ** 8
+        steps = np.arange(size, dtype=np.int32)
+        between = np.zeros(size, dtype=bool)
+        between[0] = between[self.ends] = True
+        inside = np.where(between, 0, point * (SKIP_COST_INSIDE_WORD - SKIP_COST)).astype(np.int32)
+        # Leaving sound out happens at one place in the text, leaving text out at two.
+        self.skip_sound = point * SKIP_COST + inside
+        self.leave, self.land = point * SKIP_COST + inside, inside
+
+        def along(row):
+            """Let text go unheard: a sound at a time, or a whole stretch."""
+            row = np.maximum.accumulate(row + point * steps) - point * steps
+            return np.maximum(row, np.maximum.accumulate(row + steps - self.leave) - steps - self.land)
+
+        self.points = np.empty((len(heard) + 1, size), dtype=np.int32)
+        self.skipping = np.empty_like(self.points)        # inside a stretch of extra sound
+        row = np.full(size, never, dtype=np.int32)
+        row[0] = 0
+        self.points[0] = row = along(row)
+        self.skipping[0] = skipping = np.full(size, never, dtype=np.int32)
+        for i, char in enumerate(heard, 1):
+            skipping = np.maximum(skipping, row - self.skip_sound) - 1
+            new = np.maximum(row - point, skipping)
+            new[1:] = np.maximum(new[1:], row[:-1] + np.where(self.codes == ord(char), point, -point))
+            row = along(new).astype(np.int32)
+            self.points[i], self.skipping[i] = row, skipping
+
+    def at_word_ends(self) -> np.ndarray:
+        """[i, w]: points of the first i sounds against the text through word w."""
+        return self.points[:, self.ends] / self._POINT
+
+    def blocks(self, i: int, j: int) -> list[tuple[int, int, int, int]]:
+        """The stretches (first sound, end, first text character, end) that belong
+        together on the way to (i, j). Whatever lies between them was left out."""
+        points, skipping, point = self.points, self.skipping, self._POINT
+        out = []
+        i1, j1 = i, j
+        while i or j:
+            here = points[i, j]
+            if i and j and here == points[i - 1, j - 1] + (point if self.codes[j - 1] == ord(self.heard[i - 1])
+                                                           else -point):
+                i, j = i - 1, j - 1
+            elif i and here == points[i - 1, j] - point:
+                i -= 1
+            elif j and here == points[i, j - 1] - point:
+                j -= 1
+            else:
+                out.append((i, i1, j, j1))
+                if i and here == skipping[i, j]:
+                    while skipping[i, j] != points[i - 1, j] - self.skip_sound[j] - 1:
+                        i -= 1
+                    i -= 1
+                else:
+                    text = np.arange(j)
+                    from_ = points[i, :j] - self.leave[:j] - (j - text) - self.land[j]
+                    j = int(np.flatnonzero(from_ == here)[-1])
+                i1, j1 = i, j
+        out.append((0, i1, 0, j1))
+        out.reverse()
+        # One letter held on and on is not talking: it is still the word's.
+        for k in range(1, len(out)):
+            (i0, i1, j0, j1), start = out[k - 1], out[k][0]
+            if 0 < i1 < start and set(self.heard[i1:start]) == {self.heard[i1 - 1]}:
+                out[k - 1] = (i0, start, j0, j1)
+        return out
+
+
 @dataclass
 class WordPhonemeResult:
     ayah_number: int
@@ -267,6 +355,10 @@ class WordPhonemeResult:
     review_status: str | None = None
     duration_evidence: dict | None = None
     evidence_count: int = 0
+    # On the last word recited, when something was said after it -- the ayah after
+    # the one asked for, an Ameen: when that begins, so that nobody listens to it
+    # as part of this word.
+    followed_at_sec: float | None = None
 
 
 @dataclass
@@ -456,6 +548,44 @@ class PhonemeAnalysisService:
         step = self.live_advance_span(pred_tail, SpanWords(self, surah, from_ayah, surah, None), from_word)
         return None if step is None else step[1:]
 
+    @staticmethod
+    def _formula(heard: list[str], formula: str) -> tuple[float, int]:
+        """(share of [formula] heard differently, sounds it took) at the start of [heard]."""
+        costs = np.asarray(tajweed_diff.distances(formula, heard[:2 * len(formula)])[-1])
+        length = int(costs.argmin())
+        return float(costs[length]) / len(formula), length
+
+    def _said_before_reciting(self, heard: list[str], words, *, finished: bool) -> int | None:
+        """How many of the first sounds [heard] come before the recitation of [words].
+
+        Many people open with "I seek refuge in Allah", in the middle of a surah
+        with the Basmala too. Taken for the recitation, the first moved the
+        cursor to Al-Falaq ("Say: I seek refuge") and the second to the next
+        surah's Basmala, and there it stayed. None, unless [finished]: one of
+        them may be going on right now.
+        """
+        basmala = "".join(w[1] for w in self._mapper.words(*BASMALA_AYAH))
+        text = "".join(w[3] for w in words[:LIVE_LOOKAHEAD_WORDS])
+        texts = [text, text[len(basmala):]] if text.startswith(basmala) else [text]
+
+        def nearer_the_text(sounds, wrong: float) -> bool:
+            return any(min(tajweed_diff.distances(sounds, t[:2 * len(sounds)])[-1]) <= wrong * len(sounds)
+                       for t in texts if t)
+
+        said = 0
+        for formula in [ISTIADHA] + [basmala] * (len(texts) == 1):
+            rest = heard[said:said + 2 * len(formula)]
+            if not rest:
+                break
+            wrong, length = self._formula(rest, formula)
+            if wrong <= FORMULA_MOST_WRONG and not nearer_the_text(rest[:length], wrong):
+                said += length
+            elif not finished and len(rest) < len(formula):
+                so_far = min(row[-1] for row in tajweed_diff.distances(formula, rest)) / len(rest)
+                if so_far <= FORMULA_MOST_WRONG and not nearer_the_text(rest, so_far):
+                    return None
+        return said
+
     def live_advance_span(self, pred_tail: list[str], span: SpanWords, from_word: int):
         """[live_advance] over a recitation that may run on into later surahs.
 
@@ -471,6 +601,17 @@ class PhonemeAnalysisService:
         ahead = span.window(from_word, LIVE_LOOKAHEAD_WORDS)
         if not ahead:
             return None
+
+        if from_word == 0:
+            before = self._said_before_reciting(pred_tail, [w for _surah, w in ahead], finished=False)
+            if before is None:
+                return None                      # still saying it, perhaps
+            if before:
+                step = self.live_advance_span(pred_tail[before:], span, from_word)
+                return step and (*step[:-1], step[-1] + before)
+
+        opening = span.starts_segment(from_word)
+        wait = LIVE_START_RESYNC_TAIL_CHARS if opening else LIVE_RESYNC_TAIL_CHARS
 
         # Size the window by how much audio the tail actually represents, not
         # by a fixed word count. Aligning a 5-character tail against 12 words of
@@ -488,11 +629,6 @@ class PhonemeAnalysisService:
             window.append(w)
             surahs.append(surah)
             used += len(w[3])
-        if not window:
-            return None
-
-        pred_by_word, matched_counts, _errors = self._attribute(pred_tail, window)
-        heard = self._heard_flags(matched_counts, window)
 
         # Advance only over the *contiguous* run of heard words starting at the
         # cursor. Taking the furthest heard word in the window instead let the
@@ -500,55 +636,59 @@ class PhonemeAnalysisService:
         # ayah 3, so a tail matching "the rahim word" jumped several ayahs
         # ahead and then ran off the end of the surah.
         advanced = 0
-        while advanced < len(window) and heard[advanced]:
-            advanced += 1
+        pred_by_word: list[list[int]] = []
+        # Far more sounds than the words in reach have means the reciter is no
+        # longer there; aligning them all to those words finds nothing but time.
+        if len(pred_tail) <= 2 * LIVE_FIND_CHARS[-1]:
+            # Only up to the place in the text that these sounds reach. Aligned
+            # with more, the end of an ayah was shared out among like letters in
+            # the next one, and its last word lit up only once that had begun.
+            text = "".join(w[3] for w in window)
+            reach = int(np.argmin(tajweed_diff.distances(pred_tail, text)[-1]))
+            ends = np.cumsum([len(w[3]) for w in window])
+            window = window[:max(1, int(np.searchsorted(ends, reach)) + 1)]
+            pred_by_word, matched_counts, _errors = self._attribute(pred_tail, window)
+            heard = self._heard_flags(matched_counts, window)
+            while advanced < len(window) and heard[advanced]:
+                advanced += 1
 
-        if advanced == 0:
-            # Stalled: the word at the cursor was not recognized (mispronounced,
-            # or swallowed by noise). Wait a little in case it is still being
-            # decoded, then resynchronize onto the next word we *did* hear
-            # rather than freezing the highlight for the rest of the recitation.
-            opening = span.starts_segment(from_word)
-            if len(pred_tail) < (LIVE_START_RESYNC_TAIL_CHARS if opening
-                                 else LIVE_RESYNC_TAIL_CHARS):
-                return None
-            if opening:
-                # Look over the whole opening lookahead rather than the window
-                # the tail's length paid for: the reciter may have started
-                # several words in (see LIVE_START_RESYNC_TAIL_CHARS), and a
-                # short tail buys a window too narrow to contain the word they
-                # actually began with.
-                window = [w for _surah, w in ahead]
-                surahs = [surah for surah, _w in ahead]
-                pred_by_word, matched_counts, _errors = self._attribute(pred_tail, window)
-                heard = self._heard_flags(matched_counts, window)
-            resync = next((i for i, h in enumerate(heard) if h), None)
-            if resync is None:
-                return None
-            advanced = resync + 1
-
-        # Trim the frontier back to the last word that is strongly matched, not
-        # merely heard. Interior words of the run keep the lenient bar -- there
-        # a weak match means the reciter said the word poorly, and the cursor
-        # should still move past it. See LIVE_FRONTIER_RATIO.
-        while advanced > 0:
-            expected = window[advanced - 1][3]
-            if not expected:
-                # A waqf mark is silent, so it is no evidence that the reciter
-                # has reached it. Never let one anchor the frontier.
+            # Trim the frontier back to the last word that is strongly matched,
+            # not merely heard. Interior words of the run keep the lenient bar --
+            # there a weak match means the reciter said the word poorly, and the
+            # cursor should still move past it. See LIVE_FRONTIER_RATIO.
+            while advanced > 0 and not self._strongly_heard(
+                    window[advanced - 1][3], matched_counts[advanced - 1],
+                    "".join(pred_tail[i] for i in pred_by_word[advanced - 1])):
                 advanced -= 1
-                continue
-            matched = matched_counts[advanced - 1]
-            if (matched >= min(LIVE_FRONTIER_MIN_CHARS, len(expected))
-                    and matched / max(len(expected), 1) >= LIVE_FRONTIER_RATIO):
-                break
-            advanced -= 1
+
+            # Those words must also account for what was said. Enough sounds have
+            # a few words' letters in them somewhere, in the right order: an ayah
+            # said a second time used to carry the cursor into the next one. So
+            # more than half of what they take up has to be theirs.
+            said = max((i for w in pred_by_word[:advanced] for i in w), default=-1) + 1
+            if not opening and (said > LIVE_MOST_SAID * sum(len(w[3]) for w in window[:advanced]) + wait
+                                or said > 2 * sum(matched_counts[:advanced])):
+                advanced = 0
 
         if advanced == 0:
-            # Nothing in the run is confirmed yet. Consume nothing: those
-            # phonemes stay in the tail and are re-matched next round, when
-            # more of the word has been decoded.
-            return None
+            # Nothing in the run is confirmed yet. Usually the word is still
+            # being decoded: consume nothing, and its phonemes are matched again
+            # next round. But past [wait] the word at the cursor was said in a
+            # way the recogniser did not follow, or was never said at all.
+            #
+            # This used to be decided by whether the *first* word was heard, and
+            # a waqf mark -- written as a word, silent, so always "heard" -- in
+            # front of a misheard word meant it was never decided at all: the
+            # highlight stood there for the rest of the recitation. 2:2 has two.
+            basmala = [w[1] for w in self._mapper.words(*BASMALA_AYAH)]
+            if opening and [w[3] for _surah, w in ahead[:len(basmala)]] == basmala:
+                # Many begin at the ayah itself.
+                step = self.live_advance_span(pred_tail, span, from_word + len(basmala))
+                if step is not None:
+                    return step
+            if len(pred_tail) < wait:
+                return None
+            return self._relocate(pred_tail, span, from_word, opening)
 
         last = advanced - 1
         # Consume every tail character attributed to any confirmed word, not
@@ -558,6 +698,84 @@ class PhonemeAnalysisService:
         consumed = max(assigned) + 1 if assigned else 0
         ayah, word_index, _display, _expected = window[last]
         return surahs[last], ayah, word_index, from_word + last, consumed
+
+    @staticmethod
+    def _strongly_heard(expected: str, matched: int, said: str = "") -> bool:
+        """The stricter bar for the word the cursor stops on. A waqf mark is
+        silent, so it is no evidence that the reciter has reached it.
+
+        How long a madd was held is not the question here: two counts at the end
+        of an ayah are as right as six, and the word is over once its last
+        letter is heard.
+        """
+        if not expected:
+            return False
+        if matched >= min(LIVE_FRONTIER_MIN_CHARS, len(expected)) and matched / len(expected) >= LIVE_FRONTIER_RATIO:
+            return True
+        if said[-1:] != expected[-1] or expected[-1] in tajweed_diff.ELONGATION_CHARS:
+            return False
+        said, expected = (re.sub(r"(.)\1+", r"\1\1", s) for s in (said, expected))
+        return len(expected) >= LIVE_FRONTIER_MIN_CHARS and (
+            1 - tajweed_diff.align(said, expected)[0] / len(expected) >= LIVE_FRONTIER_RATIO)
+
+    def _relocate(self, pred_tail: list[str], span: SpanWords, from_word: int, opening: bool):
+        """Where a reciter the cursor has lost is now: [live_advance_span]'s
+        answer, or None while that is not clear.
+
+        The last sounds heard are laid along the text around the cursor and the
+        place they fit best is taken, if they fit well there and clearly worse
+        anywhere else. What was said before them does not matter: a word the
+        recogniser misheard, a phrase said twice, an Ameen, someone talking.
+        If they fit best behind the cursor the reciter is repeating, and it waits.
+        """
+        first = max(0, from_word - LIVE_FIND_BEHIND_WORDS)
+        ahead = LIVE_FIND_AHEAD_WORDS + min(len(pred_tail) // 4, 3 * LIVE_FIND_AHEAD_WORDS)
+        words = span.window(first, from_word - first + ahead)
+        text = np.array([ord(c) for _surah, w in words for c in w[3]])
+        ends = np.cumsum([len(w[3]) for _surah, w in words])       # where each word ends in it
+        if not text.size:
+            return None
+        expected_at = int(ends[from_word - first - 1]) if from_word > first else 0
+
+        for size in ((LIVE_FIND_START_CHARS,) if opening else ()) + LIVE_FIND_CHARS:
+            query = pred_tail[-size:]
+            cost = _cost_of_ending_at(query, text)
+            at = int(np.argmin(cost))
+            # The words that come next win a near tie: "ala innahum humu" is said
+            # in 2:12 and again in 2:13.
+            next_up = cost[expected_at + 1:expected_at + len(query) + 1]
+            if next_up.size and next_up.min() - cost[at] < LIVE_FIND_MARGIN and (
+                    1 - next_up.min() / len(query) >= LIVE_FIND_RATIO):
+                at = expected_at + 1 + int(np.argmin(next_up))
+                break
+            elsewhere = cost.copy()
+            elsewhere[max(0, at - len(query) // 2):at + len(query) // 2 + 1] = len(query)
+            if (1 - cost[at] / len(query) >= LIVE_FIND_RATIO
+                    and elsewhere.min() - cost[at] >= LIVE_FIND_MARGIN):
+                break
+            if size >= len(pred_tail):
+                return None
+        else:
+            return None
+
+        # The last word in that stretch that was said to its end.
+        low = int(np.searchsorted(ends, max(0, at - len(query)), side="right"))
+        high = int(np.searchsorted(ends, at, side="left")) + 1
+        stretch = [w for _surah, w in words[low:high]]
+        if not stretch:
+            return None
+        # From the beginning of its first word, which may be before the query's.
+        said = pred_tail[-(at - (int(ends[low - 1]) if low else 0) + LIVE_FIND_MARGIN):]
+        pred_by_word, matched, _errors = self._attribute(said, stretch)
+        reached = len(stretch)
+        while reached and not self._strongly_heard(stretch[reached - 1][3], matched[reached - 1]):
+            reached -= 1
+        index = first + low + reached - 1
+        if not reached or index < from_word:
+            return None
+        surah, (ayah, word_index, _display, _expected) = words[index - first]
+        consumed = len(pred_tail) - len(said) + max(pred_by_word[reached - 1]) + 1
+        return surah, ayah, word_index, index, consumed
 
     @staticmethod
     def _heard_flags(word_matched, considered) -> list[bool]:
@@ -576,9 +794,10 @@ class PhonemeAnalysisService:
         ]
 
     @staticmethod
-    def _attribute(pred_chars: list[str], considered: list[tuple[int, int, str, str]]):
+    def _attribute(pred_chars: list[str], considered: list[tuple[int, int, str, str]], blocks=None):
         """Align the predicted character stream against `considered` and hand every
-        aligned pair to the word it belongs to.
+        aligned pair to the word it belongs to. With [blocks] (see _Path.blocks),
+        only the sounds in them, each with the text of its own block.
 
         Returns (predicted char indices per word, matched count per word,
         mismatched count per word).
@@ -590,7 +809,13 @@ class PhonemeAnalysisService:
             cursor += len(w[3])
             word_end_offsets.append(cursor)
 
-        _dist, pairs = _align(pred_chars, expected_str)
+        pairs: list[tuple[int | None, int | None]] = []
+        reached = 0
+        for i0, i1, j0, j1 in blocks or [(0, len(pred_chars), 0, len(expected_str))]:
+            pairs += [(None, ei) for ei in range(reached, j0)]           # text left out
+            pairs += [(None if pi is None else pi + i0, None if ei is None else ei + j0)
+                      for pi, ei in _align(pred_chars[i0:i1], expected_str[j0:j1])[1]]
+            reached = j1
 
         n_words = len(considered)
         word_pred_chars: list[list[int]] = [[] for _ in range(n_words)]
@@ -621,62 +846,47 @@ class PhonemeAnalysisService:
         return word_pred_chars, word_matched, word_errors
 
     @staticmethod
-    def _recited_span(word_pred_chars, word_matched, considered,
-                      at_range_end: bool = False):
-        """Find [first, last] word indices the recording actually covers.
+    def _where_it_stopped(pred_chars, times, considered, nothing_follows: bool):
+        """(last word recited, where its sounds end, _Path.blocks up to there):
+        see STOP_MIN_GAIN.
 
-        Two different questions, deliberately kept apart:
-          heard   -- enough of this word matched to be sure the user reached it
-          touched -- some of the recording was consumed here, even if it matched
-                     badly (i.e. a genuinely mispronounced word)
-        The span runs from the first *touched* word to the last *heard* one.
-        Using `heard` at both ends marked a badly-recited opening ayah as "never
-        recited" instead of as the mistake it was; using `touched` at the far end
-        would let alignment drift past the point the user actually stopped.
-
-        [at_range_end] says the last entry of `considered` is also the last word
-        of the whole requested range. The tail bar exists to stop the span
-        reaching into text the reciter never got to -- and past the end of the
-        range there is no such text, so there is nothing for it to protect and a
-        reciter who finished has their closing word greyed out for nothing. It
-        is the difference between the two regimes this analyser sees: someone
-        who stopped part-way (guard the tail) and someone who finished (do not).
+        [times]: when each of [pred_chars] was heard.
+        [nothing_follows]: [considered] ends where the text asked for does. A
+        reciter who got to that word badly has still got to it, and a few sounds
+        too many are a mistake in it: there is no next word they could be of.
         """
-        heard = PhonemeAnalysisService._heard_flags(word_matched, considered)
-        heard_idxs = [i for i, h in enumerate(heard) if h]
-        if not heard_idxs:
-            return None, None
+        path = _Path(pred_chars, considered)
+        points = path.at_word_ends()
+        best = points.max(axis=0)
+        last = int(np.argmax(best))
+        last = int(np.argmax(best > best[last] - STOP_MIN_GAIN))
+        begun = last
+        while begun and considered[begun - 1][0] == considered[last][0]:
+            begun -= 1
+        if begun:
+            before = int(path.ends[begun - 1])
+            worth, gain = path.ends[last] - before, best[last] - best[begun - 1]
+            since = pred_chars[int(np.flatnonzero(points[:, begun - 1] == best[begun - 1])[-1]):]
+            # Said again rather than gone on: 2:30 a second time has "lil-malaikati"
+            # and "qala" in it, and so has 2:31.
+            again = len(since) - 2 * int(_cost_of_ending_at(since, path.codes[:before]).min())
+            if again > gain or (worth < NEW_AYAH_CHARS and gain < NEW_AYAH_MIN_GAIN * worth):
+                last = begun - 1
+        final = len(considered) - 1
+        if nothing_follows and best[final] >= best[last]:
+            last = final
 
-        # Walk the trailing heard words back to the last one that clears the
-        # stricter tail bar. Only the end of the span moves: an interior word
-        # that matched weakly stays in, because there it means the reciter said
-        # something wrong rather than nothing at all.
-        last = heard_idxs[-1]
-        while True:
-            if at_range_end and last == len(considered) - 1:
-                break          # nothing beyond it to spill into
-            expected = considered[last][3]
-            if not expected:
-                # A waqf mark carries no phonemes, so it is no evidence either
-                # way -- keep looking further back rather than trusting it.
-                strong = False
-            else:
-                matched = word_matched[last]
-                strong = (matched >= min(TAIL_EXTEND_MIN_CHARS, len(expected))
-                          and matched / max(len(expected), 1) >= TAIL_EXTEND_RATIO)
-            if strong:
-                break
-            earlier = [i for i in heard_idxs if i < last]
-            if not earlier:
-                # Nothing in the whole span clears the tail bar. Rather than
-                # collapse the span to nothing, keep the original end: a
-                # uniformly weak recitation is still a recitation.
-                last = heard_idxs[-1]
-                break
-            last = earlier[-1]
-
-        touched = [heard[i] or bool(word_pred_chars[i]) for i in range(len(considered))]
-        return next(i for i, t in enumerate(touched) if t), last
+        end = int(np.flatnonzero(points[:, last] == best[last])[-1])
+        blocks = path.blocks(end, int(path.ends[last]))
+        total = len(pred_chars)
+        # A madd or a held letter that went on past its length is still the word's.
+        while 0 < end < total and pred_chars[end] == pred_chars[end - 1]:
+            end += 1
+        if nothing_follows and last == final and 0 < end < total and total - end < CONTINUE_MIN_CHARS and (
+                times[end] - times[end - 1] < LEFTOVER_PAUSE_SEC):
+            end = total
+        blocks[-1] = (blocks[-1][0], end, *blocks[-1][2:])
+        return last, end, blocks
 
     def analyze_range(
         self, audio_bytes: bytes, surah: int, from_ayah: int = 1, to_ayah: int | None = None
@@ -722,6 +932,54 @@ class PhonemeAnalysisService:
                 pred_chars.append(ch)
                 pred_char_token_idx.append(tok_i)
         return pred_chars, pred_char_token_idx
+
+    @staticmethod
+    def _mend_boundaries(chars, times, taken: list[list[int]], words) -> None:
+        """Move sounds at a word boundary that plainly belong to the other side.
+
+        A sound just before a breath belongs to the word before the breath: the
+        haa of a taa marbuta stopped on, which the next word does not begin with.
+
+        A doubled letter heard across a boundary goes to the word it opens.
+        "عَظِيمٌ وَمِنَ" in one breath has a long w in the middle. Cut in two, half of
+        it was an extra letter at the end of the first word.
+        """
+        sounding = [i for i, t in enumerate(taken) if t]
+        for a, b in zip(sounding, sounding[1:]):
+            letter = chars[taken[b][0]]
+            if (len(taken[b]) > 1 and words[b][3][:1] != letter
+                    and times[taken[b][1]] - times[taken[b][0]] >= LEFTOVER_PAUSE_SEC
+                    > times[taken[b][0]] - times[taken[a][-1]]):
+                taken[a].append(taken[b].pop(0))
+                continue
+            if words[b][3][:1] != letter or words[a][3][-1:] == letter:
+                continue
+            while len(taken[a]) > 1 and chars[taken[a][-1]] == letter and taken[a][-1] == taken[b][0] - 1:
+                taken[b].insert(0, taken[a].pop())
+
+    @staticmethod
+    def _as_breathed(chars, times, taken: list[list[int]], words, last_heard: int) -> dict:
+        """{word: (phonemes, distance)} for the words that are nearer to how they
+        are said beside a breath (or, at an ayah's end, without one) than to how
+        the text has them. See word_mapping.other_ways."""
+        sounding = [i for i, t in enumerate(taken) if t and words[i][3]]
+        paused = {a: times[taken[b][0]] - times[taken[a][-1]] >= LEFTOVER_PAUSE_SEC
+                  for a, b in zip(sounding, sounding[1:])}
+        nearer = {}
+        for n, i in enumerate(sounding):
+            ayah, _index, display, expected = words[i]
+            ends_ayah = all(w[0] != ayah or not w[3] for w in words[i + 1:]) and i != last_heard
+            stops = i == last_heard or paused.get(i, True)
+            forms = other_ways(display, expected, after_pause=n > 0 and paused[sounding[n - 1]],
+                               before_pause=stops and not ends_ayah, joined=ends_ayah and not stops)
+            if not forms:
+                continue
+            said = [chars[p] for p in taken[i]]
+            best = min(forms, key=lambda form: tajweed_diff.align(said, list(form))[0])
+            distance = tajweed_diff.align(said, list(best))[0]
+            if distance < tajweed_diff.align(said, list(expected))[0]:
+                nearer[i] = best, distance
+        return nearer
 
     def _score(
         self,
@@ -790,15 +1048,12 @@ class PhonemeAnalysisService:
         skipped_prefix: list[tuple[int, int, str, str]] = []
         if 0 < prefix_len < len(considered):
             prefix = considered[:prefix_len]
-            # Compare against just the opening of the recording, barely longer
-            # than the Basmala itself. Handing the probe twice that much audio
-            # let unrelated later phonemes drift back and score as matches --
-            # Al-'Asr's opening وَلعَصرءِننننَ... "matched" ٱللَّهِ at 57%.
-            expected_chars = sum(len(w[3]) for w in prefix)
-            probe_chars = int(expected_chars * PREFIX_PROBE_SLACK) + 4
-            _pc, probe_matched, _pe = self._attribute(pred_chars[:probe_chars], prefix)
-            heard_count = sum(self._heard_flags(probe_matched, prefix))
-            if heard_count * 2 < prefix_len:
+            before = self._said_before_reciting(pred_chars, words, finished=True)
+            opening = pred_chars[before:]
+            wrong, _length = self._formula(opening, "".join(w[3] for w in prefix))
+            # "Wal-'asr", then "ar-rahman ar-rahim": nearer to the ayah's beginning.
+            without, _length = self._formula(opening, "".join(w[3] for w in considered[prefix_len:])[:12])
+            if wrong > FORMULA_MOST_WRONG or without <= wrong:
                 skipped_prefix = prefix
                 considered = considered[prefix_len:]
 
@@ -820,84 +1075,25 @@ class PhonemeAnalysisService:
                 considered.append(g)
                 used += len(g[3])
 
-        # Does `considered` still reach the final word of the *requested range*?
-        #
-        # It must be measured against `words`, not against whatever `considered`
-        # happens to be: the expected side has already been trimmed to what this
-        # much audio could plausibly cover, so for someone who stopped part-way
-        # `considered` ends near their stop point. Comparing it to itself would
-        # call that "the end of the range" and waive the tail bar exactly where
-        # it is needed -- measured, that put spill back from 4.2% to 12.7%.
-        #
-        # With a guard the recitation's text goes on past `words`, so there is
-        # no range end here to waive the bar for.
-        def reaches_range_end(window) -> bool:
-            return not guard and len(skipped_prefix) + len(window) == len(words)
+        # Find where the reciter stopped, and align only up to there. Aligned
+        # against text that was never recited, the closing letters of the last
+        # word are scattered over identical letters in it; aligned with sound
+        # that is not of these words, the last of them is given all of it, and
+        # reads as twice its length.
+        nothing_follows = not guard and len(skipped_prefix) + len(considered) == len(words)
+        last_heard, cutoff, blocks = self._where_it_stopped(
+            pred_chars, [pred_times[t] for t in pred_char_token_idx], considered, nothing_follows)
+        considered = considered[:last_heard + 1]
+        # FLOW-RECITE 14 [AI]: Kaun si awaz kis lafz ki hai: suni hui awaz ko likhe hue lafzon
+        #   se jorna.
+        #   Agla: 15, phoneme_analysis_service.py
+        word_pred_chars, word_matched, word_errors = self._attribute(pred_chars[:cutoff], considered, blocks)
+        first_heard = None
+        if any(h and w[3] for h, w in zip(self._heard_flags(word_matched, considered), considered)):
+            # From the first word any of the recording was spent on, however badly
+            # it matched: a badly recited opening is a mistake, not a missing one.
+            first_heard = next(i for i, chars in enumerate(word_pred_chars) if chars)
 
-        # The first alignment runs against the *whole* requested range, so the
-        # expected text continues well past wherever the user actually stopped
-        # -- and Levenshtein is free to scatter the closing characters of the
-        # last recited word forward onto identical letters in text that was
-        # never recited (measured: ررَحِۦۦۦۦم decoded perfectly, but its tail
-        # got matched into the next ayah's مَاالِكِ, leaving the last word
-        # looking like a dropped madd). So: find the stop point, cut the
-        # expected side to just past it, and re-align so those characters have
-        # nowhere else to go. Each round can reveal one more genuinely-recited
-        # word that the previous round's spill was hiding.
-        word_pred_chars = word_matched = word_errors = None
-        first_heard = last_heard = None
-        for _ in range(MAX_REALIGN_ROUNDS):
-            # FLOW-RECITE 14 [AI]: Kaun si awaz kis lafz ki hai: suni hui awaz ko likhe hue lafzon
-            #   se jorna.
-            #   Agla: 15, phoneme_analysis_service.py
-            word_pred_chars, word_matched, word_errors = self._attribute(pred_chars, considered)
-            first_heard, last_heard = self._recited_span(
-                word_pred_chars, word_matched, considered,
-                at_range_end=reaches_range_end(considered))
-            if last_heard is None:
-                break
-            limit = min(len(considered), last_heard + 1 + TRAILING_MARGIN_WORDS)
-            if limit == len(considered):
-                break
-            considered = considered[:limit]
-
-        # The margin above exists so span *discovery* can see a half-recited
-        # trailing word; it must not survive into the final attribution, or the
-        # very last word's closing letters leak onto the identical letter in the
-        # margin words (ٱلرَّحِيمِ losing its م to the following مَـٰلِكِ).
-        # Cut exactly at the stop point and align one last time.
-        if last_heard is not None and last_heard < len(considered) - 1:
-            # Trim the predicted characters along with the words.
-            #
-            # Cutting `considered` alone left the whole predicted stream to be
-            # aligned against a shorter expected text, and _attribute gives an
-            # unmatched character to whatever word it is currently inside -- so
-            # every phoneme past the cut piled onto the last surviving word.
-            # That word then read as roughly twice its own length and was
-            # flagged (almost always as makhraj), while the word after it was
-            # reported as never recited.
-            #
-            # It was the single largest source of false alarms on real learner
-            # recordings: a third of the words wrongly flagged on correctly
-            # recited clips carried this signature, mean length ratio 2.08, and
-            # it hit the Basmala hardest -- 90% of correct recitations of it
-            # were flagged, because ٱلرَّحْمَٰنِ and ٱلرَّحِيمِ share an opening
-            # and sit at the end where there is no following text to anchor the
-            # boundary.
-            #
-            # The first pass still has the full expected text, so its
-            # attribution says where the kept words really end. Slicing a
-            # *prefix* keeps every index valid for pred_char_token_idx.
-            kept = [p for i in range(last_heard + 1) for p in word_pred_chars[i]]
-            cutoff = max(kept) + 1 if kept else 0
-            considered = considered[:last_heard + 1]
-            word_pred_chars, word_matched, word_errors = self._attribute(
-                pred_chars[:cutoff], considered)
-            first_heard, _ = self._recited_span(
-                word_pred_chars, word_matched, considered,
-                at_range_end=reaches_range_end(considered))
-            first_heard = first_heard if first_heard is not None else 0
-            last_heard = len(considered) - 1
         # Where `considered` actually sits inside `words`. When the reciter did
         # not say the optional Basmala it was dropped from the front, so
         # `considered` starts `len(skipped_prefix)` words in -- and indexing
@@ -910,6 +1106,10 @@ class PhonemeAnalysisService:
         # ayah 1, which is exactly where an unspoken Basmala can be dropped.
         own = min(own, len(considered))
         beyond = words[len(skipped_prefix) + own:]
+
+        char_times = [pred_times[t] for t in pred_char_token_idx]
+        self._mend_boundaries(pred_chars, char_times, word_pred_chars, considered)
+        ways = self._as_breathed(pred_chars, char_times, word_pred_chars, considered, last_heard)
 
         results: list[WordPhonemeResult] = []
         for i, (ayah, idx_in_ayah, display, expected_word) in enumerate(considered[:own]):
@@ -941,6 +1141,9 @@ class PhonemeAnalysisService:
                 end_sec = pred_times[tok_idxs[-1]]
             else:
                 start_sec = end_sec = 0.0
+
+            if i in ways:
+                expected_word, word_errors[i] = ways[i]
 
             # FLOW-RECITE 15 [AI]: Har lafz ke liye: jo hona chahiye tha aur jo suna gaya, dono ka
             #   farq mangna.
@@ -1024,6 +1227,10 @@ class PhonemeAnalysisService:
                            consumed=max(word_pred_chars[last]) + 1)
 
         used_chars = [max(word_pred_chars[i]) for i in range(own) if word_pred_chars[i]]
+        if results and results[-1].recited:
+            follows = [p for chars in word_pred_chars[own:] for p in chars] + list(range(cutoff, len(pred_chars)))[:1]
+            if follows:
+                results[-1].followed_at_sec = round(pred_times[pred_char_token_idx[min(follows)]], 3)
         results.extend(self._unrecited(w, surah) for w in beyond)
         return _Scored(opening + results, settled=len(words),
                        consumed=max(used_chars) + 1 if used_chars else 0)

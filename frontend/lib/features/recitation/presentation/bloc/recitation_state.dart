@@ -62,9 +62,17 @@ class RecitationState extends Equatable {
   /// cannot see -- and the wait is then shown without a number.
   final double? analysisProgress;
 
+  /// While the last of the recitation is still on its way over a slow
+  /// connection: how much of it the server has, 0..1. Null otherwise.
+  final double? sendingProgress;
+
   /// How long the recording being judged is, to say how far through it the
   /// judging has got.
   final Duration? recordedDuration;
+
+  /// While the recitation is being judged: the server cannot be reached, and
+  /// the recording is kept here until it can.
+  final bool waitingForServer;
 
   const RecitationState({
     this.status = RecitationStatus.idle,
@@ -78,7 +86,9 @@ class RecitationState extends Equatable {
     this.livePosition,
     this.liveVerdicts = const {},
     this.analysisProgress,
+    this.sendingProgress,
     this.recordedDuration,
+    this.waitingForServer = false,
   });
 
   /// How many words of the session have been recited so far, live, counted
@@ -169,8 +179,10 @@ class RecitationState extends Equatable {
     Map<(int, int), LiveAyahVerdicts>? liveVerdicts,
     bool clearLivePosition = false,
     double? analysisProgress,
+    double? sendingProgress,
     Duration? recordedDuration,
     bool clearAnalysisProgress = false,
+    bool? waitingForServer,
   }) {
     return RecitationState(
       status: status ?? this.status,
@@ -187,7 +199,11 @@ class RecitationState extends Equatable {
       // reciter has not said yet.
       liveVerdicts: clearLivePosition ? const {} : (liveVerdicts ?? this.liveVerdicts),
       analysisProgress: clearAnalysisProgress ? null : (analysisProgress ?? this.analysisProgress),
+      // Over once the judging has begun, or the wait has turned into another.
+      sendingProgress:
+          clearAnalysisProgress || analysisProgress != null ? null : (sendingProgress ?? this.sendingProgress),
       recordedDuration: recordedDuration ?? this.recordedDuration,
+      waitingForServer: waitingForServer ?? this.waitingForServer,
     );
   }
 
@@ -207,6 +223,8 @@ class RecitationState extends Equatable {
         // looking unchanged and the page would never repaint them.
         liveVerdicts.values.fold<int>(0, (n, v) => n + v.correctByWord.length),
         analysisProgress,
+        sendingProgress,
         recordedDuration,
+        waitingForServer,
       ];
 }

@@ -4,9 +4,9 @@ The question
 ------------
 Live per-ayah feedback currently reports one whole ayah behind the cursor,
 because an ayah judged the moment it ends reads as full of mistakes that are not
-there. But "ayah" was never the real unit -- the instability comes from
-`_recited_span`, whose far end has no following text to settle against, so the
-tail of the audio gets attributed forward. That is a property of the last few
+there. But "ayah" was never the real unit -- the instability comes from deciding
+where the recitation ended: the far end has no following text to settle against,
+so the tail of the audio gets attributed forward. That is a property of the last few
 *words*, not of ayah boundaries.
 
 If a verdict settles two or three words after the word itself, feedback could

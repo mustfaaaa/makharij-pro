@@ -28,6 +28,11 @@ The module's own comment already documents an instance of this: ٱلضَّآلِ
 scored 0.35 off a recitation that stopped two ayahs earlier. The ratio was
 raised to 0.5 in response. This measures whether 0.5 was enough.
 
+It was raised to 0.85 for the last word, which then went missing whenever it was
+said a little differently (sweep_tail_bar.py). Since 2026-12-22 there is no such
+bar: `_where_it_stopped` picks the word whose text explains all of the recording
+best. The spill_*.json files are from the versions they are named after.
+
 The measurement
 ---------------
 Reference Qari recitations are per-ayah files, so consecutive ayahs can be
@@ -73,22 +78,10 @@ GAP_SEC = 0.35
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    # Swept from here rather than by editing the service, so production code
-    # keeps one honest default and the baseline can be reproduced at will.
-    # ratio 0.0 / min-chars 0 makes every trailing word "strong", which is
-    # exactly the behaviour before the tail bar existed.
-    parser.add_argument("--tail-ratio", type=float, default=None)
-    parser.add_argument("--tail-min-chars", type=int, default=None)
     parser.add_argument("--out", type=Path, default=OUT)
     args = parser.parse_args()
 
     import app.phoneme_analysis_service as pas
-    if args.tail_ratio is not None:
-        pas.TAIL_EXTEND_RATIO = args.tail_ratio
-    if args.tail_min_chars is not None:
-        pas.TAIL_EXTEND_MIN_CHARS = args.tail_min_chars
-    print(f"tail bar: ratio={pas.TAIL_EXTEND_RATIO} "
-          f"min_chars={pas.TAIL_EXTEND_MIN_CHARS}")
 
     print("loading the phoneme model...")
     service = PhonemeAnalysisService()
@@ -208,14 +201,13 @@ def main() -> int:
             "cases_with_missing_words": full_cases_with_missing,
             "missing_words_total": full_missing_words,
             "note": "whole surah recited; every word should be recited=True, "
-                    "so anything here is the cost of the tail bar",
+                    "so anything here is the cost of deciding too early that they stopped",
         },
         "thresholds_in_force": {
             "HEARD_MATCH_RATIO": 0.5,
             "HEARD_MATCH_MIN_CHARS": 3,
-            "TRAILING_MARGIN_WORDS": 2,
-            "TAIL_EXTEND_RATIO": pas.TAIL_EXTEND_RATIO,
-            "TAIL_EXTEND_MIN_CHARS": pas.TAIL_EXTEND_MIN_CHARS,
+            "STOP_MIN_GAIN": pas.STOP_MIN_GAIN,
+            "NEW_AYAH_MIN_GAIN": pas.NEW_AYAH_MIN_GAIN,
         },
     }
     args.out.write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -240,7 +232,7 @@ def main() -> int:
         share = 100.0 * v["spilled"] / max(v["cases"], 1)
         print(f"    {name:6} {share:5.1f}%   ({v['spilled']}/{v['cases']}, "
               f"{v['words']} words)")
-    print(f"\n  written to {OUT}")
+    print(f"\n  written to {args.out}")
     return 0
 
 

@@ -10,21 +10,22 @@ Five stages in the order of the book, a Mashq (practice) lesson after each:
 
 Two kinds of item:
 
-* Drill items (a letter, a syllable, a joined form) are written here. Their
-  Qari audio is a recording added by hand to backend/app/static/qaida/<id>.*.
+* Drill items (a letter, a syllable, a joined form, a word on its own) are
+  written here.
 * Quran items name a word (or a run of words) by surah, ayah and word index.
-  The app writes them from the bundled Quran text, never from this file, and
-  plays the Qari from the reference recitations (/rattil/word), which hold the
-  15 surahs 1 and 101-114. The word index is the one /rattil/word takes: the
-  words actually recited, so without the Basmala the text prefixes to ayah 1
-  and without standalone pause marks.
+  The app writes them from the bundled Quran text, never from this file. The
+  word index counts the words actually recited: without the Basmala the text
+  prefixes to ayah 1, and with a standalone pause mark counted as a word.
+
+One Qari is heard throughout. Which of his recordings an item is, and the
+sounds it is made of, are in qaida_recordings.py; an item is only here if he
+reads it, so the words are the ones his book has.
 
 Run from the repository root:
-    backend/.venv/Scripts/python.exe -I scripts/build_qaida_content.py [timings.json]
+    backend/.venv/Scripts/python.exe -I scripts/build_qaida_content.py
 
-With a word-timings cache (backend/models_cache/reference_word_timings.json,
-or a fuller one), every Quran item is checked against the Qari's own word list
-and the build fails on a mismatch.
+It also writes backend/app/qaida_sounds.json, what the server listens for in a
+learner's take, and fails when an item has no recording or a recording no item.
 """
 import json
 import re
@@ -32,42 +33,46 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from qaida_recordings import ALIKE, JOINED, RECORDINGS  # noqa: E402
+
 OUT = ROOT / "frontend" / "assets" / "qaida" / "qaida.json"
 SCRIPTS = ROOT / "frontend" / "assets" / "quran" / "quran_scripts.json"
-AUDIO_SURAHS = {1, *range(101, 115)}
+SOUNDS = ROOT / "backend" / "app" / "qaida_sounds.json"
 NO_BASMALA_PREFIX = {1, 9}
 
-# id, letter, English name, Arabic name, makhraj id (backend MAKHRAJ_LABELS, plus jawf), transliteration stem
+# id, letter, English name, Arabic name as the Qari says it, makhraj id (backend MAKHRAJ_LABELS, plus jawf), transliteration stem
 LETTERS = [
     ("alif", "ا", "Alif", "أَلِف", "jawf", ""),
-    ("baa", "ب", "Baa", "بَاء", "ash_shafatain", "b"),
-    ("taa", "ت", "Taa", "تَاء", "taraf_al_lisan_tdt", "t"),
-    ("thaa", "ث", "Thaa", "ثَاء", "taraf_al_lisan_thdhz", "th"),
+    ("baa", "ب", "Baa", "بَا", "ash_shafatain", "b"),
+    ("taa", "ت", "Taa", "تَا", "taraf_al_lisan_tdt", "t"),
+    ("thaa", "ث", "Thaa", "ثَا", "taraf_al_lisan_thdhz", "th"),
     ("jeem", "ج", "Jeem", "جِيم", "wasat_al_lisan", "j"),
-    ("hhaa", "ح", "Haa", "حَاء", "wasat_al_halq", "h"),
-    ("khaa", "خ", "Khaa", "خَاء", "adnal_halq", "kh"),
+    ("hhaa", "ح", "Haa", "حَا", "wasat_al_halq", "h"),
+    ("khaa", "خ", "Khaa", "خَا", "adnal_halq", "kh"),
     ("daal", "د", "Daal", "دَال", "taraf_al_lisan_tdt", "d"),
     ("dhaal", "ذ", "Dhaal", "ذَال", "taraf_al_lisan_thdhz", "dh"),
-    ("raa", "ر", "Raa", "رَاء", "taraf_al_lisan_reh", "r"),
-    ("zaay", "ز", "Zaay", "زَاي", "taraf_al_lisan_szs", "z"),
+    ("raa", "ر", "Raa", "رَا", "taraf_al_lisan_reh", "r"),
+    ("zaay", "ز", "Zaay", "زَا", "taraf_al_lisan_szs", "z"),
     ("seen", "س", "Seen", "سِين", "taraf_al_lisan_szs", "s"),
     ("sheen", "ش", "Sheen", "شِين", "wasat_al_lisan", "sh"),
     ("saad", "ص", "Saad", "صَاد", "taraf_al_lisan_szs", "s"),
     ("daad", "ض", "Daad", "ضَاد", "janib_al_lisan", "d"),
-    ("ttaa", "ط", "Taa", "طَاء", "taraf_al_lisan_tdt", "t"),
-    ("zzaa", "ظ", "Zaa", "ظَاء", "taraf_al_lisan_thdhz", "z"),
+    ("ttaa", "ط", "Taa", "طَا", "taraf_al_lisan_tdt", "t"),
+    ("zzaa", "ظ", "Zaa", "ظَا", "taraf_al_lisan_thdhz", "z"),
     ("ain", "ع", "Ain", "عَيْن", "wasat_al_halq", "'"),
     ("ghain", "غ", "Ghain", "غَيْن", "adnal_halq", "gh"),
-    ("faa", "ف", "Faa", "فَاء", "batn_ush_shafah", "f"),
+    ("faa", "ف", "Faa", "فَا", "batn_ush_shafah", "f"),
     ("qaaf", "ق", "Qaaf", "قَاف", "aqsal_lisan_qaf", "q"),
     ("kaaf", "ك", "Kaaf", "كَاف", "aqsal_lisan_kaf", "k"),
     ("laam", "ل", "Laam", "لَام", "taraf_al_lisan_lam", "l"),
     ("meem", "م", "Meem", "مِيم", "ash_shafatain", "m"),
     ("noon", "ن", "Noon", "نُون", "taraf_al_lisan_noon", "n"),
     ("waw", "و", "Waw", "وَاو", "ash_shafatain", "w"),
-    ("haa", "ه", "Haa", "هَاء", "aqsal_halq", "h"),
+    ("haa", "ه", "Haa", "هَا", "aqsal_halq", "h"),
     ("hamzah", "ء", "Hamzah", "هَمْزَة", "aqsal_halq", ""),
-    ("yaa", "ي", "Yaa", "يَاء", "wasat_al_lisan", "y"),
+    ("yaa", "ي", "Yaa", "يَا", "wasat_al_lisan", "y"),
 ]
 BY_ID = {row[0]: row for row in LETTERS}
 FATHA, KASRA, DAMMA = "َ", "ِ", "ُ"
@@ -100,9 +105,8 @@ def drill(item_id, text, reading, makhraj=None, rule=None, **extra):
     return item
 
 
-def quran(item_id, surah, ayah, word, count=1, reading=None, rule=None, makhraj=None, note=None, audio=None):
+def quran(item_id, surah, ayah, word, count=1, reading=None, rule=None, makhraj=None, note=None):
     item = {"id": item_id, "quran": {"surah": surah, "ayah": ayah, "word": word, "count": count}}
-    item["audio"] = audio or ("word" if surah in AUDIO_SURAHS else "qaida")
     if reading:
         item["reading"] = reading
     if rule:
@@ -123,20 +127,12 @@ def lesson(lesson_id, number, title, subtitle, intro, say, items, mashq=False):
 
 mufradaat = [drill(f"mufradaat-{i}", l, n, m, nameAr=ar) for i, l, n, ar, m, _ in LETTERS]
 
-JOINED_PAIRS = [("la", "لا", "Laam alif", "laam")] + [
-    (f"{i}a", BY_ID[i][1] + "ا", f"{BY_ID[i][2]} alif", i)
-    for i in ["baa", "taa", "thaa", "jeem", "hhaa", "khaa", "seen", "sheen", "saad", "daad", "ttaa", "zzaa",
-              "ain", "ghain", "faa", "qaaf", "kaaf", "meem", "noon", "haa", "yaa"]
-]
-JOINED_RUNS = [
-    ("baa", "taa", "thaa"), ("jeem", "hhaa", "khaa"), ("seen", "sheen", "saad"), ("daad", "ttaa", "zzaa"),
-    ("ain", "ghain", "faa"), ("qaaf", "kaaf", "laam"), ("meem", "noon", "haa"),
-]
-murakkabaat = [drill(f"murakkabaat-{i}", t, r, BY_ID[first][4]) for i, t, r, first in JOINED_PAIRS] + [
-    drill("murakkabaat-" + "-".join(run), "".join(BY_ID[x][1] for x in run), " ".join(BY_ID[x][2] for x in run),
-          BY_ID[run[0]][4])
-    for run in JOINED_RUNS
-]
+murakkabaat = []
+for _, names in JOINED:
+    ids = names.split()
+    murakkabaat.append(drill("murakkabaat-" + "-".join(ids), "".join(BY_ID[x][1] for x in ids),
+                             " ".join(BY_ID[ids[0]][2] if k == 0 else BY_ID[x][2].lower() for k, x in enumerate(ids)),
+                             BY_ID[ids[0]][4]))
 
 MUQATTAAT = [  # id, surah, ayah, reading, makhraj of the first letter
     ("alif-laam-meem", 2, 1, "Alif Laam Meem", "jawf"),
@@ -156,10 +152,7 @@ MUQATTAAT = [  # id, surah, ayah, reading, makhraj of the first letter
 ]
 muqattaat = [quran(f"muqattaat-{i}", s, a, 0, reading=r, makhraj=m) for i, s, a, r, m in MUQATTAAT]
 
-ALIKE = [  # letters that sound alike, said one after the other
-    ("seen", "saad"), ("taa", "ttaa"), ("dhaal", "zaay", "zzaa"), ("hhaa", "haa"), ("hamzah", "ain"),
-    ("kaaf", "qaaf"), ("daal", "daad"), ("thaa", "seen"), ("khaa", "ghain"), ("jeem", "zaay"),
-]
+# Letters that sound alike, said one after the other.
 mashq1 = [drill("mashq1-" + "-".join(group), "  ".join(BY_ID[x][1] for x in group),
                 ", ".join(BY_ID[x][2] for x in group), [BY_ID[x][4] for x in group]) for group in ALIKE]
 
@@ -182,14 +175,15 @@ for i, l, n, ar, m, _ in VOWELLED:
     text, reading = three(i, (KHARI_ZABAR, KHARI_ZER, ULTA_PESH), ("aa", "ee", "oo"))
     khari.append(drill(f"khari-{i}", text, reading, m))
 
-HARAKAAT_WORDS = [
-    ("khalaqa", "خَلَقَ", "adnal_halq"), ("kataba", "كَتَبَ", "aqsal_lisan_kaf"), ("dhahaba", "ذَهَبَ", "taraf_al_lisan_thdhz"),
-    ("jaala", "جَعَلَ", "wasat_al_lisan"), ("nasara", "نَصَرَ", "taraf_al_lisan_noon"), ("fataha", "فَتَحَ", "batn_ush_shafah"),
-    ("alima", "عَلِمَ", "wasat_al_halq"), ("hasiba", "حَسِبَ", "wasat_al_halq"), ("kutiba", "كُتِبَ", "aqsal_lisan_kaf"),
-    ("rusulun", "رُسُلٌ", "taraf_al_lisan_reh"), ("kutubun", "كُتُبٌ", "aqsal_lisan_kaf"), ("ahadun", "أَحَدٌ", "aqsal_halq"),
+HARAKAAT_WORDS = [  # id, text, reading, makhraj of the first letter
+    ("khalaqa", "خَلَقَ", "khalaqa", "adnal_halq"), ("jaala", "جَعَلَ", "ja'ala", "wasat_al_lisan"),
+    ("akhadha", "أَخَذَ", "akhadha", "aqsal_halq"), ("dhakara", "ذَكَرَ", "dhakara", "taraf_al_lisan_thdhz"),
+    ("rafaa", "رَفَعَ", "rafa'a", "taraf_al_lisan_reh"), ("hasada", "حَسَدَ", "hasada", "wasat_al_halq"),
+    ("kasaba", "كَسَبَ", "kasaba", "aqsal_lisan_kaf"), ("wahaba", "وَهَبَ", "wahaba", "ash_shafatain"),
+    ("bakhila", "بَخِلَ", "bakhila", "ash_shafatain"), ("qutila", "قُتِلَ", "qutila", "aqsal_lisan_qaf"),
+    ("kutubun", "كُتُبٌ", "kutubun", "aqsal_lisan_kaf"), ("ahadun", "أَحَدٌ", "ahadun", "aqsal_halq"),
 ]
-READ = {"jaala": "ja'ala", "alima": "'alima"}
-mashq2 = [drill(f"mashq2-{i}", t, READ.get(i, i), m) for i, t, m in HARAKAAT_WORDS]
+mashq2 = [drill(f"mashq2-{i}", t, r, m) for i, t, r, m in HARAKAAT_WORDS]
 
 # ── Stage 3 · Madd and Leen ──────────────────────────────────────────────────
 
@@ -212,114 +206,153 @@ for i, l, n, ar, m, _ in VOWELLED:
 
 mashq3 = [
     quran("mashq3-maliki", 1, 4, 0, reading="maaliki", rule="madd", note="Natural madd: two counts."),
-    quran("mashq3-nastain", 1, 5, 3, reading="nasta'eenu", rule="madd"),
-    quran("mashq3-alamin", 1, 2, 3, reading="al-'aalameen", rule="madd"),
-    quran("mashq3-sudur", 114, 5, 3, reading="sudoori", rule="madd"),
-    quran("mashq3-quraysh", 106, 1, 1, reading="quraysh", makhraj="wasat_al_lisan", note="Leen: the yaa after a fatha, said softly."),
-    quran("mashq3-bayt", 106, 3, 3, reading="al-bayt", makhraj="wasat_al_lisan"),
-    quran("mashq3-khawf", 106, 4, 6, reading="khawf", makhraj="ash_shafatain"),
+    drill("mashq3-qaala", "قَالَ", "qaala", rule="madd"),
+    quran("mashq3-naeem", 82, 13, 3, reading="na'eemin", rule="madd"),
+    quran("mashq3-rasul", 81, 19, 2, reading="rasoolin", rule="madd"),
+    quran("mashq3-quraysh", 106, 1, 1, reading="qurayshin", makhraj="wasat_al_lisan",
+          note="Leen: the yaa after a zabar, said softly."),
+    drill("mashq3-khawf", "خَوْفٍ", "khawfin", "ash_shafatain", note="Leen: the waw after a zabar, said softly."),
+    quran("mashq3-kayfa", 88, 17, 4, reading="kayfa", makhraj="wasat_al_lisan"),
 ]
 
 # ── Stage 4 · Sukoon and Tashdeed ────────────────────────────────────────────
 
-SAKIN = [row for row in LETTERS if row[0] not in ("alif", "hamzah")]
+# The book reads jazm on sixteen letters with each vowel, and tashdeed on four;
+# the other letters are read in words.
 jazm = []
+for i in "baa taa thaa jeem hhaa khaa daal dhaal raa zaay seen sheen saad daad ttaa zzaa".split():
+    l, m, s = BY_ID[i][1], BY_ID[i][4], stem(i)
+    jazm.append(drill(f"jazm-{i}", "  ".join(v + l + SUKOON for v in ("أَ", "إِ", "أُ")), f"a{s} i{s} u{s}", m))
+jazm += [
+    quran("jazm-word-ain", 95, 7, 2, reading="ba'du", makhraj="wasat_al_halq", note="The ع rests."),
+    quran("jazm-word-ghain", 78, 35, 3, reading="laghwan", makhraj="adnal_halq", note="The غ rests."),
+    quran("jazm-word-faa", 86, 4, 2, reading="nafsin", makhraj="batn_ush_shafah", note="The ف rests."),
+    quran("jazm-word-qaaf", 100, 4, 2, reading="naq'an", rule="qalqalah", note="The ق rests, with a small bounce."),
+    quran("jazm-word-kaaf", 83, 14, 9, reading="yaksiboona", makhraj="aqsal_lisan_kaf", note="The ك rests."),
+    quran("jazm-word-laam", 79, 27, 2, reading="khalqan", makhraj="taraf_al_lisan_lam", note="The ل rests."),
+    quran("jazm-word-meem", 97, 4, 8, reading="amrin", makhraj="ash_shafatain", note="The م rests."),
+    quran("jazm-word-noon", 1, 7, 2, reading="an'amta", makhraj="taraf_al_lisan_noon", note="The ن rests."),
+    quran("jazm-word-waw", 90, 14, 3, reading="yawmin", makhraj="ash_shafatain", note="The و rests."),
+    quran("jazm-word-haa", 61, 5, 22, reading="yahdee", makhraj="aqsal_halq", note="The ه rests."),
+    quran("jazm-word-yaa", 97, 3, 2, reading="khayrun", makhraj="wasat_al_lisan", note="The ي rests."),
+]
 tashdeed = []
-for i, l, n, ar, m, _ in SAKIN:
-    s = stem(i)
-    jazm.append(drill(f"jazm-{i}", "  ".join(v + l + SUKOON for v in ("أَ", "إِ", "أُ")),
-                      f"a{s} i{s} u{s}", m))
-    rule = "ghunnah" if i in ("noon", "meem") else None
-    tashdeed.append(drill(f"tashdeed-{i}",
-                          "  ".join(v + l + SHADDA + h for v, h in (("أَ", FATHA), ("إِ", KASRA), ("أُ", DAMMA))),
-                          f"a{s}{s}a i{s}{s}i u{s}{s}u", None if rule else m, rule))
+for i in ("baa", "taa", "thaa", "jeem"):
+    l, m, s = BY_ID[i][1], BY_ID[i][4], stem(i)
+    tashdeed.append(drill(f"tashdeed-{i}", "  ".join(v + l + SHADDA + h for v, h in (("أَ", FATHA), ("إِ", KASRA), ("أُ", DAMMA))),
+                          f"a{s}{s}a i{s}{s}i u{s}{s}u", m))
+tashdeed += [
+    quran("tashdeed-word-khaa", 80, 33, 1, 2, reading="jaa'ati s-saakhkhah", makhraj="adnal_halq", note="The خ is doubled, after a long madd."),
+    drill("tashdeed-word-daal", "عَدَّدَ", "'addada", "taraf_al_lisan_tdt", note="The د is doubled."),
+    quran("tashdeed-word-dhaal", 92, 16, 1, reading="kadhdhaba", makhraj="taraf_al_lisan_thdhz", note="The ذ is doubled."),
+    quran("tashdeed-word-raa", 99, 7, 3, reading="dharratin", makhraj="taraf_al_lisan_reh", note="The ر is doubled."),
+    quran("tashdeed-word-zaay", 73, 1, 1, reading="al-muzzammil", makhraj="taraf_al_lisan_szs", note="The ز is doubled, and the م after it."),
+    drill("tashdeed-word-seen", "نُيَسِّرُ", "nuyassiru", "taraf_al_lisan_szs", note="The س is doubled."),
+    quran("tashdeed-word-sheen", 91, 1, 0, reading="wash-shamsi", makhraj="wasat_al_lisan", note="The ش is doubled."),
+    drill("tashdeed-word-saad", "حُصِّلَ", "hussila", "taraf_al_lisan_szs", note="The ص is doubled."),
+    quran("tashdeed-word-daad", 107, 3, 1, reading="yahuddu", makhraj="janib_al_lisan", note="The ض is doubled."),
+    quran("tashdeed-word-ttaa", 81, 4, 2, reading="'uttilat", makhraj="taraf_al_lisan_tdt", note="The ط is doubled."),
+    quran("tashdeed-word-ain", 81, 12, 2, reading="su''irat", makhraj="wasat_al_halq", note="The ع is doubled."),
+    quran("tashdeed-word-faa", 101, 8, 2, reading="khaffat", makhraj="batn_ush_shafah", note="The ف is doubled."),
+    drill("tashdeed-word-qaaf", "حُقَّتْ", "huqqat", "aqsal_lisan_qaf", note="The ق is doubled."),
+    quran("tashdeed-word-kaaf", 87, 14, 3, reading="tazakkaa", makhraj="aqsal_lisan_kaf", note="The ك is doubled."),
+    quran("tashdeed-word-laam", 92, 2, 2, reading="tajallaa", makhraj="taraf_al_lisan_lam", note="The ل is doubled."),
+    quran("tashdeed-word-meem", 86, 5, 2, reading="mimma", rule="ghunnah", note="The م is doubled: two counts in the nose."),
+    quran("tashdeed-word-noon", 88, 10, 1, reading="jannatin", rule="ghunnah", note="The ن is doubled: two counts in the nose."),
+    quran("tashdeed-word-waw", 81, 20, 1, reading="quwwatin", makhraj="ash_shafatain", note="The و is doubled."),
+    quran("tashdeed-word-haa", 78, 13, 2, reading="wahhaajan", makhraj="aqsal_halq", note="The ه is doubled."),
+    quran("tashdeed-word-yaa", 81, 3, 2, reading="suyyirat", makhraj="wasat_al_lisan", note="The ي is doubled."),
+]
 
 tashdeed_sukoon = [
     quran("tashsuk-tabbat", 111, 1, 0, reading="tabbat"),
-    quran("tashsuk-inna-atayna", 108, 1, 0, 2, reading="innaa a'taynaaka"),
-    quran("tashsuk-qul-auzu", 113, 1, 0, 3, reading="qul a'oodhu birabbi"),
-    quran("tashsuk-min-sharri", 113, 2, 0, 2, reading="min sharri"),
-    quran("tashsuk-fasalli", 108, 2, 0, 3, reading="fasalli lirabbika wanhar"),
+    quran("tashsuk-qaddamtu", 89, 24, 2, reading="qaddamtu"),
+    quran("tashsuk-wassubh", 81, 18, 0, reading="was-subhi"),
+    quran("tashsuk-bissabr", 103, 3, 8, reading="bis-sabri"),
+    quran("tashsuk-wassayf", 106, 2, 3, reading="was-sayfi"),
 ]
 mashq4 = [
-    quran("mashq4-qul", 112, 1, 0, reading="qul"),
     quran("mashq4-alhamdu", 1, 2, 0, reading="al-hamdu"),
-    quran("mashq4-thumma", 102, 4, 0, reading="thumma", rule="ghunnah"),
-    quran("mashq4-kalla", 102, 3, 0, reading="kallaa"),
-    quran("mashq4-alqariah", 101, 1, 0, reading="al-qaari'ah"),
-    quran("mashq4-wal-asr", 103, 1, 0, reading="wal-'asr"),
-    quran("mashq4-yalid", 112, 3, 1, reading="yalid", rule="qalqalah"),
-    quran("mashq4-assamad", 112, 2, 1, reading="as-samad"),
+    quran("mashq4-iyyaka", 1, 5, 0, reading="iyyaaka"),
+    quran("mashq4-wal-asr", 103, 1, 0, reading="wal-'asri"),
+    quran("mashq4-walfajr", 89, 1, 0, reading="wal-fajri", rule="qalqalah"),
+    quran("mashq4-malqariah", 101, 2, 0, 2, reading="mal-qaari'atu"),
+    quran("mashq4-laylatul-qadr", 97, 3, 0, 2, reading="laylatul-qadri", rule="qalqalah"),
+    quran("mashq4-hubbil-khayr", 100, 8, 1, 2, reading="lihubbil-khayri"),
+    quran("mashq4-wattin", 95, 1, 0, 2, reading="wat-teeni waz-zaytooni"),
 ]
 
-# ── Stage 5 · Tajweed rules (Quran words, Qari audio already in the app) ─────
+# ── Stage 5 · Tajweed rules ──────────────────────────────────────────────────
 
 izhar = [
     quran("izhar-anamta", 1, 7, 2, reading="an'amta", makhraj="taraf_al_lisan_noon",
           note="Noon sakin before ع: the noon is said clearly, no ghunnah."),
-    quran("izhar-anhu", 111, 2, 2, reading="'anhu", makhraj="taraf_al_lisan_noon"),
-    quran("izhar-man-khaffat", 101, 8, 1, 2, reading="man khaffat", makhraj="taraf_al_lisan_noon"),
-    quran("izhar-narun-hamiyah", 101, 11, 0, 2, reading="naarun haamiyah", makhraj="taraf_al_lisan_noon",
-          note="Tanween before ح: said clearly."),
+    quran("izhar-wanhar", 108, 2, 2, reading="wanhar", makhraj="taraf_al_lisan_noon", note="Noon sakin before ح."),
+    quran("izhar-min-ahl", 98, 1, 4, 3, reading="min ahlil-kitaabi", makhraj="taraf_al_lisan_noon", note="Noon sakin before a hamzah."),
+    quran("izhar-ghuthaan-ahwa", 87, 5, 1, 2, reading="ghuthaa'an ahwaa", makhraj="taraf_al_lisan_noon",
+          note="Tanween before a hamzah: said clearly."),
 ]
 ikhfa = [
-    quran("ikhfa-insan", 103, 2, 1, reading="al-insaan", rule="ikhfa", note="Noon sakin before س: hidden in the nose."),
-    quran("ikhfa-antum", 109, 3, 1, reading="antum", rule="ikhfa"),
-    quran("ikhfa-manfush", 101, 5, 3, reading="al-manfoosh", rule="ikhfa"),
-    quran("ikhfa-an-salatihim", 107, 5, 2, 2, reading="'an salaatihim", rule="ikhfa"),
-    quran("ikhfa-min-jui", 106, 4, 2, 2, reading="min joo'", rule="ikhfa"),
+    quran("ikhfa-anta", 88, 21, 2, reading="anta", rule="ikhfa", note="Noon sakin before ت: hidden in the nose."),
+    quran("ikhfa-kuntu", 78, 40, 13, reading="kuntu", rule="ikhfa"),
+    quran("ikhfa-yanzurun", 83, 23, 2, reading="yanzuroona", rule="ikhfa", note="Before ظ."),
+    quran("ikhfa-manfush", 101, 5, 2, 2, reading="kal-'ihnil-manfooshi", rule="ikhfa", note="Before ف."),
+    quran("ikhfa-inda-dhil-arsh", 81, 20, 2, 3, reading="'inda dhil-'arshi", rule="ikhfa", note="Before د."),
 ]
 idgham = [
-    quran("idgham-amadin-mumaddadah", 104, 9, 1, 2, reading="'amadim mumaddadah", rule="idgham",
-          note="Tanween before م: merged, with ghunnah."),
-    quran("idgham-malan-wa-addadah", 104, 2, 2, 2, reading="maalaw wa 'addadah", rule="idgham",
+    quran("idgham-man-yamal", 99, 7, 0, 2, reading="famay ya'mal", rule="idgham", note="Noon sakin before ي: merged, with ghunnah."),
+    quran("idgham-sirajan-wahhaja", 78, 13, 1, 2, reading="siraajaw wahhaajaa", rule="idgham",
           note="Tanween before و: merged, with ghunnah."),
-    quran("idgham-hablun-min", 111, 5, 2, 2, reading="hablum mim", rule="idgham"),
-    quran("idgham-yakun-lahu", 112, 4, 1, 2, reading="yakul lahu", rule="idgham",
-          note="Noon before ل: merged without ghunnah."),
+    quran("idgham-suhufan-mutahharah", 98, 2, 4, 2, reading="suhufam mutahharah", rule="idgham",
+          note="Tanween before م: merged, with ghunnah."),
+    quran("idgham-min-rabbika", 78, 36, 1, 2, reading="mir rabbika", rule="idgham", note="Noon before ر: merged without ghunnah."),
 ]
 iqlab = [
     quran("iqlab-layunbadhanna", 104, 4, 2, reading="layumbadhanna", rule="iqlab",
           note="Noon sakin before ب: it turns to meem, the lips close, with ghunnah."),
+    quran("iqlab-min-badi", 98, 4, 6, 2, reading="mim ba'di", rule="iqlab"),
+    quran("iqlab-min-bayni", 86, 7, 1, 3, reading="mim baynis-sulbi", rule="iqlab"),
+    quran("iqlab-lanasfaan", 96, 15, 4, 2, reading="lanasfa'am bin-naasiyah", rule="iqlab", note="Tanween before ب."),
 ]
 meem_sakin = [
     quran("meem-tarmihim-bihijarah", 105, 4, 0, 2, reading="tarmeehim bihijaarah", rule="iqlab",
           note="Ikhfa shafawi: meem sakin before ب, the lips close softly, with ghunnah."),
-    quran("meem-atamahum-min", 106, 4, 1, 2, reading="at'amahum min", rule="ghunnah",
+    quran("meem-lahum-ma", 50, 35, 0, 3, reading="lahum maa yashaa'oona", rule="ghunnah",
           note="Idgham shafawi: meem sakin before م, one meem with ghunnah."),
-    quran("meem-lakum-dinukum", 109, 6, 0, 2, reading="lakum deenukum", makhraj="ash_shafatain",
+    quran("meem-lakum-dinukum", 109, 6, 0, 4, reading="lakum deenukum wa liya deen", makhraj="ash_shafatain",
           note="Izhar shafawi: meem sakin before any other letter, said clearly."),
 ]
 qalqalah = [
-    quran("qalqalah-ahad", 112, 1, 3, reading="ahad", rule="qalqalah", note="د at a stop: a strong bounce."),
-    quran("qalqalah-falaq", 113, 1, 3, reading="al-falaq", rule="qalqalah"),
-    quran("qalqalah-lahab", 111, 1, 3, reading="lahab", rule="qalqalah"),
-    quran("qalqalah-yajal", 105, 2, 1, reading="yaj'al", rule="qalqalah", note="ج sakin in the middle: a small bounce."),
-    quran("qalqalah-adraka", 101, 3, 1, reading="adraaka", rule="qalqalah"),
+    quran("qalqalah-iqra", 96, 1, 0, reading="iqra'", rule="qalqalah", note="ق sakin in the middle: a small bounce."),
+    drill("qalqalah-nutfah", "نُطْفَةٍ", "nutfatin", rule="qalqalah", note="ط sakin."),
+    quran("qalqalah-subhan", 100, 3, 1, reading="subhan", rule="qalqalah", note="ب sakin."),
+    quran("qalqalah-tajri", 85, 11, 7, reading="tajree", rule="qalqalah", note="ج sakin."),
+    quran("qalqalah-qadhan", 100, 2, 1, reading="qadhan", rule="qalqalah", note="د sakin."),
 ]
 ghunnah = [
-    quran("ghunnah-inna", 108, 3, 0, reading="inna", rule="ghunnah", note="Noon with shaddah: held for two counts in the nose."),
-    quran("ghunnah-annas", 101, 4, 2, reading="an-naas", rule="ghunnah"),
-    quran("ghunnah-thumma", 102, 4, 0, reading="thumma", rule="ghunnah", note="Meem with shaddah: two counts."),
-    quran("ghunnah-faummuhu", 101, 9, 0, reading="fa-ummuhu", rule="ghunnah"),
-    quran("ghunnah-innaa", 108, 1, 0, reading="innaa", rule="ghunnah"),
+    quran("ghunnah-mimma", 86, 5, 2, reading="mimma", rule="ghunnah", note="Meem with shaddah: two counts."),
+    quran("ghunnah-jannah", 88, 10, 1, reading="jannatin", rule="ghunnah", note="Noon with shaddah: held for two counts in the nose."),
+    quran("ghunnah-allahumma", 3, 26, 1, reading="allaahumma", rule="ghunnah"),
+    quran("ghunnah-inna-alladhina", 85, 10, 0, 2, reading="innal-ladheena", rule="ghunnah"),
+    quran("ghunnah-fainna-aljannah", 79, 41, 0, 2, reading="fa-innal-jannata", rule="ghunnah"),
 ]
 madd = [
     quran("madd-maliki", 1, 4, 0, reading="maaliki", rule="madd", note="Natural madd: two counts."),
     quran("madd-jaa", 110, 1, 1, reading="jaa'a", rule="madd", note="Madd muttasil: hamzah in the same word, four or five counts."),
-    quran("madd-dallin", 1, 7, 8, reading="ad-daalleen", rule="madd", note="Madd lazim: six counts."),
-    quran("madd-alamin", 1, 2, 3, reading="al-'aalameen", rule="madd", note="At a stop: two, four or six counts."),
+    quran("madd-innaa-atayna", 108, 1, 0, 2, reading="innaa a'taynaaka", rule="madd",
+          note="Madd munfasil: hamzah at the start of the next word, four or five counts."),
+    quran("madd-dallin", 1, 7, 7, 2, reading="walad-daalleen", rule="madd", note="Madd lazim: six counts."),
 ]
-for item, counts in zip(madd, (2, 4, 6, 6)):
+for item, counts in zip(madd, (2, 4, 4, 6)):
     item["counts"] = counts
 mashq5 = [
-    quran("mashq5-ikhlas-1", 112, 1, 0, 4, reading="qul huwa allaahu ahad"),
-    quran("mashq5-ikhlas-2", 112, 2, 0, 2, reading="allaahu s-samad"),
-    quran("mashq5-ikhlas-3", 112, 3, 0, 4, reading="lam yalid wa lam yoolad"),
-    quran("mashq5-ikhlas-4", 112, 4, 0, 5, reading="wa lam yakul lahu kufuwan ahad"),
-    quran("mashq5-kawthar-1", 108, 1, 0, 3, reading="innaa a'taynaaka l-kawthar"),
-    quran("mashq5-kawthar-2", 108, 2, 0, 3, reading="fasalli lirabbika wanhar"),
-    quran("mashq5-kawthar-3", 108, 3, 0, 4, reading="inna shaani'aka huwa l-abtar"),
+    quran("mashq5-inna-rabbahum", 100, 11, 0, 3, reading="inna rabbahum bihim"),
+    quran("mashq5-dhul-arsh", 85, 15, 0, 3, reading="dhul-'arshil-majeedu"),
+    quran("mashq5-ghafur", 85, 14, 0, 3, reading="wa huwal-ghafoorul-wadoodu"),
+    quran("mashq5-ihdina", 1, 6, 0, 3, reading="ihdinas-siraatal-mustaqeema"),
+    quran("mashq5-waswas", 114, 4, 0, 4, reading="min sharril-waswaasil-khannaasi"),
+    quran("mashq5-ahsani-taqwim", 95, 4, 0, 6, reading="laqad khalaqnal-insaana fee ahsani taqweemin"),
+    quran("mashq5-tammah", 79, 34, 0, 4, reading="fa-idhaa jaa'atit-taammatul-kubraa"),
 ]
 
 SAY_LETTER = "Say the letter's name, as the Qari does."
@@ -358,7 +391,7 @@ STAGES = [
         lesson("leen", 8, "Huroof-e-leen", "Soft letters",
                "Waw and yaa with sukoon after a zabar are said softly.", SAY_SOUND, leen),
         lesson("mashq-3", None, "Mashq", "Practise the stage",
-               "Words from Al-Fatihah and the last surahs, with madd and leen.", SAY_WORD, mashq3, mashq=True),
+               "Words from the Quran with madd and leen.", SAY_WORD, mashq3, mashq=True),
     ]},
     {"id": "sukoon-tashdeed", "title": "Sukoon and Tashdeed", "label": "Stage 4", "lessons": [
         lesson("jazm", 9, "Jazm", "The resting letter",
@@ -368,7 +401,7 @@ STAGES = [
         lesson("tashdeed-sukoon", 11, "Tashdeed with sukoon", "Both together",
                "Words from the Quran with a doubled letter and a resting letter.", SAY_WORD, tashdeed_sukoon),
         lesson("mashq-4", None, "Mashq", "Practise the stage",
-               "Words from the last surahs with jazm and tashdeed.", SAY_WORD, mashq4, mashq=True),
+               "Words from the Quran with jazm and tashdeed.", SAY_WORD, mashq4, mashq=True),
     ]},
     {"id": "tajweed", "title": "Tajweed rules", "label": "Stage 5", "lessons": [
         lesson("izhar", 12, "Izhar", "Noon sakin, said clearly",
@@ -388,7 +421,7 @@ STAGES = [
         lesson("madd", 19, "Madd", "Two, four or six",
                "How long a madd is held depends on what follows it.", SAY_WORD, madd),
         lesson("mashq-5", None, "Mashq", "Practise the stage",
-               "Whole ayahs of Al-Ikhlas and Al-Kawthar.", SAY_AYAH, mashq5, mashq=True),
+               "Longer readings from the Quran, every rule together.", SAY_AYAH, mashq5, mashq=True),
     ]},
 ]
 
@@ -396,9 +429,8 @@ STAGES = [
 def recited_words(scripts, surah, ayah):
     """The ayah's Uthmani words without the Basmala the text prefixes to ayah 1.
 
-    Positions match /rattil/word's word_index. A pause mark the text writes as
-    a word of its own (كَلَّا ۖ) keeps its position, as an empty string here,
-    because the Qari's word list counts it too.
+    A pause mark the text writes as a word of its own (كَلَّا ۖ) keeps its
+    position, as an empty string here.
     """
     words = scripts["surahs"][surah - 1][ayah - 1]["u"].split("|")
     if ayah == 1 and surah not in NO_BASMALA_PREFIX:
@@ -409,15 +441,8 @@ def recited_words(scripts, surah, ayah):
 WAQF = re.compile("[ۖ-ۜ]")
 
 
-def letters(text):
-    return "".join(c for c in text if ("ء" <= c <= "ي" and c != "ـ") or c == "ٱ").replace("ٱ", "ا")
-
-
 def main():
     scripts = json.loads(SCRIPTS.read_text(encoding="utf-8"))
-    timings = {}
-    if len(sys.argv) > 1:
-        timings = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
     ids = set()
     problems = []
     for stage in STAGES:
@@ -442,13 +467,8 @@ def main():
                 # belong to a running ayah, not to a word taken out of it.
                 item["text"] = " ".join(WAQF.sub("", w) for w in run if w)
                 print(item["id"], item["text"])
-                key = f"abdurrahmaan_as_sudais:{ref['surah']}:{ref['ayah']}"
-                if item["audio"] == "word" and key in timings:
-                    qari = [t["word"] for t in timings[key]][ref["word"]:ref["word"] + ref["count"]]
-                    # Compare consonant skeletons: the two texts spell long vowels differently.
-                    skel = lambda s: letters(s).replace("ا", "").replace("ى", "").replace("ي", "").replace("و", "")
-                    if [skel(w) for w in qari] != [skel(w) for w in run]:
-                        problems.append(f"{item['id']}: Qari words {qari} != text {run}")
+    problems += [f"no recording for {i}" for i in sorted(ids - RECORDINGS.keys())]
+    problems += [f"a recording for no item: {i}" for i in sorted(RECORDINGS.keys() - ids)]
     if problems:
         print("\n".join(problems), file=sys.stderr)
         sys.exit(1)
@@ -457,10 +477,11 @@ def main():
         "about": "The Noorani Qaida's lessons, in the order of the book. Built by scripts/build_qaida_content.py; "
                  "edit that, not this file. A Quran item's text is its words in assets/quran/quran_scripts.json "
                  "(Uthmani), without pause marks.",
-        "audioSurahs": sorted(AUDIO_SURAHS),
         "stages": STAGES,
     }
     OUT.write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    sounds = {item: "".join(said for _, said in parts) for item, parts in RECORDINGS.items()}
+    SOUNDS.write_text(json.dumps(sounds, ensure_ascii=False, indent=0) + "\n", encoding="utf-8")
     total = sum(len(les["items"]) for st in STAGES for les in st["lessons"])
     lessons = sum(len(st["lessons"]) for st in STAGES)
     print(f"wrote {OUT.relative_to(ROOT)}: {len(STAGES)} stages, {lessons} lessons, {total} items", file=sys.stderr)

@@ -33,7 +33,7 @@ class NotificationItem {
       title: json['title'] as String,
       message: json['message'] as String,
       type: _typeFromKey(json['type'] as String),
-      dateTime: DateTime.parse(json['dateTime'] as String),
+      dateTime: DateTime.parse(json['dateTime'] as String).toLocal(),
     );
   }
 }

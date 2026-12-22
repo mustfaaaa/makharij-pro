@@ -23,6 +23,10 @@ import 'service_locator.dart';
 /// re-runs the search once, so starting the server, or plugging in adb,
 /// recovers without restarting the app.
 ///
+/// When none answers, the server may only have moved: a home router gave the
+/// laptop another address within half an hour. If this device is on the same
+/// network as an address it knew, it asks the addresses around that one.
+///
 /// Release builds do none of this: they take the --dart-define (or
 /// [_fallback]) and nothing else, so a shipped app can only talk to the server
 /// it was built for.
@@ -62,7 +66,7 @@ class ApiConfig {
   /// The first candidate is the one this device last agreed on, so it gets a
   /// short exclusive try before the rest are raced.
   static const Duration _preferredTimeout = Duration(milliseconds: 700);
-  static const Duration _raceTimeout = Duration(milliseconds: 1500);
+  static const Duration _raceTimeout = Duration(milliseconds: 2500);
 
   /// A failed search is not repeated for this long, so a burst of failing
   /// requests cannot turn into a burst of searches.
@@ -151,8 +155,8 @@ class ApiConfig {
       return true;
     }
 
-    final rest = all.skip(1).toList();
-    if (rest.isEmpty) return false;
+    // The preferred one again as well: on slow Wi-Fi it may only have been late.
+    final rest = all;
     final winner = Completer<String?>();
     var pending = rest.length;
     for (final candidate in rest) {
@@ -162,10 +166,107 @@ class ApiConfig {
         if (pending == 0 && !winner.isCompleted) winner.complete(null);
       }));
     }
-    final found = await winner.future;
+    final found = await winner.future ?? await _findMoved();
     if (found == null) return false;
     await _use(found);
     return true;
+  }
+
+  /// Not looked for more often than this: it asks a whole network.
+  static const Duration _movedEvery = Duration(seconds: 20);
+  static DateTime? _movedLookedAt;
+
+  /// The server at a new address, on the network where it was last known.
+  /// Never on any other network: that takes someone tapping "Find it for me".
+  static Future<String?> _findMoved() async {
+    if (kIsWeb) return null;
+    final last = _movedLookedAt;
+    if (last != null && DateTime.now().difference(last) < _movedEvery) return null;
+    final here = await _networkPrefixes();
+    final near = addressesNear(candidates(), here);
+    if (near.isEmpty) return null;
+    _movedLookedAt = DateTime.now();
+    return firstServerAmong(near);
+  }
+
+  /// The addresses of each network in [here] that one of [known] is on: that
+  /// one itself, which may only have been slow to answer, then the nearest to
+  /// it, as a router mostly hands out one close by.
+  @visibleForTesting
+  static List<String> addressesNear(Iterable<String> known, Set<String> here) {
+    final found = <String>{};
+    for (final address in known) {
+      final parts = (Uri.tryParse(address)?.host ?? '').split('.');
+      final host = parts.length == 4 ? int.tryParse(parts[3]) : null;
+      final prefix = parts.take(3).join('.');
+      if (host == null || !here.contains(prefix)) continue;
+      found.add(address);
+      for (var away = 1; away < 255; away++) {
+        for (final other in [host - away, host + away]) {
+          if (other >= 1 && other <= 254) found.add('http://$prefix.$other:$_port');
+        }
+      }
+    }
+    return found.toList();
+  }
+
+  /// "192.168.1" for each network this device is on.
+  static Future<Set<String>> _networkPrefixes() async {
+    final prefixes = <String>{};
+    try {
+      for (final interface in await NetworkInterface.list(type: InternetAddressType.IPv4)) {
+        for (final address in interface.addresses) {
+          if (address.isLoopback) continue;
+          final parts = address.address.split('.');
+          if (parts.length == 4) prefixes.add('${parts[0]}.${parts[1]}.${parts[2]}');
+        }
+      }
+    } catch (_) {
+      // No list of networks: nowhere to look.
+    }
+    return prefixes;
+  }
+
+  /// The first of [addresses] where a MakharijPro server answers, or null.
+  ///
+  /// They are asked a few more at a time, [every] so often, and each is given
+  /// [patience]: over home Wi-Fi that had been quiet, the laptop's first answer
+  /// took up to 6.2 s (0.04 s from then on), and a search that waited 0.9 s for
+  /// each address went past it.
+  @visibleForTesting
+  static Future<String?> firstServerAmong(
+    List<String> addresses, {
+    Future<bool> Function(String address, Duration patience)? isServer,
+    int together = 32,
+    Duration every = const Duration(milliseconds: 600),
+    Duration patience = const Duration(seconds: 9),
+  }) async {
+    final ask = isServer ?? _isServer;
+    final found = Completer<String?>();
+    final asked = <Future<void>>[];
+    for (var start = 0; start < addresses.length && !found.isCompleted; start += together) {
+      for (final address in addresses.skip(start).take(together)) {
+        asked.add(ask(address, patience).then((ours) {
+          if (ours && !found.isCompleted) found.complete(address);
+        }));
+      }
+      await Future.any([found.future, Future<void>.delayed(every)]);
+    }
+    unawaited(Future.wait(asked).then((_) {
+      if (!found.isCompleted) found.complete(null);
+    }));
+    return found.future;
+  }
+
+  /// Whether what answers at [address] is this app's server, and not some
+  /// other machine that happens to use the same port.
+  static Future<bool> _isServer(String address, Duration patience) async {
+    try {
+      final response = await http.get(Uri.parse('$address/health')).timeout(patience);
+      return response.statusCode == 200 && response.body.contains('"analysis_version"');
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Uses [address] from the next call on, and remembers it as the last one
@@ -177,6 +278,16 @@ class ApiConfig {
       await Services.prefs.setBackendLastGoodUrl(address);
     }
   }
+
+  /// Whether the server answers right now, wherever it is found.
+  static Future<bool> serverAnswers() => isConfigurable
+      ? ensureReachable(force: true)
+      : canReach(_base, timeout: const Duration(seconds: 5));
+
+  /// Whether the address in use is still there, asked patiently: with a
+  /// recording on its way over slow Wi-Fi the answer has taken 3.4 s.
+  static Future<bool> stillThere([String? address]) =>
+      canReach(address ?? _base, timeout: const Duration(seconds: 6));
 
   /// One quick health check. Short timeout: this runs while someone waits.
   static Future<bool> canReach(String candidate, {Duration timeout = const Duration(milliseconds: 1500)}) async {
@@ -194,39 +305,12 @@ class ApiConfig {
   /// address it found, or null.
   static Future<String?> findOnLocalNetwork() async {
     if (!isConfigurable || kIsWeb) return null;
-    final prefixes = <String>{};
-    try {
-      for (final interface in await NetworkInterface.list(type: InternetAddressType.IPv4)) {
-        for (final address in interface.addresses) {
-          if (address.isLoopback) continue;
-          final parts = address.address.split('.');
-          if (parts.length == 4) prefixes.add('${parts[0]}.${parts[1]}.${parts[2]}');
-        }
-      }
-    } catch (_) {
-      return null;
-    }
-
-    for (final prefix in prefixes) {
-      // A phone cannot ask 254 machines one at a time and still feel quick, so
-      // they are asked in batches, each with a short patience.
-      for (var start = 1; start < 255; start += 32) {
-        final batch = <Future<String?>>[];
-        for (var host = start; host < start + 32 && host < 255; host++) {
-          final candidate = 'http://$prefix.$host:8000';
-          batch.add(
-            canReach(candidate, timeout: const Duration(milliseconds: 600))
-                .then((ok) => ok ? candidate : null),
-          );
-        }
-        final found = (await Future.wait(batch)).whereType<String>().firstOrNull;
-        if (found != null) {
-          await setBaseUrl(found);
-          return found;
-        }
-      }
-    }
-    return null;
+    final found = await firstServerAmong([
+      for (final prefix in await _networkPrefixes())
+        for (var host = 1; host < 255; host++) 'http://$prefix.$host:$_port',
+    ]);
+    if (found != null) await setBaseUrl(found);
+    return found;
   }
 
   /// Saves an address typed (or found) on the device and uses it from the next

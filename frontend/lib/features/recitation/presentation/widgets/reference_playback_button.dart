@@ -13,9 +13,9 @@ import '../../../../shared/ui/action_styles.dart';
 /// check rather than take on trust. Paired with "Hear yourself", the screen
 /// stops arguing and simply shows both.
 ///
-/// Reference audio covers 15 surahs (Al-Fatihah and 101-114) -- the recordings
-/// the repository actually holds. Elsewhere the backend returns 404 and this
-/// button quietly removes itself rather than offering something that will fail.
+/// The server holds a few surahs and fetches any other ayah when it is first
+/// asked for. When that fails the button stays and says so: one that vanished
+/// under the finger looked like a fault, and could not be tried again.
 class ReferencePlaybackButton extends StatefulWidget {
   final int surahNumber;
   final int ayahNumber;
@@ -27,8 +27,14 @@ class ReferencePlaybackButton extends StatefulWidget {
     required this.surahNumber,
     required this.ayahNumber,
     required this.wordIndex,
-    this.qariId = 'abdurrahmaan_as_sudais',
+    // Not As-Sudais, whom the Qaida uses: he reads the madd before the next
+    // word's hamza with two counts, as he may, while this app asks for four.
+    this.qariId = 'alafasy',
+    this.fetch,
   });
+
+  /// Gets the clip, or null when it cannot be had. Tests supply their own.
+  final Future<Uint8List?> Function(String path)? fetch;
 
   @override
   State<ReferencePlaybackButton> createState() => _ReferencePlaybackButtonState();
@@ -41,7 +47,7 @@ class _ReferencePlaybackButtonState extends State<ReferencePlaybackButton> {
   Uint8List? _audio;
   bool _loading = false;
   bool _playing = false;
-  bool _unavailable = false;
+  bool _failed = false;
 
   @override
   void dispose() {
@@ -57,15 +63,15 @@ class _ReferencePlaybackButtonState extends State<ReferencePlaybackButton> {
     // for audio the reciter may never ask to hear.
     if (_audio == null) {
       setState(() => _loading = true);
-      final bytes = await _client.getBytes(
+      final bytes = await (widget.fetch ?? _client.getBytes)(
         '/api/v1/rattil/word?surah=${widget.surahNumber}&ayah=${widget.ayahNumber}'
-        '&word_index=${widget.wordIndex}&qari_id=${widget.qariId}',
+        '&word_index=${widget.wordIndex}&index_base=display&qari_id=${widget.qariId}',
       );
       if (!mounted) return;
       setState(() {
         _loading = false;
         _audio = bytes;
-        _unavailable = bytes == null;
+        _failed = bytes == null;
       });
       if (bytes == null) {
         setState(() => _playing = false);
@@ -85,14 +91,21 @@ class _ReferencePlaybackButtonState extends State<ReferencePlaybackButton> {
 
   @override
   Widget build(BuildContext context) {
-    // Once we know there is no reference for this ayah, stop offering it.
-    if (_unavailable) return const SizedBox.shrink();
-
-    final label = _loading ? 'Loading…' : (_playing ? 'Playing…' : 'Hear the Qari');
+    final label = _loading
+        ? 'Loading…'
+        : _playing
+            ? 'Playing…'
+            : _failed
+                ? 'Qari not loaded. Try again'
+                : 'Hear the Qari';
     return TextButton.icon(
       onPressed: _playing || _loading ? null : _play,
       icon: Icon(
-        _playing ? Icons.graphic_eq_rounded : Icons.record_voice_over_outlined,
+        _playing
+            ? Icons.graphic_eq_rounded
+            : _failed
+                ? Icons.refresh_rounded
+                : Icons.record_voice_over_outlined,
         size: 18,
       ),
       label: Text(label),

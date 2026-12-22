@@ -135,7 +135,7 @@ class _RuleDetailsScreenState extends State<RuleDetailsScreen> {
               child: Column(
                 children: [
                   ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 280, maxHeight: 360),
+                    constraints: const BoxConstraints(maxWidth: 360, maxHeight: 470),
                     child: MakhrajHead(
                       scene: scene,
                       counts: scene == MakhrajScene.ghunnah || scene == MakhrajScene.madd ? 2 : null,

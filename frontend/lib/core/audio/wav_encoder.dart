@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 /// Wraps raw PCM samples in a WAV container.
@@ -78,4 +79,30 @@ Uint8List? pcmSlice(
 
   if (end - start < (minLengthSec * kPcmBytesPerSecond).round()) return null;
   return Uint8List.sublistView(pcm, start, end);
+}
+
+/// The same sound at the loudness of the Qari's recordings, to be listened to.
+///
+/// A phone held at reading distance records a voice at a few hundredths of full
+/// scale. Played back beside a Qari it was barely heard. Only for playing: what
+/// is sent to be judged is the recording as it was made.
+///
+/// The loudness is taken from all but the loudest hundredth of the samples, so
+/// that one click does not keep a quiet voice quiet; those few are clipped. A
+/// recording of nothing is not made loud: [mostGain] bounds it.
+Uint8List louder(Uint8List pcm, {double target = 0.7, double mostGain = 24}) {
+  final n = pcm.length ~/ 2;
+  if (n == 0) return pcm;
+  final samples = ByteData.sublistView(pcm);
+  final sizes = List<int>.generate(n, (i) => samples.getInt16(i * 2, Endian.little).abs())..sort();
+  final loud = sizes[((n - 1) * 0.99).floor()];
+  if (loud == 0) return pcm;
+  final gain = math.min(mostGain, target * 32767 / loud);
+  if (gain <= 1) return pcm;
+  final out = ByteData(n * 2);
+  for (var i = 0; i < n; i++) {
+    final value = (samples.getInt16(i * 2, Endian.little) * gain).round().clamp(-32768, 32767);
+    out.setInt16(i * 2, value, Endian.little);
+  }
+  return out.buffer.asUint8List();
 }

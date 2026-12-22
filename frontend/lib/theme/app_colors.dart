@@ -144,9 +144,14 @@ abstract class AppColors {
   //
   // Madd is a red-orange so it cannot be mistaken for bronze ornament; Ghunnah
   // is jade rather than green so it never reads as the brand; Shaddah leans
-  // crimson to stay apart from Madd.
+  // crimson to stay apart from Madd. Ikhfa is violet and Idgham a yellow-green:
+  // both are held with the same hum as Ghunnah, so they must not look like it.
+  // Harakat is the yellow left between Madd and Idgham.
   static Color get ruleMadd => _d ? const Color(0xFFE68A4F) : const Color(0xFFA84E14);
   static Color get ruleGhunnah => _d ? const Color(0xFF4FC3B5) : const Color(0xFF0F6B63);
+  static Color get ruleIkhfa => _d ? const Color(0xFFBBA0F4) : const Color(0xFF6A42B4);
+  static Color get ruleIdgham => _d ? const Color(0xFFA5CF62) : const Color(0xFF4A6E12);
+  static Color get ruleHarakat => _d ? const Color(0xFFF0D25A) : const Color(0xFF7A6200);
   static Color get ruleShaddah => _d ? const Color(0xFFEE7F9C) : const Color(0xFFA3284A);
   static Color get ruleMakhraj => _d ? const Color(0xFF86B4F0) : const Color(0xFF2A5C9E);
   static Color get ruleSkipped => _d ? const Color(0xFF959488) : const Color(0xFF626963);

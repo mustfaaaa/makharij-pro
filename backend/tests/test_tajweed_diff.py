@@ -71,24 +71,24 @@ def test_substituted_letter_is_flagged_as_makhraj():
 
 # Ikhfa: the noon/meem hidden into the next letter (ں / ۾ in the phoneme
 # alphabet). Whether it is missing or said as a plain letter, it is the ikhfa
-# that was not made -- reported under ghunnah, never as a makhraj mistake.
+# that was not made -- reported under its own name, never as a makhraj mistake.
 
-def test_ikhfa_heard_nowhere_is_flagged_as_ghunnah():
+def test_ikhfa_heard_nowhere_is_flagged_as_ikhfa():
     findings = classify("مِن", "مِںںں", "مِ")
-    assert _types(findings) == [tajweed_diff.GHUNNAH]
+    assert _types(findings) == [tajweed_diff.IKHFA]
 
 
-def test_ikhfa_said_as_a_plain_noon_is_flagged_as_ghunnah():
+def test_ikhfa_said_as_a_plain_noon_is_flagged_as_ikhfa():
     # Measured on learner audio: مِن before ش read back as مِن, not مِںںں.
     findings = classify("مِن", "مِںںں", "مِن")
-    assert _types(findings) == [tajweed_diff.GHUNNAH]
+    assert _types(findings) == [tajweed_diff.IKHFA]
     assert "ikhfa" in findings[0].explanation and "“ن”" in findings[0].explanation
 
 
-def test_ikhfa_said_as_a_plain_meem_is_flagged_as_ghunnah():
+def test_ikhfa_said_as_a_plain_meem_is_flagged_as_ikhfa():
     # ۾ is a meem hidden before ب (iqlab here: نۢب), said as a clear meem.
     findings = classify("لَيُنۢبَذَنَّ", "لَيُ۾۾۾بَذَننننَ", "لَيُمبَذَننننَ")
-    assert _types(findings) == [tajweed_diff.GHUNNAH]
+    assert _types(findings) == [tajweed_diff.IKHFA]
 
 
 def test_a_hidden_meem_heard_as_a_noon_stays_makhraj():
@@ -114,10 +114,10 @@ def test_ikhfa_made_as_expected_is_not_flagged():
 DECISION_TABLE = [
     # (word, expected, heard, category or None for "not flagged")
     ("مِن", "مِںںں", "مِں", None),                        # ikhfa made (length is not judged)
-    ("مِن", "مِںںں", "مِ", tajweed_diff.GHUNNAH),          # ikhfa noon heard nowhere
-    ("مِن", "مِںںں", "مِن", tajweed_diff.GHUNNAH),         # ikhfa noon -> plain noon
-    ("أَم بِ", "ءَ۾۾۾بِ", "ءَمبِ", tajweed_diff.GHUNNAH),   # ikhfa meem -> plain meem
-    ("أَم بِ", "ءَ۾۾۾بِ", "ءَبِ", tajweed_diff.GHUNNAH),    # ikhfa meem heard nowhere
+    ("مِن", "مِںںں", "مِ", tajweed_diff.IKHFA),          # ikhfa noon heard nowhere
+    ("مِن", "مِںںں", "مِن", tajweed_diff.IKHFA),         # ikhfa noon -> plain noon
+    ("أَم بِ", "ءَ۾۾۾بِ", "ءَمبِ", tajweed_diff.IKHFA),   # ikhfa meem -> plain meem
+    ("أَم بِ", "ءَ۾۾۾بِ", "ءَبِ", tajweed_diff.IKHFA),    # ikhfa meem heard nowhere
     ("مِن", "مِںںں", "مِم", tajweed_diff.MAKHRAJ),         # ikhfa noon -> meem: another letter
     ("مِن", "مِںںں", "مِل", tajweed_diff.MAKHRAJ),         # ikhfa -> unrelated letter
     ("أَم بِ", "ءَ۾۾۾بِ", "ءَنبِ", tajweed_diff.MAKHRAJ),   # ikhfa meem -> noon: not guessed
@@ -141,9 +141,9 @@ def test_a_garbled_word_with_one_clear_named_rule_keeps_that_rule():
     # Makhraj catch-all.
     findings = classify("ٱلْإِنسَٰنَ", "لءِںںںسَاانَ", "رءِنكُتَ")
     summary = summarize("ٱلْإِنسَٰنَ", findings)
-    assert tajweed_diff.GHUNNAH in _types(findings)
+    assert tajweed_diff.IKHFA in _types(findings)
     assert len(findings) >= tajweed_diff.GARBLED_FINDING_COUNT
-    assert summary.error_type == tajweed_diff.GHUNNAH
+    assert summary.error_type == tajweed_diff.IKHFA
 
 
 def test_other_letter_substitutions_are_still_makhraj():
@@ -218,3 +218,44 @@ def test_onset_tolerance_ignores_a_hamza_that_is_not_opening(monkeypatch):
     monkeypatch.setattr(tajweed_diff, "ONSET_HAMZA_TOLERANT", True)
     # A ء inside the word is not the recording's onset: still judged.
     assert _types(classify("سَأَلَ", "سَءَلَ", "سَلَ", opens_recitation=True)) == ["makhraj"]
+
+
+# Idgham: the noon or tanween before taken into this word's first letter. It is
+# written as a doubled first letter, or as ييي / ووو, and has its own name.
+@pytest.mark.parametrize("word, expected, heard, category", [
+    ("يَقُولُ", "يييَقُۥۥلُ", "يَقُۥۥلُ", tajweed_diff.IDGHAM),        # مَن يَقُولُ
+    ("يَقُولُ", "يييَقُۥۥلُ", "ييَقُۥۥلُ", None),                       # the recogniser's own jitter
+    ("وَلَهُمْ", "وووَلَهُم", "وَلَهُم", tajweed_diff.IDGHAM),
+    ("مِّن", "ممممِ", "مِ", tajweed_diff.IDGHAM),
+    ("رَّبِّهِمْ", "ررَببِهِم", "رَببِهِم", tajweed_diff.IDGHAM),
+    ("رَّبِّهِمْ", "ررَببِهِم", "ررَبِهِم", tajweed_diff.SHADDAH),       # its other shaddah is its own
+    ("إِنَّ", "ءِننننَ", "ءِنَ", tajweed_diff.GHUNNAH),
+    ("ٱلنَّاسِ", "ننننَااسِ", "نَااسِ", tajweed_diff.GHUNNAH),          # al- merged: part of the word
+    ("ٱلرَّحِيمِ", "ررَحِۦۦم", "رَحِۦۦم", tajweed_diff.SHADDAH),
+])
+def test_idgham_is_told_from_ghunnah_and_shaddah(word, expected, heard, category):
+    findings = classify(word, expected, heard)
+    assert _types(findings) == ([category] if category else [])
+    assert category != tajweed_diff.IDGHAM or "idgham" in findings[0].explanation
+
+
+@pytest.mark.parametrize("word, expected, heard", [
+    ("وَلَهُمْ", "وووَلَهُم", "وووَلَهُممممُ"),          # as one was written for a learner who hummed it on purpose
+    ("عَذَابٌ", "عَذَاابُن", "عَذَاابُںںں"),
+    ("عَذَابٌ", "عَذَاابُن", "عَذَاابُممممُن"),
+    ("أَنْعَمْتَ", "ءَنعَمتَ", "ءَںںںعَمتَ"),
+])
+def test_a_hum_on_a_noon_or_meem_that_has_none_is_a_ghunnah_mistake(word, expected, heard):
+    findings = tajweed_diff.classify(word, expected, heard)
+    assert [f.error_type for f in findings] == [tajweed_diff.GHUNNAH]
+    assert "no ghunnah (izhar)" in findings[0].explanation and tajweed_diff.hums_too_much(expected, heard)
+
+
+@pytest.mark.parametrize("word, expected, heard", [
+    ("عَذَابٌ", "عَذَاابُن", "عَذَاابُن"),
+    ("إِنَّمَا", "ءِننننَمَاا", "ءِنَمَاا"),              # too little hum, not too much
+    ("مَن", "مَںںں", "ممممَںںں"),                      # a meem with its vowel
+])
+def test_no_added_hum_is_seen_elsewhere(word, expected, heard):
+    assert not tajweed_diff.hums_too_much(expected, heard)
+    assert not any("izhar" in f.explanation for f in tajweed_diff.classify(word, expected, heard))

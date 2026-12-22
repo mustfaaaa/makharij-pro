@@ -12,7 +12,7 @@ Is folder mein project ke saare datasets hain. Audio par double click karein to 
 | `1_qdat_training` | **QDAT** dataset | 1,505 recordings, 3.9 ghante | Apna CNN model **train** karna |
 | `2_learners_testing` | **RetaSy** Quranic Audio Dataset | 6,828 recordings, 8.7 ghante | App ka **imtihaan** (773 recordings) |
 | `3_qari_recordings` | 3 Qaris ka poora Quran | 18,708 ayaat (3 x 6,236) | App mein sunna aur comparison |
-| `4_noorani_qaida` | Qaida ki Qari recordings | 288 | Qaida mein user ki awaz se comparison |
+| `4_noorani_qaida` | Qaida ki Qari recordings | 347 | Qaida mein user ki awaz se comparison |
 | `5_phonemes_aur_tajweed_table` | Quran-Lab ke phonemes aur Tajweed table | 6,236 ayaat, 77,429 lafz | "Sahi tilawat kaisi honi chahiye" |
 
 **Yaad rakhein:** 1 se training hui, 2 se testing hui. Audio hum ne khud record nahi ki, yeh datasets pehle se bane hue hain.
@@ -85,7 +85,7 @@ Report mein 258 recordings likhi hain (86 ayaat x 3). Baad mein teeno Qaris ka p
 
 ## 4. Noorani Qaida
 
-Har folder ek lesson hai, aur har file ek harf ya lafz, misaal `mufradaat/mufradaat-baa.mp3`. User ki awaz inhi se compare hoti hai (MFCC aur DTW). Is mein koi model train nahi hua.
+Har folder ek lesson hai, aur har file ek harf ya lafz, misaal `mufradaat/mufradaat-baa.mp3`. User ki har awaz ko hamara apna letter model check karta hai; woh model na ho to in recordings se comparison hota hai (MFCC aur DTW). Model kis data par train hua: [ml/qaida/README.md](../ml/qaida/README.md).
 
 ## 5. Phonemes aur Tajweed table
 

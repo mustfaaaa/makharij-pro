@@ -10,6 +10,10 @@ import '../../../theme/app_colors.dart';
 import '../../../theme/app_typography.dart';
 import 'spoken_word.dart';
 
+part 'head_anatomy.dart';
+part 'head_insets.dart';
+part 'head_painter.dart';
+
 /// What the head in profile shows.
 ///
 /// [letter] lights the makhraj of one letter (or cycles through several);
@@ -47,13 +51,15 @@ extension MakhrajSceneCaption on MakhrajScene {
       };
 }
 
-/// A Tajweed diagram of the head in profile, facing left (the way Arabic is
-/// read), with the five areas where letters are made: the jawf (the open
-/// mouth), the throat in three bands, the tongue, the lips and the nose.
+/// The head cut down the middle, facing left (the way Arabic is read), drawn
+/// as an anatomical plate, with the five areas where letters are made: the
+/// jawf (the open mouth), the throat in three bands, the tongue, the lips and
+/// the nose. A round close-up beside it shows the spot itself, larger, or from
+/// an angle the cut cannot show: the roof of the mouth from below, or the lips
+/// from the front.
 ///
-/// It is drawn on the launch screen's geometry (`MakharijLaunch`) and animates
-/// on its own ticker. With animations turned off in the system it shows one
-/// still, representative frame. [counts], for madd and ghunnah, adds a row of
+/// It animates on its own ticker. With animations turned off in the system it
+/// shows one still, representative frame. [counts], for madd and ghunnah, adds a row of
 /// beats that fills as the sound is held; [legend] names the five areas.
 ///
 /// [MakhrajScene.word] says [word] sound by sound and shows the sounds as a
@@ -105,6 +111,7 @@ class _MakhrajHeadState extends State<MakhrajHead> with SingleTickerProviderStat
   /// The sound the drawing is stopped on, when the learner tapped one.
   int? _held;
   bool _slow = false;
+  final _HeadPlates _plates = _HeadPlates();
   double get _speed => _slow ? 0.55 : 1.0;
 
   void _tick(Duration elapsed) {
@@ -223,6 +230,7 @@ class _MakhrajHeadState extends State<MakhrajHead> with SingleTickerProviderStat
     _ticker.dispose();
     _t.dispose();
     _current.dispose();
+    _plates.dispose();
     super.dispose();
   }
 
@@ -237,12 +245,17 @@ class _MakhrajHeadState extends State<MakhrajHead> with SingleTickerProviderStat
       aspectRatio: MakhrajHeadPainter.box.width / MakhrajHeadPainter.box.height,
       child: RepaintBoundary(
         child: CustomPaint(
-          painter: MakhrajHeadPainter(
+          painter: MakhrajHeadPainter._(
             scene: scene,
             makhraj: makhraj,
             time: _t,
             palette: palette,
             still: _still,
+            dark: dark,
+            pixelRatio: MediaQuery.devicePixelRatioOf(context),
+            plates: _plates,
+            // As many to the eye when it plays slowly.
+            steps: _slow ? 45 : 25,
             timeline: timeline,
           ),
         ),
@@ -324,7 +337,7 @@ class _MakhrajHeadState extends State<MakhrajHead> with SingleTickerProviderStat
         // Halfway through a letter's cycle: the tongue (or lip) is at its place.
         MakhrajScene.letter => 1.0,
         MakhrajScene.word => 0,
-        MakhrajScene.qalqalah => 0.25,
+        MakhrajScene.qalqalah => 0.2 * 1.4,
         MakhrajScene.madd => 2,
         MakhrajScene.ghunnah => 0.6,
         MakhrajScene.ikhfa => 1,
@@ -373,9 +386,12 @@ class _SoundRowState extends State<_SoundRow> {
       final key = _keys[widget.current];
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final context = key.currentContext;
-        if (context == null || !mounted) return;
-        Scrollable.ensureVisible(
-          context,
+        final chip = context?.findRenderObject();
+        if (context == null || chip == null || !mounted) return;
+        // This row alone: Scrollable.ensureVisible would move the page it is
+        // on as well, at every sound.
+        Scrollable.of(context).position.ensureVisible(
+          chip,
           alignment: 0.5,
           duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 220),
         );
@@ -482,7 +498,8 @@ class _SoundChip extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(minWidth: 34),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(7, 2, 7, 4),
+              // Room at the top for a zabar over a tall letter.
+              padding: const EdgeInsets.fromLTRB(7, 5, 7, 4),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -493,7 +510,7 @@ class _SoundChip extends StatelessWidget {
                       fontSize: 21,
                       color: sound.unwritten ? AppColors.textMuted : (on ? AppColors.goldInk : AppColors.textPrimary),
                       weight: FontWeight.w700,
-                    ).copyWith(height: 1.45),
+                    ).copyWith(height: 1.75),
                   ),
                   Text(
                     reading.isEmpty ? '·' : reading,
@@ -615,11 +632,6 @@ bool _isHalq(MakhrajArea a) => a == MakhrajArea.halqDeep || a == MakhrajArea.hal
 /// These are a legend's colours, not brand or Tajweed-rule colours: five
 /// areas need five hues that tell apart at a glance, in both themes.
 class MakhrajPalette {
-  final Color skin;
-  final Color line;
-  final double lineOpacity;
-  final double innerOpacity;
-  final double idle;
   final Color jawf;
   final Color halq;
   final Color lisaan;
@@ -628,18 +640,7 @@ class MakhrajPalette {
   final Color spark;
   final Color flow;
   final Color nasalFlow;
-  final Color halqText;
-
-  /// The teeth, and the gums they stand in: not areas of their own, but what
-  /// the tongue and lips press on.
-  final Color tooth;
-  final Color gum;
   const MakhrajPalette({
-    required this.skin,
-    required this.line,
-    required this.lineOpacity,
-    required this.innerOpacity,
-    required this.idle,
     required this.jawf,
     required this.halq,
     required this.lisaan,
@@ -648,9 +649,6 @@ class MakhrajPalette {
     required this.spark,
     required this.flow,
     required this.nasalFlow,
-    required this.halqText,
-    required this.tooth,
-    required this.gum,
   });
 
   Color of(MakhrajArea area) => switch (area) {
@@ -662,11 +660,6 @@ class MakhrajPalette {
       };
 
   static const dark = MakhrajPalette(
-    skin: Color(0x0FFBF7EE),
-    line: Color(0xFFDCD5C6),
-    lineOpacity: 0.7,
-    innerOpacity: 0.35,
-    idle: 0.16,
     jawf: Color(0xFFEFA556),
     halq: Color(0xFFDD6FA2),
     lisaan: Color(0xFF75A3E8),
@@ -675,17 +668,9 @@ class MakhrajPalette {
     spark: Color(0xFFFFF3D1),
     flow: Color(0xFFF4D797),
     nasalFlow: Color(0xFF8FE6D7),
-    halqText: Color(0xFFF6C7DC),
-    tooth: Color(0xFFD9D2C3),
-    gum: Color(0xFFB0646C),
   );
 
   static const light = MakhrajPalette(
-    skin: Color(0xFFF6E7D8),
-    line: Color(0xFF8C6A55),
-    lineOpacity: 0.9,
-    innerOpacity: 0.45,
-    idle: 0.14,
     jawf: Color(0xFFE08E3C),
     halq: Color(0xFFB3477A),
     lisaan: Color(0xFF3A6FB8),
@@ -694,9 +679,6 @@ class MakhrajPalette {
     spark: Color(0xFFFFFBF0),
     flow: Color(0xFFC9852F),
     nasalFlow: Color(0xFF1F8A7E),
-    halqText: Color(0xFF8E2F5C),
-    tooth: Color(0xFFFFFCF6),
-    gum: Color(0xFFE2A097),
   );
 }
 
@@ -731,14 +713,6 @@ Path _svg(String d) {
   }
   return path;
 }
-
-/// The outline of the head, cut where the lips meet: the part above stays
-/// still, the part below goes with the jaw when the mouth opens.
-const String _dHeadUpper = 'M190 382 C190 350 196 322 212 300 C232 272 240 234 232 196 C222 146 180 116 132 118 '
-    'C94 120 70 144 64 176 C62 188 58 196 50 206 C44 214 42 222 48 226 C54 229 60 230 60 236 '
-    'C60 240 56 243 57 247 C57.5 249.5 59.25 250.75 60.75 252';
-const String _dHeadLower = 'M60.75 252 C62.25 253.25 63.5 254.5 63 257 C62 262 57 264 60 270 C64 278 76 280 84 286 '
-    'C96 294 118 296 128 304 C134 312 134 340 132 382';
 
 /// Path data parsed once and built again when a part of it moves.
 class _PathData {
@@ -801,9 +775,6 @@ class _PathData {
   }
 }
 
-final _PathData _headUpperData = _PathData.parse(_dHeadUpper);
-final _PathData _headLowerData = _PathData.parse(_dHeadLower);
-
 /// Where the jaw turns: near the ear, behind the throat.
 const Offset _hinge = Offset(170, 226);
 
@@ -851,48 +822,22 @@ Float64List _jawMatrix(double phi) {
     hx - c * hx + s * hy, hy - s * hx - c * hy, 0, 1,
   ]);
 }
-const String _dNasal = 'M60 222 C80 208 112 202 142 208 C156 211 164 222 162 236';
-const String _dThroat = 'M166 240 C170 262 170 300 168 330 C167 350 166 366 164 382';
-
-/// The roof of the mouth, front to back: the gum ridge behind the upper front
-/// teeth, the hard palate, the soft palate, and the uvula hanging from it.
-const String _dPalate = 'M73.5 240 C76 239.6 78.5 238.6 81 236.6 C86 232.6 94 229.6 106 229 '
-    'C116 228.5 126 229.5 133 232 C140 234.5 147 239 151 246 C152.2 248.4 152.4 250.6 151.6 252.4';
-
-/// [_dPalate] drawn back to front, to close the nasal cavity above it.
-const String _dPalateBack = 'L151.6 252.4 C152.4 250.6 152.2 248.4 151 246 C147 239 140 234.5 133 232 '
-    'C126 229.5 116 228.5 106 229 C94 229.6 86 232.6 81 236.6 C78.5 238.6 76 239.6 73.5 240';
-
-/// The soft palate's upper side: what lifts to close the nose off.
-const String _dVelum = 'M133 230.4 C141 229.8 149 233.4 155 242 C156.4 245 155 250 151.6 252.4';
-const String _dEpiglottis = 'M152.4 300 C154.6 296.4 157.2 293.2 160.2 291.6';
-const String _dGlottis = 'M152.8 348 C156 347 159.6 346 163 345';
 const String _dUpperIncisor = 'M65.6 239 C64.8 243 64.8 247.5 65.4 252.2 C66.4 252.9 67.6 252.9 68.7 252.5 '
     'C70.2 248.5 71.8 244 73.6 240 C71 239.2 68 238.8 65.6 239 Z';
 const String _dLowerIncisor = 'M67.4 267 C66.9 262.5 67.2 258 68 254.6 C68.9 254.1 70 254.1 70.9 254.5 '
     'C71.8 258.5 73 262.8 74.4 267 C72 267.6 69.6 267.6 67.4 267 Z';
-const String _dUpperGum = 'M65.2 240.4 C64.6 236.6 65 233 66.2 230 C69.6 231 73 233.4 76.2 236.4 '
-    'C77.4 237.4 78.2 238.2 78.5 238.6 C76 239.6 75 240 73.6 240 C71 239.2 68 238.8 65.6 239 Z';
-/// The lips in section: each runs from the face's outline back to the front
-/// teeth, and they meet where the outline turns in.
-const String _dUpperLip = 'M60 236 C60 240 56 243 57 247 C57.5 249.5 59.25 250.75 60.75 252 '
-    'C62.4 252.7 63.9 252.6 65.3 251.4 C65 247.6 65 243.6 65.6 239.4 C63.8 238.4 61.8 237.2 60 236 Z';
-const String _dLowerLip = 'M60.75 252 C62.25 253.25 63.5 254.5 63 257 C62 262 57 264 60 270 '
-    'C62.6 270.8 65.6 270.4 67.2 268.2 C66.8 263.6 67.1 259 67.9 255.2 C65.6 254.4 63 253.4 60.75 252 Z';
-const String _dLowerGum ='M66.8 266.2 C66.2 270 66.8 274 68.2 277 C71.2 276 74.2 273 77 270 '
-    'C76 268.8 75.2 267.6 74.4 267 C72 267.6 69.6 267.6 67.4 267 Z';
+/// The voice's way out: up the windpipe between the vocal folds, up the throat
+/// behind the epiglottis, over the tongue and out between the teeth and lips.
+const String _dSound = 'M146 392 C146 372 147 358 147.6 346 C148.4 334 157 326 161 316 C164.4 307 165 296 163.4 283 '
+    'C161.6 266 156 250 146 245 C137 241 124 236 110 236 C98 236 88 240 81 245.4 C75 249.6 70.4 252.4 66 253 L56 253.4 L20 254';
 
-/// The voice's way out: up the throat, over the tongue, between the front
-/// teeth and out through the lips.
-const String _dSound = 'M160 360 C160 330 160 300 160 280 C160 266 156 258 151 255.2 C146 252 140 247 130 242 '
-    'C120 237 100 236 88 239.5 C80 242 74 247 69.8 253.4 L60 253.8 L22 254';
-
-/// Up the throat, behind the soft palate, along the nose and out.
-const String _dNasalRoute = 'M160 360 C160 330 160 300 160 270 C160 252 160 240 152 230 C142 220 122 216 100 216.5 '
-    'C84 217 70 220 56 223 L24 222';
+/// Up the throat, behind the hanging soft palate, along the nose and out of
+/// the nostril.
+const String _dNasalRoute = 'M146 392 C146 372 147 358 147.6 346 C148.4 334 157 326 161 316 C164.4 307 165.4 296 164.6 280 '
+    'C163.6 262 165 246 161 232 C157 219 146 214 130 211.6 C110 208.6 86 211 69 215.6 C58 219 51.6 224 49 231 C46.6 238 41 245 30 251';
 
 /// The narrow stream of ص ز س: over the tongue's tip, out between the teeth.
-const String _dWhistle = 'M94 241.2 C86 240.8 80 241.4 76 244.4 C72.8 247 70.8 251 69.8 253.4 L58 253.8';
+const String _dWhistle = 'M94 238.6 C86 239 80 240.4 76.6 243.6 C73.2 246.8 71 251 69.6 253.2 L56 253.6 L22 254';
 
 /// Tongue shapes, as 17 points: the tip; then five curves (three points each)
 /// along its top, from the tip back to the root; then the last control point
@@ -914,8 +859,20 @@ const Map<String, List<double>> _tonguePoses = {
   // The back of the tongue rises to the soft palate, by the uvula.
   'aqsal_lisan_qaf': [
     74.6, 257.6, 76.5, 253.6, 80.5, 250.6, 87, 249, 95, 247, 105, 245, 117, 243.6, //
-    128.6, 242.6, 138.4, 238.2, 145.4, 239.8, 150.2, 240.6, 153, 257, 152.5, 279, //
+    129, 242.6, 139.4, 234.4, 148.2, 236.6, 154.4, 238.8, 154.6, 257, 152.5, 279, //
     152, 292, 151, 304, 153, 316, 74.8, 260.6,
+  ],
+  // The back of the tongue near the uvula, not touching: غ خ rub there.
+  'adnal_halq': [
+    74.6, 257.6, 76.5, 253.6, 80.5, 250.8, 87, 249.4, 95, 247.8, 105, 246, 117, 245, //
+    130, 244, 142, 240.6, 150.6, 244.6, 157, 247.8, 157.6, 262, 154.6, 279, //
+    152.6, 292, 151, 304, 153, 316, 74.8, 260.6,
+  ],
+  // The root of the tongue drawn back into the throat: ع ح.
+  'wasat_al_halq': [
+    76.2, 258.6, 78, 254.8, 82, 252.4, 88.4, 251.4, 96, 250.2, 106, 249.4, 117.6, 249, //
+    130, 248.8, 141, 251, 147.6, 256.6, 154.6, 262.6, 157.6, 272, 157.6, 284, //
+    157.4, 295, 153.6, 305, 153, 316, 76.4, 261.6,
   ],
   // A little further forward: where the hard palate turns soft.
   'aqsal_lisan_kaf': [
@@ -967,9 +924,9 @@ const Map<String, List<double>> _tonguePoses = {
   ],
   // The tip forward, touching the edges of the upper front teeth.
   'taraf_al_lisan_thdhz': [
-    65.3, 253.5, 66.2, 252.9, 69.4, 253.1, 73.8, 252.4, 84, 250.6, 100, 246.6, 116, 244.6, //
+    63.9, 254.6, 63.7, 253, 67, 252.8, 73.4, 252.2, 83, 250.4, 100, 246.6, 116, 244.6, //
     129, 244.4, 139, 247, 144.6, 252.6, 150.4, 258, 152.6, 266, 152.5, 279, //
-    152, 292, 151, 304, 153, 316, 67.6, 255.9,
+    152, 292, 151, 304, 153, 316, 64.2, 257,
   ],
 };
 
@@ -987,6 +944,38 @@ const Map<String, _Part> _touches = {
   'janib_al_lisan': _Part.molars,
 };
 
+/// Seen better from below than in the cut: the letters of the tongue's sides.
+const Set<String> _roofFirst = {'janib_al_lisan', 'taraf_al_lisan_lam'};
+
+/// The makharij whose tongue tip lies at rest, and so goes down with the jaw.
+const Set<String> _tipAtRest = {'aqsal_lisan_qaf', 'aqsal_lisan_kaf', 'wasat_al_lisan', 'janib_al_lisan', 'adnal_halq', 'wasat_al_halq'};
+
+/// The tongue's shape for [id]'s letters with the jaw [open] so far; for the
+/// [heavy] ones, ص ض ط ظ, its back is raised as well and its middle lies low.
+List<double> _tongueFor(String id, double open, {bool heavy = false}) {
+  final pose = _tonguePoses[id];
+  if (pose == null) return _jawTongue(_restTongue, open);
+  final p = List<double>.of(pose);
+  if (heavy) {
+    const back = <double>[131, 247.4, 139, 240.4, 146.6, 243, 153.4, 245.6, 156.6, 260, 154.4, 279];
+    p.setRange(14, 26, back);
+    p[11] += 3.2;
+    p[13] += 3.4;
+  }
+  if (_tipAtRest.contains(id)) {
+    final phi = -_jawMax * open;
+    // The end of the tip and the line on either side of it turn as one, so
+    // the top stays smooth where the moving part meets the still one.
+    final end = _tongueWeight(p[6]);
+    for (final i in const [0, 2, 4, 8, 6, 32]) {
+      final q = _turn(Offset(p[i], p[i + 1]), phi * (i >= 4 && i <= 8 ? end : _tongueWeight(p[i])));
+      p[i] = q.dx;
+      p[i + 1] = q.dy;
+    }
+  }
+  return p;
+}
+
 Path _tongueLine(List<double> p) => Path()
   ..moveTo(p[0], p[1])
   ..cubicTo(p[2], p[3], p[4], p[5], p[6], p[7])
@@ -995,27 +984,75 @@ Path _tongueLine(List<double> p) => Path()
   ..cubicTo(p[20], p[21], p[22], p[23], p[24], p[25])
   ..cubicTo(p[26], p[27], p[28], p[29], p[30], p[31]);
 
-/// The whole tongue: its top, then along the floor of the mouth and up its
-/// underside to the tip. The floor goes down with the jaw, turned by [phi].
-Path _tongueBody(List<double> p, [double phi = 0]) {
-  Offset f(double x, double y) => _turn(Offset(x, y), phi * _tongueWeight(x));
-  final a = f(139, 315), b1 = f(120, 305), b2 = f(97, 291), b = f(84, 279);
-  final c1 = f(79, 274.5), c2 = f(76, 270), c = f(75.5, 266), d1 = f(75.2, 262);
-  return _tongueLine(p)
-    ..lineTo(a.dx, a.dy)
-    ..cubicTo(b1.dx, b1.dy, b2.dx, b2.dy, b.dx, b.dy)
-    ..cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, c.dx, c.dy)
-    ..cubicTo(d1.dx, d1.dy, p[32], p[33], p[0], p[1])
+/// How thick the tongue is under each joint of its top line, tip to root. It
+/// is drawn as the slim band a learner knows as their tongue, not with all
+/// the muscle that holds it to the jaw, so the lower teeth show beneath it.
+const List<double> _tongueThick = [8.5, 12.5, 14.5, 15];
+
+/// The points [f] of the way through the tongue, from its top line (0) to its
+/// underside (1), from the tip's end back to the root.
+List<Offset> _tongueJoints(List<double> p, double f) {
+  final tip = Offset(p[0], p[1]);
+  return [
+    for (final (k, i) in const [6, 12, 18, 24].indexed)
+      () {
+        final at = Offset(p[i], p[i + 1]);
+        var along = Offset(p[i + 2] - p[i - 2], p[i + 3] - p[i - 1]);
+        along = along / math.max(along.distance, 0.001);
+        // The tip thins towards its end.
+        final thick = k == 0 ? math.min(_tongueThick[0], (at - tip).distance * 0.55) : _tongueThick[k];
+        return at + Offset(-along.dy, along.dx) * (thick * f);
+      }(),
+    Offset(_lerp(p[30], 138, f), _lerp(p[31], 311, f)),
+  ];
+}
+
+/// A smooth line through [points], added to [path], which stands at the first.
+void _through(Path path, List<Offset> points, {Offset? before, Offset? after}) {
+  for (var i = 0; i + 1 < points.length; i++) {
+    final a = i > 0 ? points[i - 1] : (before ?? points[0]), b = points[i], c = points[i + 1];
+    final d = i + 2 < points.length ? points[i + 2] : (after ?? c);
+    final c1 = b + (c - a) / 6, c2 = c - (d - b) / 6;
+    path.cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, c.dx, c.dy);
+  }
+}
+
+/// The whole tongue: its top back to the root, then its underside forward to
+/// the tip.
+Path _tongueBody(List<double> p) {
+  final under = _tongueJoints(p, 1).reversed.toList();
+  final root = under.first, front = under.last, second = under[under.length - 2];
+  final tip = Offset(p[0], p[1]);
+  final path = _tongueLine(p)..cubicTo(p[30] - 2.6, p[31] + 3.2, root.dx + 5, root.dy + 4.6, root.dx, root.dy);
+  _through(path, under, after: tip);
+  final out = front + (front - second) * 0.16;
+  return path
+    ..cubicTo(out.dx, out.dy, p[32], p[33], tip.dx, tip.dy)
     ..close();
+}
+
+/// A line of muscle inside the tongue, [f] of the way through it.
+Path _tongueGrain(List<double> p, double f) {
+  final joints = _tongueJoints(p, f);
+  // From inside the tip, where the lines run together.
+  final points = [Offset.lerp(Offset(p[0], p[1]), joints.first, 0.3)!, ...joints];
+  final path = Path()..moveTo(points.first.dx, points.first.dy);
+  _through(path, points);
+  return path;
 }
 
 List<double> _lerpPose(List<double> a, List<double> b, double t) => [for (var i = 0; i < a.length; i++) a[i] + (b[i] - a[i]) * t];
 
-class _Dot {
+/// The spot a letter is made at, lit by [amount]; [hit] is the moment of
+/// touching, fading.
+class _Spot {
   final Offset at;
-  final double radius;
-  final double opacity;
-  const _Dot(this.at, this.radius, this.opacity);
+  final MakhrajArea area;
+  final Color colour;
+  final double amount;
+  final double hit;
+  final bool withTeeth;
+  const _Spot(this.at, this.area, this.colour, this.amount, this.hit, {this.withTeeth = false});
 }
 
 class _Ring {
@@ -1033,66 +1070,88 @@ class _Flow {
   final double amount;
   final Color colour;
   const _Flow(this.route, this.count, this.speed, this.amount, this.colour);
+
+  static final Map<ui.PathMetric, Path> _paths = {};
+  Path get path => _paths[route] ??= route.extractPath(0, route.length);
+
+  /// Points along the route, one for each of its units, measured once.
+  static final Map<ui.PathMetric, List<Offset>> _points = {};
+
+  /// The place [d] along the route.
+  Offset at(double d) {
+    final points = _points[route] ??= [for (var i = 0; i <= route.length.ceil(); i++) route.getTangentForOffset(math.min(i.toDouble(), route.length))!.position];
+    final i = d.clamp(0.0, points.length - 1.001);
+    return Offset.lerp(points[i.floor()], points[i.floor() + 1], i - i.floorToDouble())!;
+  }
 }
 
+/// Words on the drawing, [size] screen pixels high whatever the zoom.
 class _Text {
   final String text;
   final Offset at;
   final double size;
   final double opacity;
   final Color colour;
-  final bool arabic;
-  const _Text(this.text, this.at, this.size, this.opacity, this.colour, {this.arabic = true});
+  const _Text(this.text, this.at, this.size, this.opacity, this.colour);
 }
 
-/// The name of the spot a letter is made at, written above it with a line
-/// down to it -- or, for the throat, beside it with a line across.
+/// The name of the spot, or of what is happening, under the close-up.
 class _Label {
   final String text;
-  final Offset point;
   final Color colour;
   final double opacity;
-  final bool side;
-  const _Label(this.text, this.point, this.colour, this.opacity, {this.side = false});
-
-  _Label fade(double by) => _Label(text, point, colour, opacity * by, side: side);
+  const _Label(this.text, this.colour, this.opacity);
 }
 
 /// Everything that changes from frame to frame.
 class _Frame {
   final Map<MakhrajArea, double> lit = {};
   final Map<MakhrajArea, double> glow = {};
-  double lipClose = 0;
   bool lowerLipOnly = false;
 
-  /// How far the lower lip has risen to the upper front teeth, for ف.
-  double lowerLipUp = 0;
+  /// The tongue's shape, moved [tongueDy] by a qalqalah's bounce.
+  List<double>? shape;
   double tongueDy = 0;
 
-  /// The tongue's shape is [_restTongue] moved [contact] of the way to [pose].
-  List<double>? pose;
-  double contact = 0;
-
-  /// The tongue's shape outright, when a word scene has worked it out.
-  List<double>? shape;
-
-  /// How far the mouth is open, 0..1: the jaw, the lower lip and teeth and
-  /// the floor of the mouth turn down together.
+  // As in [_Stance].
   double jaw = 0;
-
-  /// The lips pushed forward and rounded, for و and pesh.
+  double lipClose = 0;
+  double lipPart = 0;
+  double lowerLipUp = 0;
   double round = 0;
+  double velum = 0;
+  double folds = 0.1;
+  double squeeze = 0;
   final Map<_Part, double> touched = {};
   Color? touchColour;
-  final List<_Dot> dots = [];
+  final List<_Spot> spots = [];
   final List<_Ring> rings = [];
   final List<_Flow> flows = [];
   final List<_Text> texts = [];
-  (Offset, Offset, Color)? leader;
+  _Inset? inset;
   _Label? label;
 
   /// The label going as [label] comes, in a word scene.
   _Label? fading;
+
+  _Stance get stance {
+    var tongue = shape ?? _jawTongue(_restTongue, jaw);
+    if (tongueDy != 0) {
+      // The root stays where it is held.
+      tongue = [for (var i = 0; i < tongue.length; i++) i.isOdd && i < 26 || i == 33 ? tongue[i] + tongueDy : tongue[i]];
+    }
+    return _Stance(
+      tongue: tongue,
+      jaw: jaw,
+      lipClose: lipClose,
+      lipPart: lipPart,
+      lowerLipUp: lowerLipUp,
+      round: round,
+      velum: velum,
+      folds: folds,
+      squeeze: squeeze,
+    );
+  }
 }
 
 double _seg(double t, double start, double dur) => ((t - start) / dur).clamp(0.0, 1.0);
@@ -1110,6 +1169,10 @@ class _Target {
   final double lipClose;
   final double lowerLipUp;
   final double round;
+  final double lipPart;
+  final double velum;
+  final double folds;
+  final double squeeze;
   final MakhrajArea? area;
   final double lit;
   final _Part? part;
@@ -1118,8 +1181,11 @@ class _Target {
   final Offset? point;
   final bool ring;
   final String? label;
-  final Offset? labelPoint;
-  final bool side;
+
+  /// What the close-up shows, and where.
+  final _InsetKind view;
+  final Offset viewAt;
+  final String id;
 
   /// The air: out through the mouth, through the narrow gap of ص ز س, and
   /// through the nose.
@@ -1133,14 +1199,19 @@ class _Target {
     this.lipClose = 0,
     this.lowerLipUp = 0,
     this.round = 0,
+    this.lipPart = 0,
+    this.velum = 0,
+    this.folds = 0.1,
+    this.squeeze = 0,
     this.area,
     this.lit = 0,
     this.part,
     this.point,
     this.ring = false,
     this.label,
-    this.labelPoint,
-    this.side = false,
+    this.view = _InsetKind.lips,
+    this.viewAt = MakhrajHeadPainter._lipsPoint,
+    this.id = '',
     this.sound = 0,
     this.whistle = 0,
     this.nasal = 0,
@@ -1221,9 +1292,6 @@ class WordTimeline {
     return 0;
   }
 
-  static const Offset _mouthAir = Offset(98, 239);
-  static const Offset _nose = Offset(104, 214);
-
   /// How open the mouth is while each makhraj's letter is made.
   static const Map<String, double> _jawFor = {
     'aqsal_halq': 0.3,
@@ -1244,50 +1312,64 @@ class WordTimeline {
   /// Letters said with breath running through them.
   static const String _breathy = 'هحخثشف';
 
+  /// Letters said without the voice (hams), the vocal folds apart.
+  static const String _whispered = 'فحثهشخصسكت';
+
+  /// The letters of itbaq: the back of the tongue raised towards the palate.
+  static const String _heavy = 'صضطظ';
+
+  static double _foldsFor(String letter) => letter == 'ء' ? 1 : _whispered.contains(letter) ? 0.1 : 0.82;
+
   static _Target _consonantTarget(Sound s) {
     final m = makharij[s.makhraj]!;
     final nasal = s.nasal == Nasal.none ? 0.0 : 1.0;
     if (s.nasal == Nasal.ikhfa) {
       // The tongue goes most of the way to the next letter's place, without
       // closing; the noon's sound is held in the nose.
-      final pose = _tonguePoses[s.hiddenIn] ?? _tonguePoses['taraf_al_lisan_noon']!;
+      final pose = _tongueFor(s.hiddenIn ?? 'taraf_al_lisan_noon', 0.2);
+      final near = makharij[s.hiddenIn]?.point;
       return _Target(
         tongue: _lerpPose(_jawTongue(_restTongue, 0.2), pose, 0.62),
         jaw: 0.2,
+        lipPart: 1,
         lowerLipUp: s.hiddenIn == 'batn_ush_shafah' ? 0.55 : 0,
+        folds: 0.82,
         area: MakhrajArea.khayshum,
         lit: 0.85,
-        point: _nose,
-        label: 'Nose: the noon is hidden',
-        labelPoint: _nose,
+        label: 'Hidden in the nose, not touching',
+        view: _InsetKind.zoom,
+        viewAt: near ?? MakhrajHeadPainter._noonPoint,
         nasal: 1,
       );
     }
+    final folds = _foldsFor(s.letter);
     if (m.id == 'ash_shafatain') {
-      final lips = MakhrajHeadPainter._lipsPoint;
+      const lips = MakhrajHeadPainter._lipsPoint;
       if (s.letter == 'و') {
         return _Target(
           tongue: _jawTongue(_lerpPose(_restTongue, _tonguePoses['aqsal_lisan_qaf']!, 0.35), 0.15),
           jaw: 0.15,
-          lipClose: 0.45,
           round: 1,
+          velum: nasal > 0 ? 0 : 1,
+          folds: folds,
           area: MakhrajArea.shafatain,
           lit: 0.9,
-          point: lips,
+          point: const Offset(52.6, 251.6),
           ring: true,
           label: 'Both lips, rounded',
-          labelPoint: lips,
           nasal: nasal,
+          sound: 0.4,
         );
       }
       return _Target(
         lipClose: 1,
+        velum: s.letter == 'م' || nasal > 0 ? 0 : 1,
+        folds: folds,
         area: MakhrajArea.shafatain,
         lit: 0.95,
         point: lips,
         ring: true,
         label: s.nasal == Nasal.ghunnah ? 'Lips closed, sound in the nose' : 'Both lips closed',
-        labelPoint: lips,
         nasal: nasal,
       );
     }
@@ -1295,30 +1377,40 @@ class WordTimeline {
       return _Target(
         tongue: _jawTongue(_restTongue, 0.06),
         jaw: 0.06,
+        lipPart: 1,
         lowerLipUp: 1,
+        velum: 1,
+        folds: folds,
         area: MakhrajArea.shafatain,
-        lit: 0.9,
+        lit: 0.6,
         part: _Part.upperTooth,
         point: m.point,
         ring: true,
         label: m.part,
-        labelPoint: m.point,
+        view: _InsetKind.zoom,
+        viewAt: m.point!,
+        id: m.id,
         sound: 0.3,
       );
     }
     final jaw = _jawFor[m.id] ?? 0.15;
     return _Target(
-      tongue: _tonguePoses[m.id] ?? _jawTongue(_restTongue, jaw),
+      tongue: _tongueFor(m.id, jaw, heavy: _heavy.contains(s.letter)),
       jaw: jaw,
+      lipPart: 1,
+      velum: s.letter == 'ن' || nasal > 0 ? 0 : 1,
+      folds: folds,
+      squeeze: m.id == 'wasat_al_halq' ? 1 : 0,
       area: m.area,
       // The whole tongue lit as brightly as the spot would hide the spot.
-      lit: m.area == MakhrajArea.lisaan ? 0.32 : 0.9,
+      lit: m.area == MakhrajArea.lisaan ? 0.14 : 0.85,
       part: _touches[m.id],
       point: m.point,
       ring: true,
       label: m.part,
-      labelPoint: m.point,
-      side: _isHalq(m.area),
+      view: _roofFirst.contains(m.id) ? _InsetKind.roof : _InsetKind.zoom,
+      viewAt: m.point ?? MakhrajHeadPainter._lipsPoint,
+      id: m.id,
       whistle: m.id == 'taraf_al_lisan_szs' ? 1 : 0,
       sound: _breathy.contains(s.letter) ? 0.3 : 0,
       nasal: nasal,
@@ -1336,7 +1428,9 @@ class WordTimeline {
           area: MakhrajArea.jawf,
           lit: 0.85,
           label: '${long ? 'Madd' : 'Zabar'}: mouth open$counts',
-          labelPoint: _mouthAir,
+          lipPart: 1,
+          velum: 1,
+          folds: 0.82,
           sound: 1,
         ),
       // Zer: the jaw half open, the middle of the tongue raised.
@@ -1346,7 +1440,9 @@ class WordTimeline {
           area: MakhrajArea.jawf,
           lit: 0.85,
           label: '${long ? 'Madd' : 'Zer'}: jaw half open$counts',
-          labelPoint: _mouthAir,
+          lipPart: 1,
+          velum: 1,
+          folds: 0.82,
           sound: 1,
         ),
       // Pesh: the lips round and push forward, the back of the tongue raised.
@@ -1357,817 +1453,11 @@ class WordTimeline {
           area: MakhrajArea.jawf,
           lit: 0.85,
           label: '${long ? 'Madd' : 'Pesh'}: lips round$counts',
-          labelPoint: _mouthAir,
+          lipPart: 1,
+          velum: 1,
+          folds: 0.82,
           sound: 1,
         ),
     };
   }
-}
-
-class MakhrajHeadPainter extends CustomPainter {
-  final MakhrajScene scene;
-  final List<Makhraj> makhraj;
-  final ValueListenable<double> time;
-  final MakhrajPalette palette;
-  final bool still;
-
-  /// The word [MakhrajScene.word] says.
-  final WordTimeline? timeline;
-
-  MakhrajHeadPainter({
-    required this.scene,
-    required this.makhraj,
-    required this.time,
-    required this.palette,
-    required this.still,
-    this.timeline,
-  }) : super(repaint: time);
-
-  /// The design box the geometry is drawn in.
-  static const Rect box = Rect.fromLTWH(14, 110, 236, 266);
-
-  /// The mouth and upper throat, at [box]'s proportions: a letter made there
-  /// is shown closer, where its point is not lost in the whole head.
-  static const Rect mouth = Rect.fromLTWH(26, 150, 168, 189.4);
-
-  /// The lips, the front teeth and the gums behind them, closer still: the
-  /// letters of the tongue's tip and of the lips differ by a tooth's width.
-  static const Rect front = Rect.fromLTWH(34, 196, 92, 103.7);
-
-  /// A word: the lips, the mouth and the throat down to the voice box, which
-  /// a word moves through from one sound to the next.
-  static const Rect word = Rect.fromLTWH(30, 194, 148, 166.8);
-
-  static const Set<String> _frontMakharij = {
-    'taraf_al_lisan_lam',
-    'taraf_al_lisan_noon',
-    'taraf_al_lisan_reh',
-    'taraf_al_lisan_tdt',
-    'taraf_al_lisan_szs',
-    'taraf_al_lisan_thdhz',
-    'batn_ush_shafah',
-    'ash_shafatain',
-  };
-
-  Rect get _view {
-    if (scene == MakhrajScene.word && timeline != null) return word;
-    if (scene != MakhrajScene.letter || makhraj.isEmpty) return box;
-    if (makhraj.any((m) => m.area == MakhrajArea.halqDeep || m.area == MakhrajArea.jawf)) return box;
-    if (makhraj.every((m) => _frontMakharij.contains(m.id))) return front;
-    return mouth;
-  }
-
-  static final Path _head = _headUpperData.build()..addPath(_headLowerData.build(), Offset.zero);
-  static final Path _skin = _skinPath(0);
-
-  /// The face filled in, with the lower outline turned by [phi].
-  static Path _skinPath(double phi) {
-    final path = _headUpperData.build();
-    _headLowerData.addTo(path, map: phi == 0 ? null : (p) => _turn(p, phi * _chinWeight(p.dx)), join: true);
-    return path..close();
-  }
-
-  /// The mouth's open space, down into the tongue, with its floor and the
-  /// gap between the lips turned down by [phi]: the tongue is cut out of it
-  /// each frame, so what is left is the air above it, however it moves.
-  static Path _cavityPath(double phi) {
-    final path = _palateData.build();
-    Offset j(double x, double y, [double w = 1]) => _turn(Offset(x, y), phi * w);
-    for (final p in [
-      j(152.6, 282, 0), j(140, 290, 0.1), j(110, 276, 0.6), j(84, 266), j(74, 261), //
-      j(70.9, 254.5), j(68.0, 254.7), j(66.9, 255.0), j(63.2, 253.5), j(60.75, 252.05),
-      // The upper lip's inside and the upper front teeth, which stay put.
-      const Offset(60.75, 251.95), const Offset(62.6, 252.5), const Offset(65.3, 251.4),
-      const Offset(66.4, 252.9), const Offset(68.7, 252.5),
-    ]) {
-      path.lineTo(p.dx, p.dy);
-    }
-    return path..close();
-  }
-
-  static final _PathData _palateData = _PathData.parse(_dPalate);
-  static final Path _palate = _svg(_dPalate);
-  static final Path _velum = _svg(_dVelum);
-  static final Path _nasal = _svg(_dNasal);
-  static final Path _throat = _svg(_dThroat);
-  static final Path _epiglottis = _svg(_dEpiglottis);
-  static final Path _glottis = _svg(_dGlottis);
-  static final Path _upperIncisor = _svg(_dUpperIncisor);
-  static final Path _lowerIncisor = _svg(_dLowerIncisor);
-  static final Path _upperGum = _svg(_dUpperGum);
-  static final Path _lowerGum = _svg(_dLowerGum);
-
-  /// The upper back teeth. They are at the sides of the mouth, not on the
-  /// middle line the rest is cut along, so they are drawn faint.
-  static final Path _molars = () {
-    final path = Path();
-    for (final x in const [93.0, 105.5, 118.0]) {
-      path.addPath(
-        _svg('M$x 235.5 C${x - 0.5} 238 $x 240.6 ${x + 2} 241.2 C${x + 4} 241.6 ${x + 7} 241.6 ${x + 9} 241.2 '
-            'C${x + 11} 240.6 ${x + 11.5} 238 ${x + 11} 235.5 C${x + 7.5} 234.6 ${x + 3.5} 234.6 $x 235.5 Z'),
-        Offset.zero,
-      );
-    }
-    return path;
-  }();
-  static final Path _khayshum = _svg('$_dNasal L157 244 $_dPalateBack L66 232 Z');
-
-  static final Path _cavity = _cavityPath(0);
-  static final Path _halq = _svg('$_dThroat L150 382 L153 316 C151 304 152 292 152.5 279 C152.6 268 154.4 260 156.6 254 Z');
-  static final Path _restLine = _tongueLine(_restTongue);
-  static final Path _restBody = _tongueBody(_restTongue);
-  static final Path _jawfAtRest = Path.combine(PathOperation.difference, _cavity, _restBody);
-  static final ui.PathMetric _soundRoute = _svg(_dSound).computeMetrics().first;
-  static final ui.PathMetric _nasalRoute = _svg(_dNasalRoute).computeMetrics().first;
-  static final ui.PathMetric _whistleRoute = _svg(_dWhistle).computeMetrics().first;
-  static const Map<MakhrajArea, Rect> _halqBands = {
-    MakhrajArea.halqNear: Rect.fromLTRB(130, 228, 190, 292),
-    MakhrajArea.halqMiddle: Rect.fromLTRB(130, 292, 190, 336),
-    MakhrajArea.halqDeep: Rect.fromLTRB(130, 336, 190, 392),
-  };
-
-  /// The throat cut into its three bands as paths of their own, so a band's
-  /// glow can spread past its edge instead of being cut square by a clip.
-  static final Map<MakhrajArea, Path> _halqBandPaths = {
-    for (final band in _halqBands.entries)
-      band.key: Path.combine(PathOperation.intersect, _halq, Path()..addRect(band.value)),
-  };
-  static final Path _upperLip = _svg(_dUpperLip);
-  static final Path _lowerLip = _svg(_dLowerLip);
-  static const Offset _letterSlot = Offset(38, 150);
-  static const Offset _noonPoint = Offset(75, 240);
-  static const Offset _lipsPoint = Offset(61.4, 252.6);
-
-  /// Qalqalah's five letters, where each bounces, and the tongue shape it
-  /// bounces from (none for ب, which is the lips).
-  static const List<(String, Offset, String?)> _qalqalah = [
-    ('ق', Offset(145.4, 239.4), 'aqsal_lisan_qaf'),
-    ('ط', Offset(72.7, 241.6), 'taraf_al_lisan_tdt'),
-    ('ب', Offset(61.4, 252.6), null),
-    ('ج', Offset(108, 229.4), 'wasat_al_lisan'),
-    ('د', Offset(72.7, 241.6), 'taraf_al_lisan_tdt'),
-  ];
-
-  static const List<MakhrajArea> _areaCycle = [
-    MakhrajArea.shafatain,
-    MakhrajArea.lisaan,
-    MakhrajArea.jawf,
-    MakhrajArea.khayshum,
-    MakhrajArea.halqNear,
-    MakhrajArea.halqMiddle,
-    MakhrajArea.halqDeep,
-  ];
-  static const double _areaStart = 0.6;
-  static const double _areaPeriod = 1.1;
-  static const double _qalqalahPeriod = 1.2;
-  static const double _letterPeriod = 2.0;
-  static const double _letterHold = 4.0;
-
-  /// The part of a letter's cycle the tongue (or lip) takes to reach its place.
-  static const double _reach = 0.22;
-  static const double _countLead = 0.4;
-
-  /// The area [MakhrajScene.areas] is lighting at [t], for the legend.
-  static MakhrajArea? currentArea(double t) {
-    if (t < _areaStart) return null;
-    return _areaCycle[((t - _areaStart) / _areaPeriod).floor() % _areaCycle.length];
-  }
-
-  static double _countDuration(MakhrajScene scene) => scene == MakhrajScene.ghunnah ? 0.8 : 0.55;
-  static double _countCycle(MakhrajScene scene, int counts) => _countLead + counts * _countDuration(scene) + 1.1;
-
-  /// How far beat [i] of [counts] has filled at [t], 0..1, for the count row.
-  static double countFill(MakhrajScene scene, int counts, double t, int i) {
-    final dur = _countDuration(scene);
-    final f = t % _countCycle(scene, counts);
-    return _seg(f, _countLead + i * dur, dur);
-  }
-
-  // Paints are made once; only colours change per frame.
-  final Paint _fill = Paint();
-  final Paint _glow = Paint();
-  final Paint _stroke = Paint()
-    ..style = PaintingStyle.stroke
-    ..strokeCap = StrokeCap.round
-    ..strokeJoin = StrokeJoin.round;
-  final Map<String, TextPainter> _textCache = {};
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final t = time.value;
-    final f = _frame(t);
-    final view = _view;
-    final k = math.min(size.width / view.width, size.height / view.height);
-    // Closer views keep lines and marks near the size they are in the whole
-    // head, rather than growing with the zoom.
-    final zoom = box.width / view.width;
-    final lw = 1 / math.pow(zoom, 0.7);
-    final mark = 1 / math.pow(zoom, 0.6);
-    canvas.save();
-    canvas.translate((size.width - view.width * k) / 2, (size.height - view.height * k) / 2);
-    canvas.scale(k);
-    canvas.translate(-view.left, -view.top);
-    // A close-up is a crop of the head: rounded, like a tile, rather than cut square.
-    canvas.clipRRect(RRect.fromRectAndRadius(view, Radius.circular(view == box ? 0 : 10 * view.width / mouth.width)));
-
-    // The jaw: everything below the lips turns down about the hinge.
-    final phi = -_jawMax * f.jaw.clamp(0.0, 1.0);
-    final open = phi.abs() > 1e-4;
-    final jawTurn = open ? _jawMatrix(phi) : null;
-
-    _fill.color = palette.skin;
-    canvas.drawPath(open ? _skinPath(phi) : _skin, _fill);
-
-    final pose = f.pose;
-    final tongue = f.shape ?? (pose != null && f.contact > 0.001 ? _lerpPose(_restTongue, pose, f.contact.clamp(0.0, 1.0)) : null);
-    final moved = tongue != null;
-    final shift = Offset(0, f.tongueDy);
-    var tongueBody = tongue != null ? _tongueBody(tongue, open ? phi : 0) : _restBody;
-    var tongueLine = tongue != null ? _tongueLine(tongue) : _restLine;
-    if (f.tongueDy != 0) {
-      tongueBody = tongueBody.shift(shift);
-      tongueLine = tongueLine.shift(shift);
-    }
-    final jawf = moved || f.tongueDy != 0 || open
-        ? Path.combine(PathOperation.difference, open ? _cavityPath(phi) : _cavity, tongueBody)
-        : _jawfAtRest;
-
-    _region(canvas, _khayshum, MakhrajArea.khayshum, f);
-    _region(canvas, jawf, MakhrajArea.jawf, f);
-    for (final band in _halqBandPaths.entries) {
-      _region(canvas, band.value, band.key, f);
-    }
-    _region(canvas, tongueBody, MakhrajArea.lisaan, f);
-    _line(canvas, tongueLine, palette.innerOpacity + 0.15, 1.2 * lw);
-
-    final touch = f.touchColour ?? palette.lisaan;
-    _tooth(canvas, _molars, f.touched[_Part.molars] ?? 0, touch, lw, faint: true);
-    _gum(canvas, _upperGum, f.touched[_Part.gum] ?? 0, touch, lw);
-    _gum(canvas, jawTurn == null ? _lowerGum : _lowerGum.transform(jawTurn), 0, touch, lw);
-    _lips(canvas, f, jawTurn);
-    // The front teeth over the lips: for ف the upper teeth rest on the lower lip.
-    _tooth(canvas, _upperIncisor, f.touched[_Part.upperTooth] ?? 0, touch, lw);
-    _tooth(canvas, jawTurn == null ? _lowerIncisor : _lowerIncisor.transform(jawTurn), f.touched[_Part.lowerTooth] ?? 0, touch, lw);
-
-    final head = open
-        ? (_headUpperData.build()..addPath(_headLowerData.build(map: (p) => _turn(p, phi * _chinWeight(p.dx))), Offset.zero))
-        : _head;
-    _line(canvas, head, palette.lineOpacity, 1.4 * lw);
-    for (final p in [_palate, _nasal, _throat]) {
-      _line(canvas, p, palette.innerOpacity, 1.1 * lw);
-    }
-    for (final p in [_velum, _epiglottis, _glottis]) {
-      _line(canvas, p, palette.innerOpacity * 0.8, 0.9 * lw);
-    }
-
-    for (final flow in f.flows) {
-      _drawFlow(canvas, flow, t, lw, mark);
-    }
-    for (final ring in f.rings) {
-      if (ring.opacity <= 0.01) continue;
-      _stroke
-        ..color = (ring.colour ?? palette.flow).withValues(alpha: ring.opacity.clamp(0.0, 1.0))
-        ..strokeWidth = 1.2 * lw
-        ..maskFilter = null;
-      canvas.drawCircle(ring.at, ring.radius * mark, _stroke);
-    }
-    for (final dot in f.dots) {
-      if (dot.opacity <= 0.01) continue;
-      _glow
-        ..color = palette.flow.withValues(alpha: (0.85 * dot.opacity).clamp(0.0, 1.0))
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 4 * mark);
-      canvas.drawCircle(dot.at, dot.radius * 2.3 * mark, _glow);
-      _fill.color = palette.spark.withValues(alpha: dot.opacity.clamp(0.0, 1.0));
-      canvas.drawCircle(dot.at, dot.radius * mark, _fill);
-    }
-    final leader = f.leader;
-    if (leader != null) {
-      _stroke
-        ..color = leader.$3.withValues(alpha: 0.7)
-        ..strokeWidth = 0.8 * lw
-        ..maskFilter = null;
-      canvas.drawLine(leader.$1, leader.$2, _stroke);
-    }
-    for (final text in f.texts) {
-      if (text.opacity > 0.02) _paintText(canvas, text);
-    }
-    for (final label in [f.fading, f.label]) {
-      if (label != null && view != box && label.opacity > 0.02) _paintLabel(canvas, label, view, k, lw, mark);
-    }
-    canvas.restore();
-  }
-
-  void _region(Canvas canvas, Path path, MakhrajArea area, _Frame f) {
-    final colour = palette.of(area);
-    final a = (f.lit[area] ?? 0).clamp(0.0, 1.0);
-    final g = (f.glow[area] ?? 0).clamp(0.0, 1.0);
-    if (g > 0.01) {
-      _glow
-        ..color = colour.withValues(alpha: 0.9 * g)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4);
-      canvas.drawPath(path, _glow);
-    }
-    _fill.color = colour.withValues(alpha: palette.idle + (0.9 - palette.idle) * a);
-    canvas.drawPath(path, _fill);
-  }
-
-  void _tooth(Canvas canvas, Path path, double lit, Color colour, double lw, {bool faint = false}) {
-    final base = faint ? 0.55 : 1.0;
-    _fill.color = palette.tooth.withValues(alpha: base);
-    canvas.drawPath(path, _fill);
-    if (lit > 0.01) {
-      _fill.color = colour.withValues(alpha: (0.38 * lit * base).clamp(0.0, 1.0));
-      canvas.drawPath(path, _fill);
-    }
-    _stroke
-      ..color = palette.line.withValues(alpha: (palette.innerOpacity + 0.25) * base)
-      ..strokeWidth = 0.7 * lw
-      ..maskFilter = null;
-    canvas.drawPath(path, _stroke);
-  }
-
-  void _gum(Canvas canvas, Path path, double lit, Color colour, double lw) {
-    _fill.color = palette.gum.withValues(alpha: 0.6);
-    canvas.drawPath(path, _fill);
-    if (lit > 0.01) {
-      _fill.color = colour.withValues(alpha: (0.6 * lit).clamp(0.0, 1.0));
-      canvas.drawPath(path, _fill);
-    }
-  }
-
-  void _lips(Canvas canvas, _Frame f, Float64List? jawTurn) {
-    final colour = palette.shafatain;
-    final a = (f.lit[MakhrajArea.shafatain] ?? 0).clamp(0.0, 1.0);
-    final g = (f.glow[MakhrajArea.shafatain] ?? 0).clamp(0.0, 1.0);
-    final base = palette.idle * 2;
-    final c = f.lipClose.clamp(0.0, 1.0);
-    final up = f.lowerLipUp.clamp(0.0, 1.0);
-    final r = f.round.clamp(0.0, 1.0);
-    // For ب م the lips press together; for ف the lower lip rises and tucks
-    // under the upper front teeth, and the upper lip lifts out of its way;
-    // for و and pesh both push forward and round. The lower lip goes with
-    // the jaw.
-    final upper = Offset(-1.6 * r, 0.7 * c - 1.2 * up + 0.5 * r);
-    final lower = Offset(1.4 * up - 1.6 * r, -0.9 * c - 2.4 * up - 0.6 * r);
-    final lowerLip = jawTurn == null ? _lowerLip : _lowerLip.transform(jawTurn);
-    for (final (path, shift, isLower) in [(_upperLip, upper, false), (lowerLip, lower, true)]) {
-      final on = !f.lowerLipOnly || isLower;
-      final lip = shift == Offset.zero ? path : path.shift(shift);
-      if (on && g > 0.01) {
-        _glow
-          ..color = colour.withValues(alpha: 0.9 * g)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4);
-        canvas.drawPath(lip, _glow);
-      }
-      _fill.color = colour.withValues(alpha: base + (0.95 - base) * (on ? a : 0));
-      canvas.drawPath(lip, _fill);
-    }
-  }
-
-  void _line(Canvas canvas, Path path, double opacity, double width) {
-    _stroke
-      ..color = palette.line.withValues(alpha: opacity)
-      ..strokeWidth = width
-      ..maskFilter = null;
-    canvas.drawPath(path, _stroke);
-  }
-
-  void _drawFlow(Canvas canvas, _Flow flow, double t, double lw, double mark) {
-    if (flow.amount <= 0.01) return;
-    // The route as a dotted line, so the path the air takes stays readable
-    // between particles.
-    _stroke
-      ..color = flow.colour.withValues(alpha: 0.25 * flow.amount)
-      ..strokeWidth = 1.5 * lw
-      ..maskFilter = null;
-    final length = flow.route.length;
-    final step = 5.5 * mark;
-    for (var d = 0.0; d < length; d += step) {
-      canvas.drawPath(flow.route.extractPath(d, math.min(d + 1.5 * mark, length)), _stroke);
-    }
-    for (var i = 0; i < flow.count; i++) {
-      final phase = _frac(t * flow.speed + i / flow.count);
-      final at = flow.route.getTangentForOffset(length * phase)?.position;
-      if (at == null) continue;
-      final a = flow.amount * (phase < 0.08 ? phase / 0.08 : phase > 0.86 ? (1 - phase) / 0.14 : 1);
-      _glow
-        ..color = flow.colour.withValues(alpha: 0.8 * a)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 3 * mark);
-      canvas.drawCircle(at, 4.2 * mark, _glow);
-      _fill.color = palette.spark.withValues(alpha: a);
-      canvas.drawCircle(at, 1.9 * mark, _fill);
-    }
-  }
-
-  void _paintText(Canvas canvas, _Text text) {
-    final level = (text.opacity * 10).round().clamp(1, 10);
-    final key = '${text.text}|${text.size}|${text.colour.toARGB32()}|$level|${text.arabic}';
-    final painter = _textCache[key] ??= TextPainter(
-      text: TextSpan(
-        text: text.text,
-        style: text.arabic
-            ? AppTypography.arabicWord(fontSize: text.size, color: text.colour.withValues(alpha: level / 10), weight: FontWeight.w700)
-            : TextStyle(
-                fontFamily: AppTypography.ui,
-                fontSize: text.size,
-                fontWeight: FontWeight.w600,
-                color: text.colour.withValues(alpha: level / 10),
-              ),
-      ),
-      textDirection: text.arabic ? TextDirection.rtl : TextDirection.ltr,
-    )..layout();
-    // Positions are the text's left edge at its baseline.
-    final top = text.at.dy - painter.computeDistanceToActualBaseline(TextBaseline.alphabetic);
-    painter.paint(canvas, Offset(text.at.dx, top));
-  }
-
-  /// [label]'s text near the top of the close-up, over its point, with a
-  /// line straight down to it. Written at a fixed size on screen, whatever
-  /// the zoom.
-  void _paintLabel(Canvas canvas, _Label label, Rect view, double k, double lw, double mark) {
-    final level = (label.opacity * 10).round().clamp(1, 10);
-    final size = 10.5 / k;
-    final key = 'label|${label.text}|${size.toStringAsFixed(3)}|${label.colour.toARGB32()}|$level';
-    final painter = _textCache[key] ??= TextPainter(
-      text: TextSpan(
-        text: label.text,
-        style: TextStyle(
-          fontFamily: AppTypography.ui,
-          fontSize: size,
-          fontWeight: FontWeight.w600,
-          color: palette.line.withValues(alpha: level / 10),
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    _stroke
-      ..color = label.colour.withValues(alpha: 0.75 * label.opacity)
-      ..strokeWidth = 0.8 * lw
-      ..maskFilter = null;
-    if (label.side) {
-      // Beside the point, to its left, with a short line across: the throat
-      // is too far below the top of the view for a line down to it.
-      final right = label.point.dx - 7 * mark;
-      final x = math.max(view.left + 3 / k, right - painter.width);
-      painter.paint(canvas, Offset(x, label.point.dy - painter.height / 2));
-      canvas.drawLine(Offset(right + 1.5 / k, label.point.dy), Offset(label.point.dx - 4.5 * mark, label.point.dy), _stroke);
-      return;
-    }
-    final baseline = view == front ? 203.0 : view == word ? 203.5 : 172.0;
-    final x = math.max(view.left + 3 / k, math.min(label.point.dx - 6, view.right - painter.width - 3 / k));
-    final top = baseline - painter.computeDistanceToActualBaseline(TextBaseline.alphabetic);
-    painter.paint(canvas, Offset(x, top));
-    canvas.drawLine(Offset(label.point.dx, baseline + 2.5 / k), Offset(label.point.dx, label.point.dy - 4.5 * mark), _stroke);
-  }
-
-  // ── scenes ────────────────────────────────────────────────────────────────
-
-  _Frame _frame(double t) {
-    final f = _Frame();
-    switch (scene) {
-      case MakhrajScene.areas:
-        _areas(f, t);
-      case MakhrajScene.letter:
-        _letter(f, t);
-      case MakhrajScene.word:
-        final tl = timeline;
-        tl == null ? _areas(f, t) : _word(f, t, tl);
-      case MakhrajScene.qalqalah:
-        _qalqalahScene(f, t);
-      case MakhrajScene.madd:
-        _madd(f, t);
-      case MakhrajScene.ghunnah:
-        _ghunnah(f, t);
-      case MakhrajScene.ikhfa:
-        _ikhfa(f, t);
-      case MakhrajScene.idgham:
-        _idgham(f, t);
-      case MakhrajScene.iqlab:
-        _iqlab(f, t);
-      case MakhrajScene.izhar:
-        _izhar(f, t);
-    }
-    return f;
-  }
-
-  void _set(_Frame f, MakhrajArea area, double lit, [double glow = 0]) {
-    f.lit[area] = lit;
-    f.glow[area] = glow;
-  }
-
-  void _areas(_Frame f, double t) {
-    const bandLetters = [('غ خ', 266.0), ('ع ح', 316.0), ('ء ه', 362.0)];
-    if (still) {
-      for (final area in _areaCycle) {
-        _set(f, area, 0.75);
-      }
-      for (final (letters, y) in bandLetters) {
-        f.texts.add(_Text(letters, Offset(175, y), 13, 0.8, palette.halqText));
-      }
-      return;
-    }
-    final current = currentArea(t);
-    final cf = t >= _areaStart ? _frac((t - _areaStart) / _areaPeriod) : 0.0;
-    for (var i = 0; i < _areaCycle.length; i++) {
-      final area = _areaCycle[i];
-      final base = 0.5 * _eOut(_seg(t, 0.15 + math.min(i, 4) * 0.07, 0.35));
-      final on = area == current ? 1 - 0.5 * cf : 0.0;
-      _set(f, area, base + 0.5 * on, on);
-    }
-    for (var b = 0; b < bandLetters.length; b++) {
-      final band = _areaCycle[4 + b];
-      final opacity = band == current ? 1 - 0.3 * cf : 0.3 * _eOut(_seg(t, 0.45, 0.3));
-      f.texts.add(_Text(bandLetters[b].$1, Offset(175, bandLetters[b].$2), 13, opacity, palette.halqText));
-    }
-  }
-
-  void _letter(_Frame f, double t) {
-    if (makhraj.isEmpty) return _areas(f, t);
-    final index = (t / _letterHold).floor() % makhraj.length;
-    final m = makhraj[index];
-    final local = t % _letterHold;
-    final on = _eOut(_seg(local, 0.05, 0.4));
-    final phase = _frac(local / _letterPeriod);
-    // The tongue (or lip) moves to its place, holds there, and eases off a
-    // little before the next time.
-    final reach = phase < _reach
-        ? _eIO(phase / _reach)
-        : phase < 0.72
-            ? 1.0
-            : 1 - 0.6 * _eIO((phase - 0.72) / 0.28);
-    final contact = on * reach;
-    final hit = phase < _reach ? 0.0 : math.exp(-(phase - _reach) * 3);
-    final ring = _seg(phase, _reach, 0.6);
-
-    switch (m.id) {
-      case 'jawf':
-        _set(f, MakhrajArea.jawf, on * (0.7 + 0.2 * hit), on * (0.45 + 0.3 * hit));
-        for (final band in _halqBands.keys) {
-          _set(f, band, 0.3 * on);
-        }
-        f.flows.add(_Flow(_soundRoute, 10, 0.35, on, palette.flow));
-        return;
-      case 'ash_shafatain':
-        // The lips close and open, as for ب م; the air leaves as a ring.
-        final c = phase < 0.3 ? _eIO(phase / 0.3) : phase < 0.55 ? 1.0 : phase < 0.72 ? 1 - _eIO((phase - 0.55) / 0.17) : 0.0;
-        f.lipClose = c;
-        _set(f, MakhrajArea.shafatain, on * (0.55 + 0.45 * c), on * (0.45 + 0.55 * c));
-        final rf = _frac(phase - 0.55);
-        if (rf < 0.6) f.rings.add(_Ring(const Offset(57, 252.8), 3 + 12 * _eOut(rf / 0.6), 0.8 * (1 - rf / 0.6) * on, palette.shafatain));
-        f.label = _Label(m.part ?? m.name, _lipsPoint, palette.shafatain, on);
-        return;
-      case 'batn_ush_shafah':
-        // The lower lip rises to the edges of the upper front teeth.
-        f.lowerLipOnly = true;
-        f.lowerLipUp = contact;
-        _set(f, MakhrajArea.shafatain, on * (0.6 + 0.4 * hit), on * (0.4 + 0.6 * hit));
-      default:
-        _set(f, m.area, on * (0.6 + 0.4 * hit), on * (0.35 + 0.65 * hit));
-    }
-    final pose = _tonguePoses[m.id];
-    if (pose != null) {
-      f.pose = pose;
-      f.contact = contact;
-    }
-    final part = _touches[m.id];
-    if (part != null) {
-      f.touched[part] = contact;
-      f.touchColour = palette.of(m.area);
-    }
-    if (m.id == 'taraf_al_lisan_szs') {
-      // The whistle: a narrow stream over the tip and out between the teeth.
-      f.flows.add(_Flow(_whistleRoute, 5, 0.9, contact, palette.flow));
-    }
-    final point = m.point;
-    if (point != null) {
-      f.dots.add(_Dot(point, 2.4 + 1.2 * hit, on * (0.35 + 0.65 * reach)));
-      if (phase >= _reach && ring < 1) f.rings.add(_Ring(point, 3 + 14 * _eOut(ring), 0.8 * (1 - ring) * on));
-      if (m.part != null && !_isHalq(m.area)) f.label = _Label(m.part!, point, palette.of(m.area), on);
-    }
-    if (_isHalq(m.area)) {
-      final y = switch (m.area) { MakhrajArea.halqNear => 266.0, MakhrajArea.halqMiddle => 316.0, _ => 362.0 };
-      f.texts.add(_Text(m.letters, Offset(171, y), 12, on, palette.halqText));
-    }
-  }
-
-  /// A word, sound by sound: from where the last sound left everything to
-  /// where this one needs it, then held there.
-  void _word(_Frame f, double t, WordTimeline tl) {
-    final local = tl.wrap(t);
-    final j = tl.phaseAt(local);
-    final ph = tl._phases[j];
-    final cur = ph.target;
-    final prev = tl._phases[(j - 1 + tl._phases.length) % tl._phases.length].target;
-    final since = local - ph.start;
-    final approach = math.min(WordTimeline.approach, ph.dur * 0.5);
-    final e = _eIO(since / approach);
-    final arrived = since - approach;
-    final hit = arrived < 0 ? 0.0 : math.exp(-arrived * 3);
-
-    f.shape = _lerpPose(prev.tongue, cur.tongue, e);
-    f.jaw = _lerp(prev.jaw, cur.jaw, e);
-    f.lipClose = _lerp(prev.lipClose, cur.lipClose, e);
-    f.lowerLipUp = _lerp(prev.lowerLipUp, cur.lowerLipUp, e);
-    f.round = _lerp(prev.round, cur.round, e);
-
-    void light(MakhrajArea? area, double lit, double glow) {
-      if (area == null) return;
-      f.lit[area] = (f.lit[area] ?? 0) + lit;
-      f.glow[area] = (f.glow[area] ?? 0) + glow;
-    }
-
-    light(prev.area, prev.lit * (1 - e), 0);
-    light(cur.area, cur.lit * e, e * (0.3 + 0.6 * hit) * (cur.area == MakhrajArea.lisaan ? 0.2 : 1));
-    final nasal = _lerp(prev.nasal, cur.nasal, e);
-    if (nasal > 0.01) {
-      light(MakhrajArea.khayshum, 0.75 * nasal, nasal * (0.35 + 0.3 * math.sin(local * 7).abs()));
-      f.flows.add(_Flow(_nasalRoute, 12, 0.32, nasal, palette.nasalFlow));
-    }
-    final pp = prev.part, cp = cur.part;
-    if (pp != null) f.touched[pp] = 1 - e;
-    if (cp != null) f.touched[cp] = math.max(f.touched[cp] ?? 0, e);
-    final touchArea = cp != null ? cur.area : prev.area;
-    if (touchArea != null) f.touchColour = palette.of(touchArea);
-
-    final sound = _lerp(prev.sound, cur.sound, e);
-    if (sound > 0.01) f.flows.add(_Flow(_soundRoute, 10, 0.45, sound, palette.flow));
-    final whistle = _lerp(prev.whistle, cur.whistle, e);
-    if (whistle > 0.01) f.flows.add(_Flow(_whistleRoute, 5, 0.9, whistle, palette.flow));
-
-    final pPoint = prev.point, cPoint = cur.point;
-    if (pPoint != null && pPoint != cPoint) f.dots.add(_Dot(pPoint, 2.4, 0.8 * (1 - e)));
-    if (cPoint != null) {
-      f.dots.add(_Dot(cPoint, 2.4 + 1.2 * hit, e));
-      if (cur.ring && !still && arrived >= 0 && arrived < 0.55) {
-        final r = arrived / 0.55;
-        f.rings.add(_Ring(cPoint, 3 + 13 * _eOut(r), 0.8 * (1 - r), cur.area == null ? null : palette.of(cur.area!)));
-      }
-    }
-    final cLabel = cur.label, cAt = cur.labelPoint;
-    final pLabel = prev.label, pAt = prev.labelPoint;
-    // Two labels never share the screen: the old one goes before the new one comes.
-    final swap = pLabel != null && pAt != null && (pLabel != cLabel || pAt != cAt);
-    if (cLabel != null && cAt != null) {
-      final a = swap ? ((e - 0.45) / 0.55).clamp(0.0, 1.0) : e;
-      f.label = _Label(cLabel, cAt, cur.area == null ? palette.line : palette.of(cur.area!), a, side: cur.side);
-    }
-    if (swap) {
-      f.fading = _Label(pLabel, pAt, prev.area == null ? palette.line : palette.of(prev.area!), (1 - e / 0.45).clamp(0.0, 1.0), side: prev.side);
-    }
-
-    final s = ph.sound >= 0 ? tl.sounds[ph.sound] : null;
-    if (s == null || still) return;
-    if (ph.kind == _PhaseKind.consonant && s.qalqalah && cPoint != null) {
-      // Qalqalah: held, then let go with a small bounce.
-      final q = (since - (ph.dur - WordTimeline.bounce)) / WordTimeline.bounce;
-      if (q > 0) {
-        final qq = q.clamp(0.0, 1.0);
-        final bounce = math.sin(qq * math.pi * 2.2).abs() * math.exp(-qq * 3.5);
-        if (s.makhraj == 'ash_shafatain') {
-          f.lipClose = cur.lipClose * (1 - _eOut(qq / 0.4));
-          f.jaw = 0.25 * _eOut(qq);
-        } else {
-          f.shape = _lerpPose(cur.tongue, _jawTongue(_restTongue, 0.3), 0.55 * _eOut(qq / 0.5));
-          f.tongueDy = -2.4 * bounce;
-          f.jaw = _lerp(cur.jaw, 0.3, _eOut(qq));
-          if (cp != null) f.touched[cp] = 1 - _eOut(qq / 0.4);
-        }
-        f.rings.add(_Ring(cPoint, 3 + 15 * _eOut(qq), 0.9 * (1 - qq)));
-      }
-    }
-    if (ph.kind == _PhaseKind.vowel && s.beats > 1) {
-      // Madd: a pulse on every count it is held.
-      final c = arrived / WordTimeline.count;
-      if (c >= 0 && c < s.beats) {
-        f.glow[MakhrajArea.jawf] = (f.glow[MakhrajArea.jawf] ?? 0) + 0.45 * math.exp(-_frac(c) * 3);
-      }
-    }
-  }
-
-  void _qalqalahScene(_Frame f, double t) {
-    final i = (t / _qalqalahPeriod).floor() % _qalqalah.length;
-    final phase = _frac(t / _qalqalahPeriod);
-    final (letter, at, pose) = _qalqalah[i];
-    final tongue = pose != null;
-    final hit = math.exp(-phase * 4);
-    final bounce = (math.sin(phase * math.pi * 2.2)).abs() * math.exp(-phase * 3.5);
-    _set(f, MakhrajArea.lisaan, tongue ? 0.35 + 0.65 * hit : 0.15, tongue ? hit : 0);
-    _set(f, MakhrajArea.shafatain, tongue ? 0.15 : 0.35 + 0.65 * hit, tongue ? 0 : hit);
-    f.lipClose = tongue ? 0 : math.max(0, 1 - phase * 3);
-    if (tongue) {
-      // Held at its place, then let go with a bounce.
-      f.pose = _tonguePoses[pose];
-      f.contact = phase < 0.12 ? 1.0 : 1 - 0.75 * _eOut((phase - 0.12) / 0.35);
-    }
-    final dy = tongue ? -2.6 * bounce : 0.0;
-    f.tongueDy = dy;
-    f.dots.add(_Dot(Offset(at.dx, at.dy + dy), 2.6 + 1.6 * hit, 0.4 + 0.6 * hit));
-    f.rings.add(_Ring(at, 3 + 16 * _eOut(phase), 0.9 * (1 - phase)));
-    final fade = math.min(1.0, phase * 6) * (phase > 0.86 ? (1 - phase) / 0.14 : 1);
-    f.texts.add(_Text(letter, Offset(_letterSlot.dx, _letterSlot.dy - 6 * bounce), 30, fade, palette.line));
-    for (var j = 0; j < _qalqalah.length; j++) {
-      f.texts.add(_Text(_qalqalah[j].$1, Offset(18 + (_qalqalah.length - 1 - j) * 9.0, 172), 10, j == i ? 0.95 : 0.4, j == i ? palette.lisaan : palette.line));
-    }
-  }
-
-  void _madd(_Frame f, double t) {
-    final on = still ? 1.0 : _eOut(_seg(t, 0.1, 0.4));
-    _set(f, MakhrajArea.jawf, 0.85 * on, (0.55 + 0.25 * math.sin(t * 2.5)) * on);
-    for (final band in _halqBands.keys) {
-      _set(f, band, 0.6 * on, 0.3 * on);
-    }
-    f.flows.add(_Flow(_soundRoute, 10, 0.35, on, palette.flow));
-  }
-
-  void _ghunnah(_Frame f, double t) {
-    final on = still ? 1.0 : _eOut(_seg(t, 0.1, 0.5));
-    final dur = _countDuration(MakhrajScene.ghunnah);
-    final local = t >= _countLead ? (t - _countLead) % _countCycle(MakhrajScene.ghunnah, 2) : -1.0;
-    final beat = local >= 0 && local < 2 * dur ? math.exp(-((local % dur) / dur) * 2.6) : 0.0;
-    _set(f, MakhrajArea.khayshum, on * (0.6 + 0.4 * beat), on * (0.55 + 0.45 * beat));
-    for (final band in _halqBands.keys) {
-      _set(f, band, 0.35 * on, 0.15 * on);
-    }
-    _set(f, MakhrajArea.lisaan, 0.2 * on);
-    f.flows.add(_Flow(_nasalRoute, 14, 0.3, on, palette.nasalFlow));
-    _nasalLabel(f, on);
-  }
-
-  void _nasalLabel(_Frame f, double opacity) {
-    f.texts.add(_Text('الخيشوم', const Offset(68, 178), 12, opacity, palette.khayshum));
-    f.texts.add(_Text('Khayshum', const Offset(68, 190), 7.5, 0.85 * opacity, palette.khayshum, arabic: false));
-    f.leader = (const Offset(100, 194), const Offset(106, 209), palette.khayshum);
-  }
-
-  void _ikhfa(_Frame f, double t) {
-    final on = still ? 1.0 : _eOut(_seg(t, 0.1, 0.5));
-    final beat = 0.5 + 0.5 * math.sin(t * 2.4);
-    // The tongue rises towards the noon's place but stops short of it.
-    f.pose = _tonguePoses['taraf_al_lisan_noon'];
-    f.contact = 0.6 * on;
-    _set(f, MakhrajArea.lisaan, 0.4 * on, 0.15 * on);
-    _set(f, MakhrajArea.khayshum, on * (0.55 + 0.35 * beat), on * (0.4 + 0.4 * beat));
-    f.flows.add(_Flow(_nasalRoute, 10, 0.3, on, palette.nasalFlow));
-    f.dots.add(_Dot(_noonPoint, 2.2, 0.35 * on));
-    f.texts.add(_Text('ن', _letterSlot, 30, (0.3 + 0.15 * beat) * on, palette.line));
-    _nasalLabel(f, 0.8 * on);
-  }
-
-  void _idgham(_Frame f, double t) {
-    const period = 2.8;
-    final p = _frac(t / period);
-    final move = _eIO(_seg(p, 0.25, 0.2));
-    final close = _eIO(_seg(p, 0.42, 0.08)) * (1 - _eIO(_seg(p, 0.86, 0.1)));
-    final at = Offset.lerp(_noonPoint, _lipsPoint, move)!;
-    f.pose = _tonguePoses['taraf_al_lisan_noon'];
-    f.contact = (1 - move) * _eIO(_seg(p, 0, 0.15));
-    _set(f, MakhrajArea.lisaan, 0.7 * (1 - move) + 0.15, (1 - move) * 0.6);
-    f.lipClose = close;
-    _set(f, MakhrajArea.shafatain, 0.3 + 0.7 * close, close);
-    _set(f, MakhrajArea.khayshum, 0.1 + 0.7 * close, 0.75 * close);
-    final dotFade = 1 - _seg(p, 0.5, 0.15);
-    f.dots.add(_Dot(at, 2.6 + 1.4 * close, dotFade));
-    final noon = 1 - _eIO(_seg(p, 0.25, 0.2));
-    final meem = _eIO(_seg(p, 0.4, 0.15)) * (1 - _seg(p, 0.9, 0.1));
-    f.texts.add(_Text('ن', _letterSlot, 30, noon, palette.line));
-    f.texts.add(_Text('مّ', _letterSlot, 30, meem, palette.shafatain));
-  }
-
-  void _iqlab(_Frame f, double t) {
-    const period = 2.4;
-    final p = _frac(t / period);
-    final c = p < 0.28 ? 0.0 : p < 0.42 ? _eIO((p - 0.28) / 0.14) : p < 0.82 ? 1.0 : p < 0.94 ? 1 - _eIO((p - 0.82) / 0.12) : 0.0;
-    f.lipClose = c;
-    _set(f, MakhrajArea.shafatain, 0.3 + 0.7 * c, c);
-    _set(f, MakhrajArea.khayshum, 0.1 + 0.7 * c, 0.75 * c);
-    f.texts.add(_Text('ن', _letterSlot, 30, 1 - c, palette.line));
-    f.texts.add(_Text('م', _letterSlot, 30, c, palette.shafatain));
-  }
-
-  void _izhar(_Frame f, double t) {
-    const period = 2.6;
-    final p = _frac(t / period);
-    final noon = 1 - _eIO(_seg(p, 0.42, 0.1));
-    final throat = _eIO(_seg(p, 0.45, 0.1)) * (1 - _seg(p, 0.9, 0.1));
-    f.pose = _tonguePoses['taraf_al_lisan_noon'];
-    f.contact = noon * _eIO(_seg(p, 0, 0.12));
-    _set(f, MakhrajArea.lisaan, 0.25 + 0.6 * noon, 0.7 * noon);
-    _set(f, MakhrajArea.halqMiddle, 0.2 + 0.7 * throat, 0.8 * throat);
-    final ring = _seg(p, 0, 0.35);
-    f.dots.add(_Dot(_noonPoint, 2.6, noon));
-    if (ring < 1) f.rings.add(_Ring(_noonPoint, 3 + 12 * _eOut(ring), 0.8 * (1 - ring)));
-    f.dots.add(_Dot(const Offset(159, 314), 2.6, throat));
-    f.texts.add(_Text('ن', _letterSlot, 30, noon, palette.line));
-    f.texts.add(_Text('ع', _letterSlot, 30, throat, palette.halq));
-    f.texts.add(_Text('ع ح', const Offset(175, 316), 13, throat, palette.halqText));
-  }
-
-  @override
-  bool shouldRepaint(MakhrajHeadPainter old) =>
-      old.scene != scene ||
-      !listEquals(old.makhraj, makhraj) ||
-      old.palette != palette ||
-      old.still != still ||
-      old.time != time ||
-      old.timeline != timeline;
 }

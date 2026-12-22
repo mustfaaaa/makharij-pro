@@ -55,7 +55,7 @@ class _WordPlaybackButtonState extends State<WordPlaybackButton> {
 
     setState(() => _playing = true);
     try {
-      await _player.play(BytesSource(pcm16ToWav(slice)));
+      await _player.play(BytesSource(pcm16ToWav(louder(slice))));
       await _player.onPlayerComplete.first;
     } catch (_) {
       // Playback is a convenience; a device that refuses it must not break the

@@ -36,18 +36,18 @@ Map<String, String> analysisFields(RecitationSpan span) {
 }
 
 /// How long uploading a recording of [length] and having it analysed may
-/// take before the app gives up on it: the usual two minutes, plus a share of
-/// the recording's own length. A 16 kHz WAV is about 1.9 MB a minute, which a
-/// slow phone connection uploads in roughly a quarter of the time it took to
-/// recite; the server decodes and aligns it in under a tenth (measured: 18
-/// minutes of Al-Baqarah in 71 s). So a full juz of about 45 minutes gets
-/// some 18 minutes, and a two-minute recitation the two minutes it always had.
-Duration uploadTimeoutFor(Duration length) => const Duration(minutes: 2) + length * 0.35;
+/// take before the app gives up on it. A 16 kHz WAV is 32 KB for each second
+/// recited, and a phone far from the router was measured sending 13 to 32 KB a
+/// second: twice the recording's length, and two minutes over, is what the
+/// slower ones need. The server itself takes under a tenth of the length. A
+/// server that has gone away is noticed within seconds all the same (see
+/// [whileServerAnswers]), so this limit is only for one that is slow.
+Duration uploadTimeoutFor(Duration length) => const Duration(minutes: 2) + length * 2;
 
-/// How long the live socket may take to judge a recitation it has already
-/// decoded: only the alignment is left, which runs at about a fiftieth of the
-/// recording's length (18 minutes aligned in 19 s).
-Duration finishTimeoutFor(Duration length) => const Duration(minutes: 1) + length * 0.2;
+/// How long the live socket may take to judge a recitation: the alignment runs
+/// at about a fiftieth of the recording's length (18 minutes aligned in 19 s),
+/// but on slow Wi-Fi the last of the voice may still be on its way.
+Duration finishTimeoutFor(Duration length) => const Duration(minutes: 1) + length * 1.5;
 
 /// A [SessionResult] from the analysis response -- the same shape whether the
 /// recording was uploaded or judged on the live socket.
@@ -308,6 +308,12 @@ String _explanationFor(TajweedErrorType type) {
       return 'This letter sounded slightly off its articulation point — listen back.';
     case TajweedErrorType.ghunnah:
       return 'The nasal hum (ghunnah) sounded shorter than the two counts expected.';
+    case TajweedErrorType.ikhfa:
+      return 'The noon or meem should hide in the next letter with a hum of two counts (ikhfa).';
+    case TajweedErrorType.idgham:
+      return 'The end of the word before should merge into this one (idgham).';
+    case TajweedErrorType.harakat:
+      return 'A zabar, zer or pesh sounded like another one — listen back.';
     case TajweedErrorType.shaddah:
       return 'This letter should sound doubled (shaddah) — listen back and check.';
     case TajweedErrorType.madd:
@@ -612,7 +618,7 @@ class ApiSessionService implements SessionService {
       id: json['session_id'] as String,
       surahName: surah.nameEnglish,
       surahNumber: surahNumber,
-      dateTime: createdAt == null ? DateTime.now() : (DateTime.tryParse(createdAt) ?? DateTime.now()),
+      dateTime: createdAt == null ? DateTime.now() : (DateTime.tryParse(createdAt)?.toLocal() ?? DateTime.now()),
       accuracyScore: (json['accuracyScore'] as num? ?? 0).toDouble() * 100,
       duration: Duration.zero, // not persisted server-side yet
       errors: _errorsFromStored(json['mistakes'] as List? ?? const []),

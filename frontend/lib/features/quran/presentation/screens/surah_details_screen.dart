@@ -133,6 +133,7 @@ class _SurahDetailsScreenState extends State<SurahDetailsScreen> {
   /// The first ayah of each paragraph, in page order.
   List<(int, int)> _paragraphStarts = const [];
   (int, int)? _scrolledTo;
+  int _followedWord = 0;
   int _followingSeen = 0;
 
   /// The surah at the top of the page: the one the title names, and the one
@@ -523,9 +524,22 @@ class _SurahDetailsScreenState extends State<SurahDetailsScreen> {
   // ── Scrolling ─────────────────────────────────────────────────────────────
   /// Keeps an ayah on screen -- the one being recited, or the one a Qari is
   /// playing -- without yanking the page if it is already there.
-  void _followReciter((int, int) position) {
-    if (_scrolledTo == position) return;
+  ///
+  /// Within an ayah too: a long one is taller than the page (2:26 on a phone,
+  /// 2:282 anywhere), and with only its first line brought into view the words
+  /// being recited went on under the dock, where they looked to have stopped.
+  void _followReciter((int, int) position, {int word = 0}) {
+    if (_scrolledTo == position) {
+      final before = _followedWord;
+      _followedWord = word;
+      // Someone who scrolled away to read is left there until the next ayah.
+      if (_isOnScreen(position, word: before) && !_isOnScreen(position, word: word)) {
+        _reveal(position, word: word);
+      }
+      return;
+    }
     _scrolledTo = position;
+    _followedWord = word;
     if (position.$1 != _topSurah) setState(() => _topSurah = position.$1);
     _bringIntoView(position);
   }
@@ -542,8 +556,8 @@ class _SurahDetailsScreenState extends State<SurahDetailsScreen> {
   /// down the page. The text is continuous, so this is a line inside a
   /// paragraph, not a widget of its own. False when that paragraph is not
   /// built (the list builds lazily).
-  bool _reveal((int, int) position, {bool animate = true, double alignment = 0.3}) {
-    final spot = _paragraphState(position)?.locate(position.$2);
+  bool _reveal((int, int) position, {int word = 0, bool animate = true, double alignment = 0.3}) {
+    final spot = _paragraphState(position)?.locate(position.$2, word: word);
     if (spot == null || !_scroll.hasClients) return false;
     final viewport = RenderAbstractViewport.maybeOf(spot.box);
     if (viewport == null) return false;
@@ -628,17 +642,17 @@ class _SurahDetailsScreenState extends State<SurahDetailsScreen> {
     return 0;
   }
 
-  /// Whether the line [position] begins on is on screen now, clear of the
-  /// dock -- false too when its paragraph is not built, which means it is far
-  /// off screen.
-  bool _isOnScreen((int, int) position) {
-    final spot = _paragraphState(position)?.locate(position.$2);
+  /// Whether the line [position] begins on, or the one its word [word] is on,
+  /// is on screen now, clear of the dock -- false too when its paragraph is not
+  /// built, which means it is far off screen.
+  bool _isOnScreen((int, int) position, {int word = 0}) {
+    final spot = _paragraphState(position)?.locate(position.$2, word: word);
     if (spot == null || !spot.box.attached || !_scroll.hasClients) return false;
     final viewport = RenderAbstractViewport.maybeOf(spot.box);
     if (viewport == null) return false;
     // Where the line sits below the top of the scrolling page.
     final y = viewport.getOffsetToReveal(spot.box, 0.0, rect: spot.rect).offset - _scroll.offset;
-    return y >= 0 && y <= _scroll.position.viewportDimension - 170;
+    return y >= 0 && y + spot.rect.height <= _scroll.position.viewportDimension - 170;
   }
 
   /// When scrolling settles, remember the ayah at the top of the page as
@@ -1177,7 +1191,7 @@ class _SurahDetailsScreenState extends State<SurahDetailsScreen> {
               (live.surah == last.surah && last.ayahs.isNotEmpty && live.ayah >= last.ayahs.last.number - 2)) {
             context.read<RecitationCubit>().extendPassage();
           }
-          _followReciter((live.surah, live.ayah));
+          _followReciter((live.surah, live.ayah), word: live.wordIndex);
           if (_reachedEnd(state, live)) _watchForEnd();
         }
       },

@@ -23,14 +23,14 @@ import '../../../../theme/app_spacing.dart';
 import '../../../../theme/app_typography.dart';
 import '../../data/qaida_content.dart';
 import '../../data/qaida_service.dart';
+import '../widgets/qaida_result.dart';
 
 const _sampleRate = 16000;
 
-/// Long enough for the longest item -- a five-letter Muqatta'aat such as Kaaf
-/// Haa Yaa Ain Saad, which the Qari takes about nine seconds to recite with the
-/// full madd -- said a little slower, with a breath either side. The server
-/// refuses anything past fifteen seconds.
-const _maxTake = Duration(seconds: 14);
+/// Long enough for the longest item -- Alif Laam Meem Saad, which the Qari takes
+/// fourteen seconds to recite with the full madd -- said a little slower, with a
+/// breath either side. The server refuses anything past twenty-two seconds.
+const _maxTake = Duration(seconds: 20);
 
 /// The type of an audio clip, read from its first bytes: a Quran word comes
 /// from the server as WAV, a Qaida recording as MP3 or M4A. Players that pick a
@@ -57,8 +57,8 @@ enum _View { single, page }
 const _viewKey = 'qaida.lessonView';
 
 /// One lesson of the Qaida: an item at a time, heard from the Qari, seen in
-/// the head where it is made, and said by the learner, whose take is compared
-/// with the Qari's recording. Or the whole page at once: tap an item to hear
+/// the head where it is made, and said by the learner, whose take is checked
+/// sound by sound. Or the whole page at once: tap an item to hear
 /// it, hold it to see where it is made.
 class QaidaLessonScreen extends StatefulWidget {
   final String lessonId;
@@ -719,15 +719,6 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
 
   // ── panels ────────────────────────────────────────────────────────────────
 
-  String _source(QaidaItem item) {
-    final q = item.quran;
-    if (item.audio == QaidaAudioSource.word && q != null) {
-      final name = dummySurahs.where((s) => s.number == q.surah).firstOrNull?.nameEnglish ?? 'Surah ${q.surah}';
-      return 'Sudais, reciting $name ${q.surah}:${q.ayah}';
-    }
-    return 'Recorded for the Qaida';
-  }
-
   Widget _listenPanel(BuildContext context, QaidaItem item) {
     final textTheme = Theme.of(context).textTheme;
     final has = _service.hasAudio(item) && !_clipMissing;
@@ -737,7 +728,7 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
       children: [
         Text('Listen first', style: textTheme.titleMedium),
         const SizedBox(height: 2),
-        Text(has ? _source(item) : "The Qari's recording", style: textTheme.bodySmall?.copyWith(color: AppColors.textSecondary)),
+        Text(has ? qaidaQari : "The Qari's recording", style: textTheme.bodySmall?.copyWith(color: AppColors.textSecondary)),
         const SizedBox(height: AppSpacing.md),
         if (!has)
           _Unavailable(
@@ -825,56 +816,11 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
   }
 
   Widget _resultPanel(BuildContext context, QaidaLesson lesson, QaidaItem item, QaidaComparison r) {
-    final textTheme = Theme.of(context).textTheme;
     final last = _index >= lesson.items.length - 1;
-    final similarity = r.similarity;
-    final best = _service.best(item.id);
-    final Widget heading;
-    if (!r.compared) {
-      heading = Text(r.message ?? 'That take could not be compared.', style: textTheme.titleSmall);
-    } else if (r.passed) {
-      heading = Row(children: [
-        Icon(Icons.check_circle_rounded, color: AppColors.success, size: 22),
-        const SizedBox(width: 8),
-        Text('Matches the Qari', style: textTheme.titleMedium?.copyWith(color: AppColors.success)),
-      ]);
-    } else {
-      heading = Row(children: [
-        Icon(Icons.replay_rounded, color: AppColors.textSecondary, size: 22),
-        const SizedBox(width: 8),
-        Text('Not yet', style: textTheme.titleMedium),
-      ]);
-    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        heading,
-        if (r.compared) ...[
-          const SizedBox(height: AppSpacing.md),
-          _EnvelopeRow(label: 'Qari', values: r.referenceEnvelope, colour: AppColors.gold),
-          const SizedBox(height: 8),
-          _EnvelopeRow(label: 'You', values: r.attemptEnvelope, colour: r.passed ? AppColors.success : AppColors.emerald),
-          const SizedBox(height: AppSpacing.md),
-          if (similarity != null)
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              children: [
-                Text('${(similarity * 100).round()}%', style: AppTypography.numeric(fontSize: 38)),
-                const SizedBox(width: 8),
-                Text(r.lettersHeard == null ? 'similar' : 'match', style: textTheme.titleSmall?.copyWith(color: AppColors.textSecondary)),
-              ],
-            ),
-          Text(
-            "${r.basis}${r.passed ? '' : '; ${(r.passMark * 100).round()}% matches'}."
-            '${best != null && similarity != null && best > similarity + 0.005 ? ' Your best: ${(best * 100).round()}%.' : ''}',
-            style: textTheme.bodySmall?.copyWith(color: AppColors.textSecondary),
-          ),
-          if (!r.passed) ...[
-            const SizedBox(height: 4),
-            Text('Listen again, then try once more.', style: textTheme.bodySmall?.copyWith(color: AppColors.textSecondary)),
-          ],
-        ],
+        QaidaResult(result: r, best: _service.best(item.id)),
         const SizedBox(height: AppSpacing.md),
         Row(
           children: [
@@ -966,12 +912,12 @@ class _VisualPanelState extends State<_VisualPanel> {
           Text(where, style: textTheme.titleMedium),
         const SizedBox(height: AppSpacing.sm),
         if (_how) ...[
-          Text('The mouth for each sound in turn. Tap a sound to stop on it.',
+          Text('The mouth for each sound in turn, with the spot itself in the circle. Tap a sound to stop on it.',
               style: textTheme.bodySmall?.copyWith(color: AppColors.textSecondary)),
           const SizedBox(height: AppSpacing.sm),
           Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 300, maxHeight: 470),
+              constraints: const BoxConstraints(maxWidth: 360, maxHeight: 540),
               child: Container(
                 decoration: BoxDecoration(color: AppColors.surfaceAlt, borderRadius: AppRadii.mdRadius),
                 padding: const EdgeInsets.all(6),
@@ -987,7 +933,7 @@ class _VisualPanelState extends State<_VisualPanel> {
         ] else ...[
           Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 260, maxHeight: 300),
+              constraints: const BoxConstraints(maxWidth: 360, maxHeight: 470),
               child: Container(
                 decoration: BoxDecoration(color: AppColors.surfaceAlt, borderRadius: AppRadii.mdRadius),
                 padding: const EdgeInsets.all(6),
@@ -1377,42 +1323,6 @@ class _LevelBars extends StatelessWidget {
             ),
         ],
       ),
-    );
-  }
-}
-
-/// The shape of a recording's loudness, from the server's comparison.
-class _EnvelopeRow extends StatelessWidget {
-  final String label;
-  final List<double> values;
-  final Color colour;
-  const _EnvelopeRow({required this.label, required this.values, required this.colour});
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        SizedBox(width: 36, child: Text(label, style: Theme.of(context).textTheme.labelMedium?.copyWith(color: AppColors.textSecondary))),
-        Expanded(
-          child: SizedBox(
-            height: 34,
-            child: Row(
-              children: [
-                for (final v in values)
-                  Expanded(
-                    child: Center(
-                      child: Container(
-                        width: 3,
-                        height: 3 + 30 * v.clamp(0.0, 1.0),
-                        decoration: BoxDecoration(color: colour, borderRadius: BorderRadius.circular(2)),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ],
     );
   }
 }

@@ -23,7 +23,7 @@ Open the mushaf-style reading page and start reciting. **Words light up as you s
 When you stop, every word you actually recited gets a verdict:
 
 - ✅ **Correct**, or
-- ⚠️ **A named mistake** — `madd` · `ghunnah` · `shaddah` · `makhraj` · `skipped` — with an explanation and **playback of the exact slice of your own recording** it was judged on.
+- ⚠️ **A named mistake** — `madd` · `ghunnah` · `ikhfa` · `idgham` · `shaddah` · `makhraj` · `harakat` · `skipped`, each with its own colour — with an explanation and **playback of the exact slice of your own recording** it was judged on.
 
 Words you never recited stay grey. They are never counted against you.
 
@@ -98,7 +98,8 @@ Point the app at your backend in [`lib/services/api_config.dart`](frontend/lib/s
 |---|---|
 | Windows / web, same machine | `127.0.0.1:8000` *(default)* |
 | Android emulator | `10.0.2.2:8000` |
-| Physical phone | your LAN IP, **or** run `adb reverse tcp:8000 tcp:8000` and keep the default |
+| Physical phone, same Wi-Fi | start the backend with `--host 0.0.0.0` and build with `--dart-define=API_BASE_URL=http://<laptop IP>:8000`. If the router gives the laptop another address, a debug build finds it again by itself; on another network, tap *Settings → Developer → Backend address → Find it for me* |
+| Physical phone, cable | run `adb reverse tcp:8000 tcp:8000` and keep the default |
 
 > `adb reverse` does **not** survive a disconnect — re-run it after replugging.
 
@@ -135,14 +136,16 @@ GET   /api/v1/progress · /achievements · /practice-plan · /rattil/*
 
 ### Recently measured and fixed
 
-Both were cases of the app highlighting words the reciter never said:
-
 | Fix | Before | After | Guard |
 |---|---|---|---|
-| Result screen over-highlighting | 88 words wrongly marked | **27** | full-surah control unchanged |
-| Live cursor running ahead of the voice | 13 updates ahead | **0** | highlight reach 99.2% → 97.7% |
+| Live cursor stopping for good, 30 ayat of Al-Baqarah, ordinary people | after 10–11 ayat | **follows to the end** | 0 of 990 updates ahead of the voice |
+| Waiting for the result of a 7–8 minute recitation | 59–101 s, or refused | **under 6 s** | the same analysis as an upload |
+| Result showing words never recited, 213 stops | 88 words, then 27 | **0** | none of the recited words missing |
+| Last word recited shown as not recited, 699 stops | 264 | **3** | no word added |
+| "Ameen", talking, an ayah repeated | counted against a word | **left out** | 28 → 28–29 false flags in 2,250 words |
 
-Harnesses: [`measure_recited_spill.py`](ml/eval/crossmodel/measure_recited_spill.py) · [`measure_live_overrun.py`](ml/eval/crossmodel/measure_live_overrun.py)
+What was wrong and how it was measured: [`ml/eval/README.md`](ml/eval/README.md#reciting-on-and-on-the-cursor-and-where-the-result-ends).
+Harnesses: [`live_recitation.py`](ml/eval/live_recitation.py) · [`measure_recited_spill.py`](ml/eval/crossmodel/measure_recited_spill.py) · [`measure_live_overrun.py`](ml/eval/crossmodel/measure_live_overrun.py)
 
 ---
 
@@ -178,10 +181,19 @@ an owner-exported Firestore session dump into anonymous JSONL and trains a
 small, inspectable flag verifier with a learner-disjoint validation split.
 
 The trainer refuses to export from fewer than 200 verified word labels or 20
-learners and excludes unverified self-reports by default. No learned verifier
-is enabled in production yet: the data pipeline is ready, but a model should
-only replace the measured rule policy after teacher-reviewed labels exist and
-its held-out false-confirmation/recall trade-off is better.
+learners and excludes unverified self-reports by default. No verifier trained
+from the app's own feedback is enabled yet: that needs teacher-reviewed labels.
+
+What is enabled is narrower. A second, small recogniser hears every word again. A
+letter mistake it does not back is withdrawn; every madd, ghunnah, ikhfa, idgham
+and shaddah is timed, and so is a noon or meem that must have no ghunnah (izhar);
+and another zabar, zer or pesh is reported. What only it
+noticed is shown as "listen again" and lowers no score. With one mistake planted in
+every ayah of 2:1–10, four Qaris' voices not used while working on it, the app
+noticed 34 of 40 (17 at first). Of learners' clips labelled right, 11% lose score and
+32.5% have something to listen to again. Method, full figures and where it does less
+well (another *letter* is noticed only about one time in three):
+[`ml/eval/README.md`](ml/eval/README.md#route-5--mistakes-made-on-purpose-tried-it-is-in-the-app).
 
 ## Honest limitations
 
@@ -199,5 +211,3 @@ its held-out false-confirmation/recall trade-off is better.
   needs an appropriately licensed recogniser.
 
 ---
-
-

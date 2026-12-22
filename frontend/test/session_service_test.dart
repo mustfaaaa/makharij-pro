@@ -37,6 +37,9 @@ class _RecordingClient implements ApiClient {
   }
 
   @override
+  Future<Map<String, dynamic>> get(String path, {bool authRequired = true}) async => response;
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
@@ -117,15 +120,31 @@ void main() {
     });
   });
 
+  test('a recitation is dated by the clock on the wall, not by UTC', () async {
+    final sessions = await ApiSessionService(_RecordingClient({
+      'sessions': [
+        {'session_id': 's1', 'surahNumber': 2, 'createdAt': '2026-12-22T11:48:03+00:00'},
+      ],
+    })).getSessions();
+    expect(sessions.single.dateTime.isUtc, isFalse);
+    expect(sessions.single.dateTime.toUtc(), DateTime.utc(2026, 12, 22, 11, 48, 3));
+  });
+
   group('how long the app waits', () {
-    test('a short recitation keeps the two minutes it always had', () {
+    test('a short recitation is given its two minutes, and not many more', () {
       expect(uploadTimeoutFor(const Duration(seconds: 40)), greaterThanOrEqualTo(const Duration(minutes: 2)));
-      expect(uploadTimeoutFor(const Duration(seconds: 40)), lessThan(const Duration(minutes: 3)));
+      expect(uploadTimeoutFor(const Duration(seconds: 40)), lessThan(const Duration(minutes: 4)));
     });
 
     test('a juz-length recitation is given time for its upload and analysis', () {
       expect(uploadTimeoutFor(const Duration(minutes: 45)), greaterThan(const Duration(minutes: 15)));
       expect(finishTimeoutFor(const Duration(minutes: 45)), greaterThan(const Duration(minutes: 5)));
+    });
+
+    test('three minutes of reciting get through from a phone far from the router', () {
+      const length = Duration(minutes: 3);
+      final secondsNeeded = length.inSeconds * 32 / 13.5;
+      expect(uploadTimeoutFor(length).inSeconds, greaterThan(secondsNeeded));
     });
 
     test('the upload is sent with the timeout its length calls for', () async {

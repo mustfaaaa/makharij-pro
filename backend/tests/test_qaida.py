@@ -6,7 +6,6 @@ score, and the same sound said more slowly still reads as the same sound.
 """
 import io
 import json
-import shutil
 import sys
 from pathlib import Path
 
@@ -165,7 +164,7 @@ def test_a_reference_must_be_named(client):
 
 def test_a_take_longer_than_one_item_is_refused(client):
     http, ayah = client
-    long_take = np.tile(ayah, int(np.ceil(16 * vc.SAMPLE_RATE / ayah.size)))
+    long_take = np.tile(ayah, int(np.ceil(23 * vc.SAMPLE_RATE / ayah.size)))
     body = http.post("/api/v1/qaida/compare", data={"item_id": "mufradaat-baa"},
                      files={"audio": ("take.wav", _wav(long_take), "audio/wav")}).json()
     assert body["compared"] is False
@@ -246,7 +245,7 @@ def muqattaat(tmp_path):
 def test_the_letters_heard_decide_not_the_sound(muqattaat):
     # The very same recording: only what the recogniser hears differs.
     right = muqattaat(_Recogniser(ALM))
-    assert right["passed"] and right["letters"] == {"heard": 3, "expected": 3}
+    assert right["passed"] and right["letters"] == {"heard": 3, "expected": 3, "of": "letters"}
     wrong = muqattaat(_Recogniser("صَاااااادڇ"))
     assert not wrong["passed"] and wrong["similarity"] < wrong["pass_mark"]
     assert len(wrong["envelopes"]["attempt"]) == 44
@@ -257,27 +256,16 @@ def test_without_the_recogniser_they_are_compared_by_sound(muqattaat):
     assert body["passed"] and body["letters"] is None
 
 
-# ── the Quran words the Tajweed lessons use ──────────────────────────────────
+# ── the lessons and the Qari's recordings ────────────────────────────────────
 
-def test_every_quran_word_item_has_a_clip(tmp_path):
-    """An item the app scores but the server cannot cut locks the next lesson."""
-    from app.reference_words import RECITATIONS_DIR, ReferenceWordAudio
-
+def test_every_item_has_its_recording_and_its_sounds():
+    """An item the app shows but the server cannot play or check locks nothing,
+    but leaves a hole in the lesson; a clip of no item is a leftover."""
     content = json.loads((BACKEND.parent / "frontend/assets/qaida/qaida.json").read_text(encoding="utf-8"))
-    cache = tmp_path / "timings.json"
-    shutil.copy(BACKEND / "models_cache" / "reference_word_timings.json", cache)
-    words = ReferenceWordAudio(None, recitations_dir=RECITATIONS_DIR, cache_path=cache)
-    qari = "abdurrahmaan_as_sudais"
-    checked = 0
-    for stage in content["stages"]:
-        for lesson in stage["lessons"]:
-            for item in lesson["items"]:
-                place = item.get("quran")
-                if item.get("audio") != "word" or not words.has(qari, place["surah"], place["ayah"]):
-                    continue
-                assert words.word_wav(qari, place["surah"], place["ayah"], place["word"], place["count"]), item["id"]
-                checked += 1
-    assert checked > 0
+    items = {i["id"] for stage in content["stages"] for lesson in stage["lessons"] for i in lesson["items"]}
+    sounds = json.loads((BACKEND / "app" / "qaida_sounds.json").read_text(encoding="utf-8"))
+    assert set(sounds) == items
+    assert set(QaidaAudio().available()) == items
 
 
 # ── cutting a lesson's take into items ───────────────────────────────────────

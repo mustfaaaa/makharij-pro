@@ -16,7 +16,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app.word_mapping import WordMapper, split_phonemes_by_word
+from app.word_mapping import other_ways, WordMapper, split_phonemes_by_word
 
 PHONEME_TABLE_PATH = (
     Path(__file__).resolve().parent.parent
@@ -131,3 +131,42 @@ def test_word_counts_match_the_text_the_app_renders(mapper, table):
         surah, ayah = (int(x) for x in key.split(":"))
         words = mapper.words(surah, ayah)
         assert len(words) == len(mapper._text[key].split()), f"word count differs for {key}"
+
+
+def test_each_word_gets_its_own_sounds_where_the_recogniser_writes_them_apart(mapper):
+    """2:2 "fihi [waqf mark] hudan": two ه with a vowel between them are two letters.
+    Taken for one, they both went to fihi, and hudan sounded like "da"."""
+    heard = dict(mapper.words(2, 2))
+    assert heard["فِيهِ"] == "فِۦۦهِ" and heard["هُدًۭى"] == "هُدَ"
+    long = [sounds for _word, sounds in mapper.words(2, 25)]
+    assert long[3].endswith("لُ") and long[4].startswith("صص")      # wa-amilu | s-salihati
+
+
+def test_only_silent_marks_are_without_sound(mapper, table):
+    """A word nothing can be heard of could never be called recited. The handful
+    left are prepositions the recogniser merges whole into the word before."""
+    silent = [(key, word) for key in table for word, sounds in mapper.words(*map(int, key.split(":")))
+              if not sounds and any("ء" <= c <= "ي" for c in word)]
+    assert len(silent) <= 1, silent
+
+
+def test_a_word_is_said_differently_beside_a_breath():
+    def ways(display, sounds, **given):
+        return other_ways(display, sounds, **{"after_pause": False, "before_pause": False, "joined": False, **given})
+
+    assert ways("رَحْمَةًۭ", "رَحمَتَںںں") == []
+    assert ways("رَحْمَةًۭ", "رَحمَتَںںں", before_pause=True) == ["رَحمَه"]
+    assert ways("شَفِيعٍ", "شَفِۦۦعِن", before_pause=True) == ["شَفِۦۦعِ"]
+    assert ways("مِن", "مِںںں", before_pause=True) == ["مِن"]
+    assert ways("بِمَآ", "بِمَاااا", before_pause=True) == ["بِمَاا"]
+    assert ways("مَّرَضٌۭ", "ممممَرَضُ", after_pause=True) == ["مَرَضُ"]
+    assert ways("ٱلصَّلَوٰةَ", "صصَلَااتَ", after_pause=True) == []
+
+
+def test_the_end_of_an_ayah_is_already_how_it_is_said_when_stopping(mapper, table):
+    changed = []
+    for key in table:
+        display, sounds = [w for w in mapper.words(*map(int, key.split(":"))) if w[1]][-1]
+        if other_ways(display, sounds, after_pause=False, before_pause=True, joined=False):
+            changed.append((key, display, sounds))
+    assert not changed, changed[:10]

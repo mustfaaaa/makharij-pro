@@ -1,11 +1,15 @@
 """Cut each recorded Noorani Qaida lesson into its items, for the app.
 
+Not how the app's recordings are made any more: since 2026-12-22 every item is
+read by one Qari (backend/app/static/qaida/README.md). This is for a reader of
+your own instead, and replaces his files, so it writes only with --replace.
+
 The recording script (docs/Noorani-Qaida-recording-script.pdf) asks for one
 take per lesson: every item read once, in order, with about two seconds of
 silence after each. Put those takes in backend/qaida_takes/, named after the
 lesson (mufradaat.m4a, harakaat.mp3 ...), then from the repository root:
 
-    backend/.venv/Scripts/python.exe -I scripts/split_qaida_takes.py
+    backend/.venv/Scripts/python.exe -I scripts/split_qaida_takes.py --replace
 
 Each lesson is cut at its pauses into exactly as many clips as the lesson has
 items, and the clips are written to backend/app/static/qaida/<item id>.mp3,
@@ -14,7 +18,8 @@ cut at all: the report says which lesson to record again, and nothing of it is
 written, so a half-cut lesson never puts the wrong sound under an item.
 
     --lesson ID     only this lesson (repeatable)
-    --dry-run       report what would be cut, write nothing
+    --replace       write the clips, over the Qari's
+    --dry-run       report what would be cut, write nothing (also without --replace)
     --status        list which lessons and items still have no recording
 
 Decoding .m4a needs ffmpeg on PATH; .wav, .mp3 and .flac do not.
@@ -138,7 +143,8 @@ def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--lesson", action="append", help="only this lesson id (repeatable)")
-    parser.add_argument("--dry-run", action="store_true", help="report, write nothing")
+    parser.add_argument("--replace", action="store_true", help="write the clips, over the Qari's")
+    parser.add_argument("--dry-run", action="store_true", help="report, write nothing (also without --replace)")
     parser.add_argument("--status", action="store_true", help="list missing recordings")
     args = parser.parse_args()
     if args.status:
@@ -164,7 +170,7 @@ def main() -> int:
         if take is None:
             print(f"{lesson['id']:<16} no recording yet")
             continue
-        ok, message = cut_lesson(lesson, take, args.dry_run)
+        ok, message = cut_lesson(lesson, take, args.dry_run or not args.replace)
         failed += not ok
         print(f"{lesson['id']:<16} {message}")
         if not ok:

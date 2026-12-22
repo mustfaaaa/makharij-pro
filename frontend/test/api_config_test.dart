@@ -129,4 +129,51 @@ void main() {
       expect(candidates.length, candidates.toSet().length);
     });
   });
+
+  group('a server that was given another address', () {
+    test('is looked for on its own network, the nearest addresses first', () {
+      final near = ApiConfig.addressesNear(['http://192.168.1.22:8000', 'http://127.0.0.1:8000'], {'192.168.1'});
+      expect(near.take(5), [
+        'http://192.168.1.22:8000',
+        'http://192.168.1.21:8000',
+        'http://192.168.1.23:8000',
+        'http://192.168.1.20:8000',
+        'http://192.168.1.24:8000',
+      ]);
+      expect(near, hasLength(254));
+    });
+
+    test('is found though it is slow to answer, and before the far ones are asked', () async {
+      final near = ApiConfig.addressesNear(['http://192.168.1.22:8000'], {'192.168.1'});
+      final asked = <String>[];
+      final found = await ApiConfig.firstServerAmong(
+        near,
+        every: const Duration(milliseconds: 60),
+        patience: const Duration(milliseconds: 500),
+        isServer: (address, patience) async {
+          asked.add(address);
+          final here = address == 'http://192.168.1.20:8000';
+          await Future<void>.delayed(here ? const Duration(milliseconds: 140) : patience);
+          return here;
+        },
+      );
+      expect(found, 'http://192.168.1.20:8000');
+      expect(asked.length, lessThan(near.length));
+    });
+
+    test('that is off is given up on', () async {
+      final near = ApiConfig.addressesNear(['http://192.168.1.22:8000'], {'192.168.1'});
+      var asked = 0;
+      final found = await ApiConfig.firstServerAmong(near, every: Duration.zero, isServer: (address, patience) async {
+        asked++;
+        return false;
+      });
+      expect((found, asked), (null, near.length));
+    });
+
+    test('is not looked for on somebody else\'s network', () {
+      expect(ApiConfig.addressesNear(['http://192.168.1.22:8000', 'http://127.0.0.1:8000'], {'10.20.30'}), isEmpty);
+      expect(ApiConfig.addressesNear(['http://127.0.0.1:8000', 'https://example.com'], {'192.168.1'}), isEmpty);
+    });
+  });
 }

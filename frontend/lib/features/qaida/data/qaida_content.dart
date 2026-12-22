@@ -2,19 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart' show rootBundle;
 
-/// Where an item's Qari recording comes from.
-enum QaidaAudioSource {
-  /// A recording made for the Qaida (a letter or syllable is in no ayah), in
-  /// the backend's static/qaida folder. It may not have been added yet.
-  qaida,
-
-  /// The words cut from a Qari's recitation of the ayah, which the backend
-  /// holds for Al-Fatihah and surahs 101-114.
-  word,
-}
-
-/// A place in the Quran: [word] is the index `/rattil/word` takes (0-based,
-/// Basmala excluded), [count] how many words from there.
+/// A place in the Quran: [word] counts the words recited (0-based, Basmala
+/// excluded), [count] how many words from there.
 class QuranRef {
   final int surah;
   final int ayah;
@@ -41,14 +30,12 @@ class QaidaItem {
   final int? counts;
   final String? note;
   final QuranRef? quran;
-  final QaidaAudioSource audio;
 
   const QaidaItem({
     required this.id,
     required this.text,
     required this.reading,
     required this.makhraj,
-    required this.audio,
     this.nameAr,
     this.rule,
     this.counts,
@@ -79,7 +66,6 @@ class QaidaItem {
           ? null
           : QuranRef((q['surah'] as num).toInt(), (q['ayah'] as num).toInt(), (q['word'] as num).toInt(),
               (q['count'] as num? ?? 1).toInt()),
-      audio: j['audio'] == 'word' ? QaidaAudioSource.word : QaidaAudioSource.qaida,
     );
   }
 }

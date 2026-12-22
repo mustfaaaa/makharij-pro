@@ -1,22 +1,5 @@
 {
  "about": "The Noorani Qaida's lessons, in the order of the book. Built by scripts/build_qaida_content.py; edit that, not this file. A Quran item's text is its words in assets/quran/quran_scripts.json (Uthmani), without pause marks.",
- "audioSurahs": [
-  1,
-  101,
-  102,
-  103,
-  104,
-  105,
-  106,
-  107,
-  108,
-  109,
-  110,
-  111,
-  112,
-  113,
-  114
- ],
  "stages": [
   {
    "id": "basics",
@@ -48,7 +31,7 @@
        "makhraj": [
         "ash_shafatain"
        ],
-       "nameAr": "بَاء"
+       "nameAr": "بَا"
       },
       {
        "id": "mufradaat-taa",
@@ -57,7 +40,7 @@
        "makhraj": [
         "taraf_al_lisan_tdt"
        ],
-       "nameAr": "تَاء"
+       "nameAr": "تَا"
       },
       {
        "id": "mufradaat-thaa",
@@ -66,7 +49,7 @@
        "makhraj": [
         "taraf_al_lisan_thdhz"
        ],
-       "nameAr": "ثَاء"
+       "nameAr": "ثَا"
       },
       {
        "id": "mufradaat-jeem",
@@ -84,7 +67,7 @@
        "makhraj": [
         "wasat_al_halq"
        ],
-       "nameAr": "حَاء"
+       "nameAr": "حَا"
       },
       {
        "id": "mufradaat-khaa",
@@ -93,7 +76,7 @@
        "makhraj": [
         "adnal_halq"
        ],
-       "nameAr": "خَاء"
+       "nameAr": "خَا"
       },
       {
        "id": "mufradaat-daal",
@@ -120,7 +103,7 @@
        "makhraj": [
         "taraf_al_lisan_reh"
        ],
-       "nameAr": "رَاء"
+       "nameAr": "رَا"
       },
       {
        "id": "mufradaat-zaay",
@@ -129,7 +112,7 @@
        "makhraj": [
         "taraf_al_lisan_szs"
        ],
-       "nameAr": "زَاي"
+       "nameAr": "زَا"
       },
       {
        "id": "mufradaat-seen",
@@ -174,7 +157,7 @@
        "makhraj": [
         "taraf_al_lisan_tdt"
        ],
-       "nameAr": "طَاء"
+       "nameAr": "طَا"
       },
       {
        "id": "mufradaat-zzaa",
@@ -183,7 +166,7 @@
        "makhraj": [
         "taraf_al_lisan_thdhz"
        ],
-       "nameAr": "ظَاء"
+       "nameAr": "ظَا"
       },
       {
        "id": "mufradaat-ain",
@@ -210,7 +193,7 @@
        "makhraj": [
         "batn_ush_shafah"
        ],
-       "nameAr": "فَاء"
+       "nameAr": "فَا"
       },
       {
        "id": "mufradaat-qaaf",
@@ -273,7 +256,7 @@
        "makhraj": [
         "aqsal_halq"
        ],
-       "nameAr": "هَاء"
+       "nameAr": "هَا"
       },
       {
        "id": "mufradaat-hamzah",
@@ -291,7 +274,7 @@
        "makhraj": [
         "wasat_al_lisan"
        ],
-       "nameAr": "يَاء"
+       "nameAr": "يَا"
       }
      ]
     },
@@ -305,7 +288,7 @@
      "say": "Say the letters' names, as the Qari does.",
      "items": [
       {
-       "id": "murakkabaat-la",
+       "id": "murakkabaat-laam-alif",
        "text": "لا",
        "reading": "Laam alif",
        "makhraj": [
@@ -313,7 +296,7 @@
        ]
       },
       {
-       "id": "murakkabaat-baaa",
+       "id": "murakkabaat-baa-alif",
        "text": "با",
        "reading": "Baa alif",
        "makhraj": [
@@ -321,127 +304,7 @@
        ]
       },
       {
-       "id": "murakkabaat-taaa",
-       "text": "تا",
-       "reading": "Taa alif",
-       "makhraj": [
-        "taraf_al_lisan_tdt"
-       ]
-      },
-      {
-       "id": "murakkabaat-thaaa",
-       "text": "ثا",
-       "reading": "Thaa alif",
-       "makhraj": [
-        "taraf_al_lisan_thdhz"
-       ]
-      },
-      {
-       "id": "murakkabaat-jeema",
-       "text": "جا",
-       "reading": "Jeem alif",
-       "makhraj": [
-        "wasat_al_lisan"
-       ]
-      },
-      {
-       "id": "murakkabaat-hhaaa",
-       "text": "حا",
-       "reading": "Haa alif",
-       "makhraj": [
-        "wasat_al_halq"
-       ]
-      },
-      {
-       "id": "murakkabaat-khaaa",
-       "text": "خا",
-       "reading": "Khaa alif",
-       "makhraj": [
-        "adnal_halq"
-       ]
-      },
-      {
-       "id": "murakkabaat-seena",
-       "text": "سا",
-       "reading": "Seen alif",
-       "makhraj": [
-        "taraf_al_lisan_szs"
-       ]
-      },
-      {
-       "id": "murakkabaat-sheena",
-       "text": "شا",
-       "reading": "Sheen alif",
-       "makhraj": [
-        "wasat_al_lisan"
-       ]
-      },
-      {
-       "id": "murakkabaat-saada",
-       "text": "صا",
-       "reading": "Saad alif",
-       "makhraj": [
-        "taraf_al_lisan_szs"
-       ]
-      },
-      {
-       "id": "murakkabaat-daada",
-       "text": "ضا",
-       "reading": "Daad alif",
-       "makhraj": [
-        "janib_al_lisan"
-       ]
-      },
-      {
-       "id": "murakkabaat-ttaaa",
-       "text": "طا",
-       "reading": "Taa alif",
-       "makhraj": [
-        "taraf_al_lisan_tdt"
-       ]
-      },
-      {
-       "id": "murakkabaat-zzaaa",
-       "text": "ظا",
-       "reading": "Zaa alif",
-       "makhraj": [
-        "taraf_al_lisan_thdhz"
-       ]
-      },
-      {
-       "id": "murakkabaat-aina",
-       "text": "عا",
-       "reading": "Ain alif",
-       "makhraj": [
-        "wasat_al_halq"
-       ]
-      },
-      {
-       "id": "murakkabaat-ghaina",
-       "text": "غا",
-       "reading": "Ghain alif",
-       "makhraj": [
-        "adnal_halq"
-       ]
-      },
-      {
-       "id": "murakkabaat-faaa",
-       "text": "فا",
-       "reading": "Faa alif",
-       "makhraj": [
-        "batn_ush_shafah"
-       ]
-      },
-      {
-       "id": "murakkabaat-qaafa",
-       "text": "قا",
-       "reading": "Qaaf alif",
-       "makhraj": [
-        "aqsal_lisan_qaf"
-       ]
-      },
-      {
-       "id": "murakkabaat-kaafa",
+       "id": "murakkabaat-kaaf-alif",
        "text": "كا",
        "reading": "Kaaf alif",
        "makhraj": [
@@ -449,15 +312,7 @@
        ]
       },
       {
-       "id": "murakkabaat-meema",
-       "text": "ما",
-       "reading": "Meem alif",
-       "makhraj": [
-        "ash_shafatain"
-       ]
-      },
-      {
-       "id": "murakkabaat-noona",
+       "id": "murakkabaat-noon-alif",
        "text": "نا",
        "reading": "Noon alif",
        "makhraj": [
@@ -465,75 +320,211 @@
        ]
       },
       {
-       "id": "murakkabaat-haaa",
-       "text": "ها",
-       "reading": "Haa alif",
+       "id": "murakkabaat-taa-alif",
+       "text": "تا",
+       "reading": "Taa alif",
        "makhraj": [
-        "aqsal_halq"
+        "taraf_al_lisan_tdt"
        ]
       },
       {
-       "id": "murakkabaat-yaaa",
-       "text": "يا",
-       "reading": "Yaa alif",
+       "id": "murakkabaat-thaa-alif",
+       "text": "ثا",
+       "reading": "Thaa alif",
        "makhraj": [
-        "wasat_al_lisan"
+        "taraf_al_lisan_thdhz"
        ]
       },
       {
-       "id": "murakkabaat-baa-taa-thaa",
-       "text": "بتث",
-       "reading": "Baa Taa Thaa",
+       "id": "murakkabaat-baa-seen",
+       "text": "بس",
+       "reading": "Baa seen",
        "makhraj": [
         "ash_shafatain"
        ]
       },
       {
-       "id": "murakkabaat-jeem-hhaa-khaa",
-       "text": "جحخ",
-       "reading": "Jeem Haa Khaa",
+       "id": "murakkabaat-thaa-jeem",
+       "text": "ثج",
+       "reading": "Thaa jeem",
+       "makhraj": [
+        "taraf_al_lisan_thdhz"
+       ]
+      },
+      {
+       "id": "murakkabaat-taa-hhaa",
+       "text": "تح",
+       "reading": "Taa haa",
+       "makhraj": [
+        "taraf_al_lisan_tdt"
+       ]
+      },
+      {
+       "id": "murakkabaat-noon-khaa",
+       "text": "نخ",
+       "reading": "Noon khaa",
+       "makhraj": [
+        "taraf_al_lisan_noon"
+       ]
+      },
+      {
+       "id": "murakkabaat-noon-meem",
+       "text": "نم",
+       "reading": "Noon meem",
+       "makhraj": [
+        "taraf_al_lisan_noon"
+       ]
+      },
+      {
+       "id": "murakkabaat-baa-yaa",
+       "text": "بي",
+       "reading": "Baa yaa",
+       "makhraj": [
+        "ash_shafatain"
+       ]
+      },
+      {
+       "id": "murakkabaat-khaa-baa",
+       "text": "خب",
+       "reading": "Khaa baa",
+       "makhraj": [
+        "adnal_halq"
+       ]
+      },
+      {
+       "id": "murakkabaat-jeem-taa",
+       "text": "جت",
+       "reading": "Jeem taa",
        "makhraj": [
         "wasat_al_lisan"
        ]
       },
       {
-       "id": "murakkabaat-seen-sheen-saad",
-       "text": "سشص",
-       "reading": "Seen Sheen Saad",
+       "id": "murakkabaat-baa-haa-alif",
+       "text": "بها",
+       "reading": "Baa haa alif",
+       "makhraj": [
+        "ash_shafatain"
+       ]
+      },
+      {
+       "id": "murakkabaat-jeem-daal",
+       "text": "جد",
+       "reading": "Jeem daal",
+       "makhraj": [
+        "wasat_al_lisan"
+       ]
+      },
+      {
+       "id": "murakkabaat-khaa-dhaal",
+       "text": "خذ",
+       "reading": "Khaa dhaal",
+       "makhraj": [
+        "adnal_halq"
+       ]
+      },
+      {
+       "id": "murakkabaat-jeem-raa",
+       "text": "جر",
+       "reading": "Jeem raa",
+       "makhraj": [
+        "wasat_al_lisan"
+       ]
+      },
+      {
+       "id": "murakkabaat-khaa-zaay",
+       "text": "خز",
+       "reading": "Khaa zaay",
+       "makhraj": [
+        "adnal_halq"
+       ]
+      },
+      {
+       "id": "murakkabaat-seen-laam",
+       "text": "سل",
+       "reading": "Seen laam",
        "makhraj": [
         "taraf_al_lisan_szs"
        ]
       },
       {
-       "id": "murakkabaat-daad-ttaa-zzaa",
-       "text": "ضطظ",
-       "reading": "Daad Taa Zaa",
+       "id": "murakkabaat-sheen-laam",
+       "text": "شل",
+       "reading": "Sheen laam",
+       "makhraj": [
+        "wasat_al_lisan"
+       ]
+      },
+      {
+       "id": "murakkabaat-saad-baa",
+       "text": "صب",
+       "reading": "Saad baa",
+       "makhraj": [
+        "taraf_al_lisan_szs"
+       ]
+      },
+      {
+       "id": "murakkabaat-ttaa-baa",
+       "text": "طب",
+       "reading": "Taa baa",
+       "makhraj": [
+        "taraf_al_lisan_tdt"
+       ]
+      },
+      {
+       "id": "murakkabaat-daad-alif",
+       "text": "ضا",
+       "reading": "Daad alif",
        "makhraj": [
         "janib_al_lisan"
        ]
       },
       {
-       "id": "murakkabaat-ain-ghain-faa",
-       "text": "عغف",
-       "reading": "Ain Ghain Faa",
+       "id": "murakkabaat-zzaa-alif",
+       "text": "ظا",
+       "reading": "Zaa alif",
        "makhraj": [
-        "wasat_al_halq"
+        "taraf_al_lisan_thdhz"
        ]
       },
       {
-       "id": "murakkabaat-qaaf-kaaf-laam",
-       "text": "قكل",
-       "reading": "Qaaf Kaaf Laam",
+       "id": "murakkabaat-baa-ain-daal",
+       "text": "بعد",
+       "reading": "Baa ain daal",
+       "makhraj": [
+        "ash_shafatain"
+       ]
+      },
+      {
+       "id": "murakkabaat-taa-ghain-dhaal",
+       "text": "تغذ",
+       "reading": "Taa ghain dhaal",
+       "makhraj": [
+        "taraf_al_lisan_tdt"
+       ]
+      },
+      {
+       "id": "murakkabaat-qaaf-waw",
+       "text": "قو",
+       "reading": "Qaaf waw",
        "makhraj": [
         "aqsal_lisan_qaf"
        ]
       },
       {
-       "id": "murakkabaat-meem-noon-haa",
-       "text": "منه",
-       "reading": "Meem Noon Haa",
+       "id": "murakkabaat-faa-waw",
+       "text": "فو",
+       "reading": "Faa waw",
        "makhraj": [
-        "ash_shafatain"
+        "batn_ush_shafah"
+       ]
+      },
+      {
+       "id": "murakkabaat-hhaa-meem",
+       "text": "حم",
+       "reading": "Haa meem",
+       "makhraj": [
+        "wasat_al_halq"
        ]
       }
      ]
@@ -555,7 +546,6 @@
         "word": 0,
         "count": 1
        },
-       "audio": "qaida",
        "reading": "Alif Laam Meem",
        "makhraj": [
         "jawf"
@@ -570,7 +560,6 @@
         "word": 0,
         "count": 1
        },
-       "audio": "qaida",
        "reading": "Alif Laam Meem Saad",
        "makhraj": [
         "jawf"
@@ -585,7 +574,6 @@
         "word": 0,
         "count": 1
        },
-       "audio": "qaida",
        "reading": "Alif Laam Raa",
        "makhraj": [
         "jawf"
@@ -600,7 +588,6 @@
         "word": 0,
         "count": 1
        },
-       "audio": "qaida",
        "reading": "Alif Laam Meem Raa",
        "makhraj": [
         "jawf"
@@ -615,7 +602,6 @@
         "word": 0,
         "count": 1
        },
-       "audio": "qaida",
        "reading": "Kaaf Haa Yaa Ain Saad",
        "makhraj": [
         "aqsal_lisan_kaf"
@@ -630,7 +616,6 @@
         "word": 0,
         "count": 1
        },
-       "audio": "qaida",
        "reading": "Taa Haa",
        "makhraj": [
         "taraf_al_lisan_tdt"
@@ -645,7 +630,6 @@
         "word": 0,
         "count": 1
        },
-       "audio": "qaida",
        "reading": "Taa Seen Meem",
        "makhraj": [
         "taraf_al_lisan_tdt"
@@ -660,7 +644,6 @@
         "word": 0,
         "count": 1
        },
-       "audio": "qaida",
        "reading": "Taa Seen",
        "makhraj": [
         "taraf_al_lisan_tdt"
@@ -675,7 +658,6 @@
         "word": 0,
         "count": 1
        },
-       "audio": "qaida",
        "reading": "Yaa Seen",
        "makhraj": [
         "wasat_al_lisan"
@@ -690,7 +672,6 @@
         "word": 0,
         "count": 1
        },
-       "audio": "qaida",
        "reading": "Saad",
        "makhraj": [
         "taraf_al_lisan_szs"
@@ -705,7 +686,6 @@
         "word": 0,
         "count": 1
        },
-       "audio": "qaida",
        "reading": "Haa Meem",
        "makhraj": [
         "wasat_al_halq"
@@ -720,7 +700,6 @@
         "word": 0,
         "count": 1
        },
-       "audio": "qaida",
        "reading": "Ain Seen Qaaf",
        "makhraj": [
         "wasat_al_halq"
@@ -735,7 +714,6 @@
         "word": 0,
         "count": 1
        },
-       "audio": "qaida",
        "reading": "Qaaf",
        "makhraj": [
         "aqsal_lisan_qaf"
@@ -750,7 +728,6 @@
         "word": 0,
         "count": 1
        },
-       "audio": "qaida",
        "reading": "Noon",
        "makhraj": [
         "taraf_al_lisan_noon"
@@ -1591,22 +1568,6 @@
        ]
       },
       {
-       "id": "mashq2-kataba",
-       "text": "كَتَبَ",
-       "reading": "kataba",
-       "makhraj": [
-        "aqsal_lisan_kaf"
-       ]
-      },
-      {
-       "id": "mashq2-dhahaba",
-       "text": "ذَهَبَ",
-       "reading": "dhahaba",
-       "makhraj": [
-        "taraf_al_lisan_thdhz"
-       ]
-      },
-      {
        "id": "mashq2-jaala",
        "text": "جَعَلَ",
        "reading": "ja'ala",
@@ -1615,51 +1576,67 @@
        ]
       },
       {
-       "id": "mashq2-nasara",
-       "text": "نَصَرَ",
-       "reading": "nasara",
+       "id": "mashq2-akhadha",
+       "text": "أَخَذَ",
+       "reading": "akhadha",
        "makhraj": [
-        "taraf_al_lisan_noon"
+        "aqsal_halq"
        ]
       },
       {
-       "id": "mashq2-fataha",
-       "text": "فَتَحَ",
-       "reading": "fataha",
+       "id": "mashq2-dhakara",
+       "text": "ذَكَرَ",
+       "reading": "dhakara",
        "makhraj": [
-        "batn_ush_shafah"
+        "taraf_al_lisan_thdhz"
        ]
       },
       {
-       "id": "mashq2-alima",
-       "text": "عَلِمَ",
-       "reading": "'alima",
+       "id": "mashq2-rafaa",
+       "text": "رَفَعَ",
+       "reading": "rafa'a",
+       "makhraj": [
+        "taraf_al_lisan_reh"
+       ]
+      },
+      {
+       "id": "mashq2-hasada",
+       "text": "حَسَدَ",
+       "reading": "hasada",
        "makhraj": [
         "wasat_al_halq"
        ]
       },
       {
-       "id": "mashq2-hasiba",
-       "text": "حَسِبَ",
-       "reading": "hasiba",
-       "makhraj": [
-        "wasat_al_halq"
-       ]
-      },
-      {
-       "id": "mashq2-kutiba",
-       "text": "كُتِبَ",
-       "reading": "kutiba",
+       "id": "mashq2-kasaba",
+       "text": "كَسَبَ",
+       "reading": "kasaba",
        "makhraj": [
         "aqsal_lisan_kaf"
        ]
       },
       {
-       "id": "mashq2-rusulun",
-       "text": "رُسُلٌ",
-       "reading": "rusulun",
+       "id": "mashq2-wahaba",
+       "text": "وَهَبَ",
+       "reading": "wahaba",
        "makhraj": [
-        "taraf_al_lisan_reh"
+        "ash_shafatain"
+       ]
+      },
+      {
+       "id": "mashq2-bakhila",
+       "text": "بَخِلَ",
+       "reading": "bakhila",
+       "makhraj": [
+        "ash_shafatain"
+       ]
+      },
+      {
+       "id": "mashq2-qutila",
+       "text": "قُتِلَ",
+       "reading": "qutila",
+       "makhraj": [
+        "aqsal_lisan_qaf"
        ]
       },
       {
@@ -2135,7 +2112,7 @@
      "mashq": true,
      "title": "Mashq",
      "subtitle": "Practise the stage",
-     "intro": "Words from Al-Fatihah and the last surahs, with madd and leen.",
+     "intro": "Words from the Quran with madd and leen.",
      "say": "Say the word, as the Qari does.",
      "items": [
       {
@@ -2146,50 +2123,40 @@
         "word": 0,
         "count": 1
        },
-       "audio": "word",
        "reading": "maaliki",
        "rule": "madd",
        "note": "Natural madd: two counts.",
        "text": "مَٰلِكِ"
       },
       {
-       "id": "mashq3-nastain",
-       "quran": {
-        "surah": 1,
-        "ayah": 5,
-        "word": 3,
-        "count": 1
-       },
-       "audio": "word",
-       "reading": "nasta'eenu",
-       "rule": "madd",
-       "text": "نَسۡتَعِينُ"
+       "id": "mashq3-qaala",
+       "text": "قَالَ",
+       "reading": "qaala",
+       "rule": "madd"
       },
       {
-       "id": "mashq3-alamin",
+       "id": "mashq3-naeem",
        "quran": {
-        "surah": 1,
-        "ayah": 2,
+        "surah": 82,
+        "ayah": 13,
         "word": 3,
         "count": 1
        },
-       "audio": "word",
-       "reading": "al-'aalameen",
+       "reading": "na'eemin",
        "rule": "madd",
-       "text": "ٱلۡعَٰلَمِينَ"
+       "text": "نَعِيمٖ"
       },
       {
-       "id": "mashq3-sudur",
+       "id": "mashq3-rasul",
        "quran": {
-        "surah": 114,
-        "ayah": 5,
-        "word": 3,
+        "surah": 81,
+        "ayah": 19,
+        "word": 2,
         "count": 1
        },
-       "audio": "word",
-       "reading": "sudoori",
+       "reading": "rasoolin",
        "rule": "madd",
-       "text": "صُدُورِ"
+       "text": "رَسُولٖ"
       },
       {
        "id": "mashq3-quraysh",
@@ -2199,43 +2166,35 @@
         "word": 1,
         "count": 1
        },
-       "audio": "word",
-       "reading": "quraysh",
+       "reading": "qurayshin",
        "makhraj": [
         "wasat_al_lisan"
        ],
-       "note": "Leen: the yaa after a fatha, said softly.",
+       "note": "Leen: the yaa after a zabar, said softly.",
        "text": "قُرَيۡشٍ"
       },
       {
-       "id": "mashq3-bayt",
-       "quran": {
-        "surah": 106,
-        "ayah": 3,
-        "word": 3,
-        "count": 1
-       },
-       "audio": "word",
-       "reading": "al-bayt",
-       "makhraj": [
-        "wasat_al_lisan"
-       ],
-       "text": "ٱلۡبَيۡتِ"
-      },
-      {
        "id": "mashq3-khawf",
-       "quran": {
-        "surah": 106,
-        "ayah": 4,
-        "word": 6,
-        "count": 1
-       },
-       "audio": "word",
-       "reading": "khawf",
+       "text": "خَوْفٍ",
+       "reading": "khawfin",
        "makhraj": [
         "ash_shafatain"
        ],
-       "text": "خَوۡفِۭ"
+       "note": "Leen: the waw after a zabar, said softly."
+      },
+      {
+       "id": "mashq3-kayfa",
+       "quran": {
+        "surah": 88,
+        "ayah": 17,
+        "word": 4,
+        "count": 1
+       },
+       "reading": "kayfa",
+       "makhraj": [
+        "wasat_al_lisan"
+       ],
+       "text": "كَيۡفَ"
       }
      ]
     }
@@ -2384,92 +2343,167 @@
        ]
       },
       {
-       "id": "jazm-ain",
-       "text": "أَعْ  إِعْ  أُعْ",
-       "reading": "a' i' u'",
+       "id": "jazm-word-ain",
+       "quran": {
+        "surah": 95,
+        "ayah": 7,
+        "word": 2,
+        "count": 1
+       },
+       "reading": "ba'du",
        "makhraj": [
         "wasat_al_halq"
-       ]
+       ],
+       "note": "The ع rests.",
+       "text": "بَعۡدُ"
       },
       {
-       "id": "jazm-ghain",
-       "text": "أَغْ  إِغْ  أُغْ",
-       "reading": "agh igh ugh",
+       "id": "jazm-word-ghain",
+       "quran": {
+        "surah": 78,
+        "ayah": 35,
+        "word": 3,
+        "count": 1
+       },
+       "reading": "laghwan",
        "makhraj": [
         "adnal_halq"
-       ]
+       ],
+       "note": "The غ rests.",
+       "text": "لَغۡوٗا"
       },
       {
-       "id": "jazm-faa",
-       "text": "أَفْ  إِفْ  أُفْ",
-       "reading": "af if uf",
+       "id": "jazm-word-faa",
+       "quran": {
+        "surah": 86,
+        "ayah": 4,
+        "word": 2,
+        "count": 1
+       },
+       "reading": "nafsin",
        "makhraj": [
         "batn_ush_shafah"
-       ]
+       ],
+       "note": "The ف rests.",
+       "text": "نَفۡسٖ"
       },
       {
-       "id": "jazm-qaaf",
-       "text": "أَقْ  إِقْ  أُقْ",
-       "reading": "aq iq uq",
-       "makhraj": [
-        "aqsal_lisan_qaf"
-       ]
+       "id": "jazm-word-qaaf",
+       "quran": {
+        "surah": 100,
+        "ayah": 4,
+        "word": 2,
+        "count": 1
+       },
+       "reading": "naq'an",
+       "rule": "qalqalah",
+       "note": "The ق rests, with a small bounce.",
+       "text": "نَقۡعٗا"
       },
       {
-       "id": "jazm-kaaf",
-       "text": "أَكْ  إِكْ  أُكْ",
-       "reading": "ak ik uk",
+       "id": "jazm-word-kaaf",
+       "quran": {
+        "surah": 83,
+        "ayah": 14,
+        "word": 9,
+        "count": 1
+       },
+       "reading": "yaksiboona",
        "makhraj": [
         "aqsal_lisan_kaf"
-       ]
+       ],
+       "note": "The ك rests.",
+       "text": "يَكۡسِبُونَ"
       },
       {
-       "id": "jazm-laam",
-       "text": "أَلْ  إِلْ  أُلْ",
-       "reading": "al il ul",
+       "id": "jazm-word-laam",
+       "quran": {
+        "surah": 79,
+        "ayah": 27,
+        "word": 2,
+        "count": 1
+       },
+       "reading": "khalqan",
        "makhraj": [
         "taraf_al_lisan_lam"
-       ]
+       ],
+       "note": "The ل rests.",
+       "text": "خَلۡقًا"
       },
       {
-       "id": "jazm-meem",
-       "text": "أَمْ  إِمْ  أُمْ",
-       "reading": "am im um",
+       "id": "jazm-word-meem",
+       "quran": {
+        "surah": 97,
+        "ayah": 4,
+        "word": 8,
+        "count": 1
+       },
+       "reading": "amrin",
        "makhraj": [
         "ash_shafatain"
-       ]
+       ],
+       "note": "The م rests.",
+       "text": "أَمۡرٖ"
       },
       {
-       "id": "jazm-noon",
-       "text": "أَنْ  إِنْ  أُنْ",
-       "reading": "an in un",
+       "id": "jazm-word-noon",
+       "quran": {
+        "surah": 1,
+        "ayah": 7,
+        "word": 2,
+        "count": 1
+       },
+       "reading": "an'amta",
        "makhraj": [
         "taraf_al_lisan_noon"
-       ]
+       ],
+       "note": "The ن rests.",
+       "text": "أَنۡعَمۡتَ"
       },
       {
-       "id": "jazm-waw",
-       "text": "أَوْ  إِوْ  أُوْ",
-       "reading": "aw iw uw",
+       "id": "jazm-word-waw",
+       "quran": {
+        "surah": 90,
+        "ayah": 14,
+        "word": 3,
+        "count": 1
+       },
+       "reading": "yawmin",
        "makhraj": [
         "ash_shafatain"
-       ]
+       ],
+       "note": "The و rests.",
+       "text": "يَوۡمٖ"
       },
       {
-       "id": "jazm-haa",
-       "text": "أَهْ  إِهْ  أُهْ",
-       "reading": "ah ih uh",
+       "id": "jazm-word-haa",
+       "quran": {
+        "surah": 61,
+        "ayah": 5,
+        "word": 22,
+        "count": 1
+       },
+       "reading": "yahdee",
        "makhraj": [
         "aqsal_halq"
-       ]
+       ],
+       "note": "The ه rests.",
+       "text": "يَهۡدِي"
       },
       {
-       "id": "jazm-yaa",
-       "text": "أَيْ  إِيْ  أُيْ",
-       "reading": "ay iy uy",
+       "id": "jazm-word-yaa",
+       "quran": {
+        "surah": 97,
+        "ayah": 3,
+        "word": 2,
+        "count": 1
+       },
+       "reading": "khayrun",
        "makhraj": [
         "wasat_al_lisan"
-       ]
+       ],
+       "note": "The ي rests.",
+       "text": "خَيۡرٞ"
       }
      ]
     },
@@ -2515,184 +2549,276 @@
        ]
       },
       {
-       "id": "tashdeed-hhaa",
-       "text": "أَحَّ  إِحِّ  أُحُّ",
-       "reading": "ahha ihhi uhhu",
-       "makhraj": [
-        "wasat_al_halq"
-       ]
-      },
-      {
-       "id": "tashdeed-khaa",
-       "text": "أَخَّ  إِخِّ  أُخُّ",
-       "reading": "akhkha ikhkhi ukhkhu",
+       "id": "tashdeed-word-khaa",
+       "quran": {
+        "surah": 80,
+        "ayah": 33,
+        "word": 1,
+        "count": 2
+       },
+       "reading": "jaa'ati s-saakhkhah",
        "makhraj": [
         "adnal_halq"
-       ]
+       ],
+       "note": "The خ is doubled, after a long madd.",
+       "text": "جَآءَتِ ٱلصَّآخَّةُ"
       },
       {
-       "id": "tashdeed-daal",
-       "text": "أَدَّ  إِدِّ  أُدُّ",
-       "reading": "adda iddi uddu",
+       "id": "tashdeed-word-daal",
+       "text": "عَدَّدَ",
+       "reading": "'addada",
        "makhraj": [
         "taraf_al_lisan_tdt"
-       ]
+       ],
+       "note": "The د is doubled."
       },
       {
-       "id": "tashdeed-dhaal",
-       "text": "أَذَّ  إِذِّ  أُذُّ",
-       "reading": "adhdha idhdhi udhdhu",
+       "id": "tashdeed-word-dhaal",
+       "quran": {
+        "surah": 92,
+        "ayah": 16,
+        "word": 1,
+        "count": 1
+       },
+       "reading": "kadhdhaba",
        "makhraj": [
         "taraf_al_lisan_thdhz"
-       ]
+       ],
+       "note": "The ذ is doubled.",
+       "text": "كَذَّبَ"
       },
       {
-       "id": "tashdeed-raa",
-       "text": "أَرَّ  إِرِّ  أُرُّ",
-       "reading": "arra irri urru",
+       "id": "tashdeed-word-raa",
+       "quran": {
+        "surah": 99,
+        "ayah": 7,
+        "word": 3,
+        "count": 1
+       },
+       "reading": "dharratin",
        "makhraj": [
         "taraf_al_lisan_reh"
-       ]
+       ],
+       "note": "The ر is doubled.",
+       "text": "ذَرَّةٍ"
       },
       {
-       "id": "tashdeed-zaay",
-       "text": "أَزَّ  إِزِّ  أُزُّ",
-       "reading": "azza izzi uzzu",
+       "id": "tashdeed-word-zaay",
+       "quran": {
+        "surah": 73,
+        "ayah": 1,
+        "word": 1,
+        "count": 1
+       },
+       "reading": "al-muzzammil",
        "makhraj": [
         "taraf_al_lisan_szs"
-       ]
+       ],
+       "note": "The ز is doubled, and the م after it.",
+       "text": "ٱلۡمُزَّمِّلُ"
       },
       {
-       "id": "tashdeed-seen",
-       "text": "أَسَّ  إِسِّ  أُسُّ",
-       "reading": "assa issi ussu",
+       "id": "tashdeed-word-seen",
+       "text": "نُيَسِّرُ",
+       "reading": "nuyassiru",
        "makhraj": [
         "taraf_al_lisan_szs"
-       ]
+       ],
+       "note": "The س is doubled."
       },
       {
-       "id": "tashdeed-sheen",
-       "text": "أَشَّ  إِشِّ  أُشُّ",
-       "reading": "ashsha ishshi ushshu",
+       "id": "tashdeed-word-sheen",
+       "quran": {
+        "surah": 91,
+        "ayah": 1,
+        "word": 0,
+        "count": 1
+       },
+       "reading": "wash-shamsi",
        "makhraj": [
         "wasat_al_lisan"
-       ]
+       ],
+       "note": "The ش is doubled.",
+       "text": "وَٱلشَّمۡسِ"
       },
       {
-       "id": "tashdeed-saad",
-       "text": "أَصَّ  إِصِّ  أُصُّ",
-       "reading": "assa issi ussu",
+       "id": "tashdeed-word-saad",
+       "text": "حُصِّلَ",
+       "reading": "hussila",
        "makhraj": [
         "taraf_al_lisan_szs"
-       ]
+       ],
+       "note": "The ص is doubled."
       },
       {
-       "id": "tashdeed-daad",
-       "text": "أَضَّ  إِضِّ  أُضُّ",
-       "reading": "adda iddi uddu",
+       "id": "tashdeed-word-daad",
+       "quran": {
+        "surah": 107,
+        "ayah": 3,
+        "word": 1,
+        "count": 1
+       },
+       "reading": "yahuddu",
        "makhraj": [
         "janib_al_lisan"
-       ]
+       ],
+       "note": "The ض is doubled.",
+       "text": "يَحُضُّ"
       },
       {
-       "id": "tashdeed-ttaa",
-       "text": "أَطَّ  إِطِّ  أُطُّ",
-       "reading": "atta itti uttu",
+       "id": "tashdeed-word-ttaa",
+       "quran": {
+        "surah": 81,
+        "ayah": 4,
+        "word": 2,
+        "count": 1
+       },
+       "reading": "'uttilat",
        "makhraj": [
         "taraf_al_lisan_tdt"
-       ]
+       ],
+       "note": "The ط is doubled.",
+       "text": "عُطِّلَتۡ"
       },
       {
-       "id": "tashdeed-zzaa",
-       "text": "أَظَّ  إِظِّ  أُظُّ",
-       "reading": "azza izzi uzzu",
-       "makhraj": [
-        "taraf_al_lisan_thdhz"
-       ]
-      },
-      {
-       "id": "tashdeed-ain",
-       "text": "أَعَّ  إِعِّ  أُعُّ",
-       "reading": "a''a i''i u''u",
+       "id": "tashdeed-word-ain",
+       "quran": {
+        "surah": 81,
+        "ayah": 12,
+        "word": 2,
+        "count": 1
+       },
+       "reading": "su''irat",
        "makhraj": [
         "wasat_al_halq"
-       ]
+       ],
+       "note": "The ع is doubled.",
+       "text": "سُعِّرَتۡ"
       },
       {
-       "id": "tashdeed-ghain",
-       "text": "أَغَّ  إِغِّ  أُغُّ",
-       "reading": "aghgha ighghi ughghu",
-       "makhraj": [
-        "adnal_halq"
-       ]
-      },
-      {
-       "id": "tashdeed-faa",
-       "text": "أَفَّ  إِفِّ  أُفُّ",
-       "reading": "affa iffi uffu",
+       "id": "tashdeed-word-faa",
+       "quran": {
+        "surah": 101,
+        "ayah": 8,
+        "word": 2,
+        "count": 1
+       },
+       "reading": "khaffat",
        "makhraj": [
         "batn_ush_shafah"
-       ]
+       ],
+       "note": "The ف is doubled.",
+       "text": "خَفَّتۡ"
       },
       {
-       "id": "tashdeed-qaaf",
-       "text": "أَقَّ  إِقِّ  أُقُّ",
-       "reading": "aqqa iqqi uqqu",
+       "id": "tashdeed-word-qaaf",
+       "text": "حُقَّتْ",
+       "reading": "huqqat",
        "makhraj": [
         "aqsal_lisan_qaf"
-       ]
+       ],
+       "note": "The ق is doubled."
       },
       {
-       "id": "tashdeed-kaaf",
-       "text": "أَكَّ  إِكِّ  أُكُّ",
-       "reading": "akka ikki ukku",
+       "id": "tashdeed-word-kaaf",
+       "quran": {
+        "surah": 87,
+        "ayah": 14,
+        "word": 3,
+        "count": 1
+       },
+       "reading": "tazakkaa",
        "makhraj": [
         "aqsal_lisan_kaf"
-       ]
+       ],
+       "note": "The ك is doubled.",
+       "text": "تَزَكَّىٰ"
       },
       {
-       "id": "tashdeed-laam",
-       "text": "أَلَّ  إِلِّ  أُلُّ",
-       "reading": "alla illi ullu",
+       "id": "tashdeed-word-laam",
+       "quran": {
+        "surah": 92,
+        "ayah": 2,
+        "word": 2,
+        "count": 1
+       },
+       "reading": "tajallaa",
        "makhraj": [
         "taraf_al_lisan_lam"
-       ]
+       ],
+       "note": "The ل is doubled.",
+       "text": "تَجَلَّىٰ"
       },
       {
-       "id": "tashdeed-meem",
-       "text": "أَمَّ  إِمِّ  أُمُّ",
-       "reading": "amma immi ummu",
-       "rule": "ghunnah"
+       "id": "tashdeed-word-meem",
+       "quran": {
+        "surah": 86,
+        "ayah": 5,
+        "word": 2,
+        "count": 1
+       },
+       "reading": "mimma",
+       "rule": "ghunnah",
+       "note": "The م is doubled: two counts in the nose.",
+       "text": "مِمَّ"
       },
       {
-       "id": "tashdeed-noon",
-       "text": "أَنَّ  إِنِّ  أُنُّ",
-       "reading": "anna inni unnu",
-       "rule": "ghunnah"
+       "id": "tashdeed-word-noon",
+       "quran": {
+        "surah": 88,
+        "ayah": 10,
+        "word": 1,
+        "count": 1
+       },
+       "reading": "jannatin",
+       "rule": "ghunnah",
+       "note": "The ن is doubled: two counts in the nose.",
+       "text": "جَنَّةٍ"
       },
       {
-       "id": "tashdeed-waw",
-       "text": "أَوَّ  إِوِّ  أُوُّ",
-       "reading": "awwa iwwi uwwu",
+       "id": "tashdeed-word-waw",
+       "quran": {
+        "surah": 81,
+        "ayah": 20,
+        "word": 1,
+        "count": 1
+       },
+       "reading": "quwwatin",
        "makhraj": [
         "ash_shafatain"
-       ]
+       ],
+       "note": "The و is doubled.",
+       "text": "قُوَّةٍ"
       },
       {
-       "id": "tashdeed-haa",
-       "text": "أَهَّ  إِهِّ  أُهُّ",
-       "reading": "ahha ihhi uhhu",
+       "id": "tashdeed-word-haa",
+       "quran": {
+        "surah": 78,
+        "ayah": 13,
+        "word": 2,
+        "count": 1
+       },
+       "reading": "wahhaajan",
        "makhraj": [
         "aqsal_halq"
-       ]
+       ],
+       "note": "The ه is doubled.",
+       "text": "وَهَّاجٗا"
       },
       {
-       "id": "tashdeed-yaa",
-       "text": "أَيَّ  إِيِّ  أُيُّ",
-       "reading": "ayya iyyi uyyu",
+       "id": "tashdeed-word-yaa",
+       "quran": {
+        "surah": 81,
+        "ayah": 3,
+        "word": 2,
+        "count": 1
+       },
+       "reading": "suyyirat",
        "makhraj": [
         "wasat_al_lisan"
-       ]
+       ],
+       "note": "The ي is doubled.",
+       "text": "سُيِّرَتۡ"
       }
      ]
     },
@@ -2713,57 +2839,52 @@
         "word": 0,
         "count": 1
        },
-       "audio": "word",
        "reading": "tabbat",
        "text": "تَبَّتۡ"
       },
       {
-       "id": "tashsuk-inna-atayna",
+       "id": "tashsuk-qaddamtu",
        "quran": {
-        "surah": 108,
-        "ayah": 1,
-        "word": 0,
-        "count": 2
+        "surah": 89,
+        "ayah": 24,
+        "word": 2,
+        "count": 1
        },
-       "audio": "word",
-       "reading": "innaa a'taynaaka",
-       "text": "إِنَّآ أَعۡطَيۡنَٰكَ"
+       "reading": "qaddamtu",
+       "text": "قَدَّمۡتُ"
       },
       {
-       "id": "tashsuk-qul-auzu",
+       "id": "tashsuk-wassubh",
        "quran": {
-        "surah": 113,
-        "ayah": 1,
+        "surah": 81,
+        "ayah": 18,
         "word": 0,
-        "count": 3
+        "count": 1
        },
-       "audio": "word",
-       "reading": "qul a'oodhu birabbi",
-       "text": "قُلۡ أَعُوذُ بِرَبِّ"
+       "reading": "was-subhi",
+       "text": "وَٱلصُّبۡحِ"
       },
       {
-       "id": "tashsuk-min-sharri",
+       "id": "tashsuk-bissabr",
        "quran": {
-        "surah": 113,
+        "surah": 103,
+        "ayah": 3,
+        "word": 8,
+        "count": 1
+       },
+       "reading": "bis-sabri",
+       "text": "بِٱلصَّبۡرِ"
+      },
+      {
+       "id": "tashsuk-wassayf",
+       "quran": {
+        "surah": 106,
         "ayah": 2,
-        "word": 0,
-        "count": 2
+        "word": 3,
+        "count": 1
        },
-       "audio": "word",
-       "reading": "min sharri",
-       "text": "مِن شَرِّ"
-      },
-      {
-       "id": "tashsuk-fasalli",
-       "quran": {
-        "surah": 108,
-        "ayah": 2,
-        "word": 0,
-        "count": 3
-       },
-       "audio": "word",
-       "reading": "fasalli lirabbika wanhar",
-       "text": "فَصَلِّ لِرَبِّكَ وَٱنۡحَرۡ"
+       "reading": "was-sayfi",
+       "text": "وَٱلصَّيۡفِ"
       }
      ]
     },
@@ -2773,21 +2894,9 @@
      "mashq": true,
      "title": "Mashq",
      "subtitle": "Practise the stage",
-     "intro": "Words from the last surahs with jazm and tashdeed.",
+     "intro": "Words from the Quran with jazm and tashdeed.",
      "say": "Say the word, as the Qari does.",
      "items": [
-      {
-       "id": "mashq4-qul",
-       "quran": {
-        "surah": 112,
-        "ayah": 1,
-        "word": 0,
-        "count": 1
-       },
-       "audio": "word",
-       "reading": "qul",
-       "text": "قُلۡ"
-      },
       {
        "id": "mashq4-alhamdu",
        "quran": {
@@ -2796,46 +2905,19 @@
         "word": 0,
         "count": 1
        },
-       "audio": "word",
        "reading": "al-hamdu",
        "text": "ٱلۡحَمۡدُ"
       },
       {
-       "id": "mashq4-thumma",
+       "id": "mashq4-iyyaka",
        "quran": {
-        "surah": 102,
-        "ayah": 4,
+        "surah": 1,
+        "ayah": 5,
         "word": 0,
         "count": 1
        },
-       "audio": "word",
-       "reading": "thumma",
-       "rule": "ghunnah",
-       "text": "ثُمَّ"
-      },
-      {
-       "id": "mashq4-kalla",
-       "quran": {
-        "surah": 102,
-        "ayah": 3,
-        "word": 0,
-        "count": 1
-       },
-       "audio": "word",
-       "reading": "kallaa",
-       "text": "كـَلَّا"
-      },
-      {
-       "id": "mashq4-alqariah",
-       "quran": {
-        "surah": 101,
-        "ayah": 1,
-        "word": 0,
-        "count": 1
-       },
-       "audio": "word",
-       "reading": "al-qaari'ah",
-       "text": "ٱلۡقَارِعَةُ"
+       "reading": "iyyaaka",
+       "text": "إِيَّاكَ"
       },
       {
        "id": "mashq4-wal-asr",
@@ -2845,34 +2927,65 @@
         "word": 0,
         "count": 1
        },
-       "audio": "word",
-       "reading": "wal-'asr",
+       "reading": "wal-'asri",
        "text": "وَٱلۡعَصۡرِ"
       },
       {
-       "id": "mashq4-yalid",
+       "id": "mashq4-walfajr",
        "quran": {
-        "surah": 112,
-        "ayah": 3,
-        "word": 1,
+        "surah": 89,
+        "ayah": 1,
+        "word": 0,
         "count": 1
        },
-       "audio": "word",
-       "reading": "yalid",
+       "reading": "wal-fajri",
        "rule": "qalqalah",
-       "text": "يَلِدۡ"
+       "text": "وَٱلۡفَجۡرِ"
       },
       {
-       "id": "mashq4-assamad",
+       "id": "mashq4-malqariah",
        "quran": {
-        "surah": 112,
+        "surah": 101,
         "ayah": 2,
-        "word": 1,
-        "count": 1
+        "word": 0,
+        "count": 2
        },
-       "audio": "word",
-       "reading": "as-samad",
-       "text": "ٱلصَّمَدُ"
+       "reading": "mal-qaari'atu",
+       "text": "مَا ٱلۡقَارِعَةُ"
+      },
+      {
+       "id": "mashq4-laylatul-qadr",
+       "quran": {
+        "surah": 97,
+        "ayah": 3,
+        "word": 0,
+        "count": 2
+       },
+       "reading": "laylatul-qadri",
+       "rule": "qalqalah",
+       "text": "لَيۡلَةُ ٱلۡقَدۡرِ"
+      },
+      {
+       "id": "mashq4-hubbil-khayr",
+       "quran": {
+        "surah": 100,
+        "ayah": 8,
+        "word": 1,
+        "count": 2
+       },
+       "reading": "lihubbil-khayri",
+       "text": "لِحُبِّ ٱلۡخَيۡرِ"
+      },
+      {
+       "id": "mashq4-wattin",
+       "quran": {
+        "surah": 95,
+        "ayah": 1,
+        "word": 0,
+        "count": 2
+       },
+       "reading": "wat-teeni waz-zaytooni",
+       "text": "وَٱلتِّينِ وَٱلزَّيۡتُونِ"
       }
      ]
     }
@@ -2900,7 +3013,6 @@
         "word": 2,
         "count": 1
        },
-       "audio": "word",
        "reading": "an'amta",
        "makhraj": [
         "taraf_al_lisan_noon"
@@ -2909,50 +3021,49 @@
        "text": "أَنۡعَمۡتَ"
       },
       {
-       "id": "izhar-anhu",
+       "id": "izhar-wanhar",
        "quran": {
-        "surah": 111,
+        "surah": 108,
         "ayah": 2,
         "word": 2,
         "count": 1
        },
-       "audio": "word",
-       "reading": "'anhu",
+       "reading": "wanhar",
        "makhraj": [
         "taraf_al_lisan_noon"
        ],
-       "text": "عَنۡهُ"
+       "note": "Noon sakin before ح.",
+       "text": "وَٱنۡحَرۡ"
       },
       {
-       "id": "izhar-man-khaffat",
+       "id": "izhar-min-ahl",
        "quran": {
-        "surah": 101,
-        "ayah": 8,
+        "surah": 98,
+        "ayah": 1,
+        "word": 4,
+        "count": 3
+       },
+       "reading": "min ahlil-kitaabi",
+       "makhraj": [
+        "taraf_al_lisan_noon"
+       ],
+       "note": "Noon sakin before a hamzah.",
+       "text": "مِنۡ أَهۡلِ ٱلۡكِتَٰبِ"
+      },
+      {
+       "id": "izhar-ghuthaan-ahwa",
+       "quran": {
+        "surah": 87,
+        "ayah": 5,
         "word": 1,
         "count": 2
        },
-       "audio": "word",
-       "reading": "man khaffat",
+       "reading": "ghuthaa'an ahwaa",
        "makhraj": [
         "taraf_al_lisan_noon"
        ],
-       "text": "مَنۡ خَفَّتۡ"
-      },
-      {
-       "id": "izhar-narun-hamiyah",
-       "quran": {
-        "surah": 101,
-        "ayah": 11,
-        "word": 0,
-        "count": 2
-       },
-       "audio": "word",
-       "reading": "naarun haamiyah",
-       "makhraj": [
-        "taraf_al_lisan_noon"
-       ],
-       "note": "Tanween before ح: said clearly.",
-       "text": "نَارٌ حَامِيَةُۢ"
+       "note": "Tanween before a hamzah: said clearly.",
+       "text": "غُثَآءً أَحۡوَىٰ"
       }
      ]
     },
@@ -2966,70 +3077,68 @@
      "say": "Say the word, as the Qari does.",
      "items": [
       {
-       "id": "ikhfa-insan",
+       "id": "ikhfa-anta",
        "quran": {
-        "surah": 103,
-        "ayah": 2,
-        "word": 1,
+        "surah": 88,
+        "ayah": 21,
+        "word": 2,
         "count": 1
        },
-       "audio": "word",
-       "reading": "al-insaan",
+       "reading": "anta",
        "rule": "ikhfa",
-       "note": "Noon sakin before س: hidden in the nose.",
-       "text": "ٱلۡإِنسَٰنَ"
+       "note": "Noon sakin before ت: hidden in the nose.",
+       "text": "أَنتَ"
       },
       {
-       "id": "ikhfa-antum",
+       "id": "ikhfa-kuntu",
        "quran": {
-        "surah": 109,
-        "ayah": 3,
-        "word": 1,
+        "surah": 78,
+        "ayah": 40,
+        "word": 13,
         "count": 1
        },
-       "audio": "word",
-       "reading": "antum",
+       "reading": "kuntu",
        "rule": "ikhfa",
-       "text": "أَنتُمۡ"
+       "text": "كُنتُ"
+      },
+      {
+       "id": "ikhfa-yanzurun",
+       "quran": {
+        "surah": 83,
+        "ayah": 23,
+        "word": 2,
+        "count": 1
+       },
+       "reading": "yanzuroona",
+       "rule": "ikhfa",
+       "note": "Before ظ.",
+       "text": "يَنظُرُونَ"
       },
       {
        "id": "ikhfa-manfush",
        "quran": {
         "surah": 101,
         "ayah": 5,
-        "word": 3,
-        "count": 1
-       },
-       "audio": "word",
-       "reading": "al-manfoosh",
-       "rule": "ikhfa",
-       "text": "ٱلۡمَنفُوشِ"
-      },
-      {
-       "id": "ikhfa-an-salatihim",
-       "quran": {
-        "surah": 107,
-        "ayah": 5,
         "word": 2,
         "count": 2
        },
-       "audio": "word",
-       "reading": "'an salaatihim",
+       "reading": "kal-'ihnil-manfooshi",
        "rule": "ikhfa",
-       "text": "عَن صَلَاتِهِمۡ"
+       "note": "Before ف.",
+       "text": "كَٱلۡعِهۡنِ ٱلۡمَنفُوشِ"
       },
       {
-       "id": "ikhfa-min-jui",
+       "id": "ikhfa-inda-dhil-arsh",
        "quran": {
-        "surah": 106,
-        "ayah": 4,
+        "surah": 81,
+        "ayah": 20,
         "word": 2,
-        "count": 2
+        "count": 3
        },
-       "audio": "word",
-       "reading": "min joo'",
+       "reading": "'inda dhil-'arshi",
        "rule": "ikhfa",
-       "text": "مِّن جُوعٖ"
+       "note": "Before د.",
+       "text": "عِندَ ذِي ٱلۡعَرۡشِ"
       }
      ]
     },
@@ -3043,59 +3152,56 @@
      "say": "Say the word, as the Qari does.",
      "items": [
       {
-       "id": "idgham-amadin-mumaddadah",
+       "id": "idgham-man-yamal",
        "quran": {
-        "surah": 104,
-        "ayah": 9,
+        "surah": 99,
+        "ayah": 7,
+        "word": 0,
+        "count": 2
+       },
+       "reading": "famay ya'mal",
+       "rule": "idgham",
+       "note": "Noon sakin before ي: merged, with ghunnah.",
+       "text": "فَمَن يَعۡمَلۡ"
+      },
+      {
+       "id": "idgham-sirajan-wahhaja",
+       "quran": {
+        "surah": 78,
+        "ayah": 13,
         "word": 1,
         "count": 2
        },
-       "audio": "word",
-       "reading": "'amadim mumaddadah",
-       "rule": "idgham",
-       "note": "Tanween before م: merged, with ghunnah.",
-       "text": "عَمَدٖ مُّمَدَّدَةِۭ"
-      },
-      {
-       "id": "idgham-malan-wa-addadah",
-       "quran": {
-        "surah": 104,
-        "ayah": 2,
-        "word": 2,
-        "count": 2
-       },
-       "audio": "word",
-       "reading": "maalaw wa 'addadah",
+       "reading": "siraajaw wahhaajaa",
        "rule": "idgham",
        "note": "Tanween before و: merged, with ghunnah.",
-       "text": "مَالٗا وَعَدَّدَهُۥ"
+       "text": "سِرَاجٗا وَهَّاجٗا"
       },
       {
-       "id": "idgham-hablun-min",
+       "id": "idgham-suhufan-mutahharah",
        "quran": {
-        "surah": 111,
-        "ayah": 5,
-        "word": 2,
+        "surah": 98,
+        "ayah": 2,
+        "word": 4,
         "count": 2
        },
-       "audio": "word",
-       "reading": "hablum mim",
+       "reading": "suhufam mutahharah",
        "rule": "idgham",
-       "text": "حَبۡلٞ مِّن"
+       "note": "Tanween before م: merged, with ghunnah.",
+       "text": "صُحُفٗا مُّطَهَّرَةٗ"
       },
       {
-       "id": "idgham-yakun-lahu",
+       "id": "idgham-min-rabbika",
        "quran": {
-        "surah": 112,
-        "ayah": 4,
+        "surah": 78,
+        "ayah": 36,
         "word": 1,
         "count": 2
        },
-       "audio": "word",
-       "reading": "yakul lahu",
+       "reading": "mir rabbika",
        "rule": "idgham",
-       "note": "Noon before ل: merged without ghunnah.",
-       "text": "يَكُن لَّهُۥ"
+       "note": "Noon before ر: merged without ghunnah.",
+       "text": "مِّن رَّبِّكَ"
       }
      ]
     },
@@ -3116,11 +3222,47 @@
         "word": 2,
         "count": 1
        },
-       "audio": "word",
        "reading": "layumbadhanna",
        "rule": "iqlab",
        "note": "Noon sakin before ب: it turns to meem, the lips close, with ghunnah.",
        "text": "لَيُنۢبَذَنَّ"
+      },
+      {
+       "id": "iqlab-min-badi",
+       "quran": {
+        "surah": 98,
+        "ayah": 4,
+        "word": 6,
+        "count": 2
+       },
+       "reading": "mim ba'di",
+       "rule": "iqlab",
+       "text": "مِنۢ بَعۡدِ"
+      },
+      {
+       "id": "iqlab-min-bayni",
+       "quran": {
+        "surah": 86,
+        "ayah": 7,
+        "word": 1,
+        "count": 3
+       },
+       "reading": "mim baynis-sulbi",
+       "rule": "iqlab",
+       "text": "مِنۢ بَيۡنِ ٱلصُّلۡبِ"
+      },
+      {
+       "id": "iqlab-lanasfaan",
+       "quran": {
+        "surah": 96,
+        "ayah": 15,
+        "word": 4,
+        "count": 2
+       },
+       "reading": "lanasfa'am bin-naasiyah",
+       "rule": "iqlab",
+       "note": "Tanween before ب.",
+       "text": "لَنَسۡفَعَۢا بِٱلنَّاصِيَةِ"
       }
      ]
     },
@@ -3141,25 +3283,23 @@
         "word": 0,
         "count": 2
        },
-       "audio": "word",
        "reading": "tarmeehim bihijaarah",
        "rule": "iqlab",
        "note": "Ikhfa shafawi: meem sakin before ب, the lips close softly, with ghunnah.",
        "text": "تَرۡمِيهِم بِحِجَارَةٖ"
       },
       {
-       "id": "meem-atamahum-min",
+       "id": "meem-lahum-ma",
        "quran": {
-        "surah": 106,
-        "ayah": 4,
-        "word": 1,
-        "count": 2
+        "surah": 50,
+        "ayah": 35,
+        "word": 0,
+        "count": 3
        },
-       "audio": "word",
-       "reading": "at'amahum min",
+       "reading": "lahum maa yashaa'oona",
        "rule": "ghunnah",
        "note": "Idgham shafawi: meem sakin before م, one meem with ghunnah.",
-       "text": "أَطۡعَمَهُم مِّن"
+       "text": "لَهُم مَّا يَشَآءُونَ"
       },
       {
        "id": "meem-lakum-dinukum",
@@ -3167,15 +3307,14 @@
         "surah": 109,
         "ayah": 6,
         "word": 0,
-        "count": 2
+        "count": 4
        },
-       "audio": "word",
-       "reading": "lakum deenukum",
+       "reading": "lakum deenukum wa liya deen",
        "makhraj": [
         "ash_shafatain"
        ],
        "note": "Izhar shafawi: meem sakin before any other letter, said clearly.",
-       "text": "لَكُمۡ دِينُكُمۡ"
+       "text": "لَكُمۡ دِينُكُمۡ وَلِيَ دِينِ"
       }
      ]
     },
@@ -3189,71 +3328,63 @@
      "say": "Say the word, as the Qari does.",
      "items": [
       {
-       "id": "qalqalah-ahad",
+       "id": "qalqalah-iqra",
        "quran": {
-        "surah": 112,
+        "surah": 96,
         "ayah": 1,
-        "word": 3,
+        "word": 0,
         "count": 1
        },
-       "audio": "word",
-       "reading": "ahad",
+       "reading": "iqra'",
        "rule": "qalqalah",
-       "note": "د at a stop: a strong bounce.",
-       "text": "أَحَدٌ"
+       "note": "ق sakin in the middle: a small bounce.",
+       "text": "ٱقۡرَأۡ"
       },
       {
-       "id": "qalqalah-falaq",
-       "quran": {
-        "surah": 113,
-        "ayah": 1,
-        "word": 3,
-        "count": 1
-       },
-       "audio": "word",
-       "reading": "al-falaq",
+       "id": "qalqalah-nutfah",
+       "text": "نُطْفَةٍ",
+       "reading": "nutfatin",
        "rule": "qalqalah",
-       "text": "ٱلۡفَلَقِ"
+       "note": "ط sakin."
       },
       {
-       "id": "qalqalah-lahab",
+       "id": "qalqalah-subhan",
        "quran": {
-        "surah": 111,
-        "ayah": 1,
-        "word": 3,
-        "count": 1
-       },
-       "audio": "word",
-       "reading": "lahab",
-       "rule": "qalqalah",
-       "text": "لَهَبٖ"
-      },
-      {
-       "id": "qalqalah-yajal",
-       "quran": {
-        "surah": 105,
-        "ayah": 2,
-        "word": 1,
-        "count": 1
-       },
-       "audio": "word",
-       "reading": "yaj'al",
-       "rule": "qalqalah",
-       "note": "ج sakin in the middle: a small bounce.",
-       "text": "يَجۡعَلۡ"
-      },
-      {
-       "id": "qalqalah-adraka",
-       "quran": {
-        "surah": 101,
+        "surah": 100,
         "ayah": 3,
         "word": 1,
         "count": 1
        },
-       "audio": "word",
-       "reading": "adraaka",
+       "reading": "subhan",
        "rule": "qalqalah",
-       "text": "أَدۡرَىٰكَ"
+       "note": "ب sakin.",
+       "text": "صُبۡحٗا"
+      },
+      {
+       "id": "qalqalah-tajri",
+       "quran": {
+        "surah": 85,
+        "ayah": 11,
+        "word": 7,
+        "count": 1
+       },
+       "reading": "tajree",
+       "rule": "qalqalah",
+       "note": "ج sakin.",
+       "text": "تَجۡرِي"
+      },
+      {
+       "id": "qalqalah-qadhan",
+       "quran": {
+        "surah": 100,
+        "ayah": 2,
+        "word": 1,
+        "count": 1
+       },
+       "reading": "qadhan",
+       "rule": "qalqalah",
+       "note": "د sakin.",
+       "text": "قَدۡحٗا"
       }
      ]
     },
@@ -3267,71 +3398,66 @@
      "say": "Say the word, as the Qari does.",
      "items": [
       {
-       "id": "ghunnah-inna",
+       "id": "ghunnah-mimma",
        "quran": {
-        "surah": 108,
-        "ayah": 3,
-        "word": 0,
-        "count": 1
-       },
-       "audio": "word",
-       "reading": "inna",
-       "rule": "ghunnah",
-       "note": "Noon with shaddah: held for two counts in the nose.",
-       "text": "إِنَّ"
-      },
-      {
-       "id": "ghunnah-annas",
-       "quran": {
-        "surah": 101,
-        "ayah": 4,
+        "surah": 86,
+        "ayah": 5,
         "word": 2,
         "count": 1
        },
-       "audio": "word",
-       "reading": "an-naas",
-       "rule": "ghunnah",
-       "text": "ٱلنَّاسُ"
-      },
-      {
-       "id": "ghunnah-thumma",
-       "quran": {
-        "surah": 102,
-        "ayah": 4,
-        "word": 0,
-        "count": 1
-       },
-       "audio": "word",
-       "reading": "thumma",
+       "reading": "mimma",
        "rule": "ghunnah",
        "note": "Meem with shaddah: two counts.",
-       "text": "ثُمَّ"
+       "text": "مِمَّ"
       },
       {
-       "id": "ghunnah-faummuhu",
+       "id": "ghunnah-jannah",
        "quran": {
-        "surah": 101,
-        "ayah": 9,
-        "word": 0,
+        "surah": 88,
+        "ayah": 10,
+        "word": 1,
         "count": 1
        },
-       "audio": "word",
-       "reading": "fa-ummuhu",
+       "reading": "jannatin",
        "rule": "ghunnah",
-       "text": "فَأُمُّهُۥ"
+       "note": "Noon with shaddah: held for two counts in the nose.",
+       "text": "جَنَّةٍ"
       },
       {
-       "id": "ghunnah-innaa",
+       "id": "ghunnah-allahumma",
        "quran": {
-        "surah": 108,
-        "ayah": 1,
-        "word": 0,
+        "surah": 3,
+        "ayah": 26,
+        "word": 1,
         "count": 1
        },
-       "audio": "word",
-       "reading": "innaa",
+       "reading": "allaahumma",
        "rule": "ghunnah",
-       "text": "إِنَّآ"
+       "text": "ٱللَّهُمَّ"
+      },
+      {
+       "id": "ghunnah-inna-alladhina",
+       "quran": {
+        "surah": 85,
+        "ayah": 10,
+        "word": 0,
+        "count": 2
+       },
+       "reading": "innal-ladheena",
+       "rule": "ghunnah",
+       "text": "إِنَّ ٱلَّذِينَ"
+      },
+      {
+       "id": "ghunnah-fainna-aljannah",
+       "quran": {
+        "surah": 79,
+        "ayah": 41,
+        "word": 0,
+        "count": 2
+       },
+       "reading": "fa-innal-jannata",
+       "rule": "ghunnah",
+       "text": "فَإِنَّ ٱلۡجَنَّةَ"
       }
      ]
     },
@@ -3352,7 +3478,6 @@
         "word": 0,
         "count": 1
        },
-       "audio": "word",
        "reading": "maaliki",
        "rule": "madd",
        "note": "Natural madd: two counts.",
@@ -3367,7 +3492,6 @@
         "word": 1,
         "count": 1
        },
-       "audio": "word",
        "reading": "jaa'a",
        "rule": "madd",
        "note": "Madd muttasil: hamzah in the same word, four or five counts.",
@@ -3375,34 +3499,32 @@
        "text": "جَآءَ"
       },
       {
+       "id": "madd-innaa-atayna",
+       "quran": {
+        "surah": 108,
+        "ayah": 1,
+        "word": 0,
+        "count": 2
+       },
+       "reading": "innaa a'taynaaka",
+       "rule": "madd",
+       "note": "Madd munfasil: hamzah at the start of the next word, four or five counts.",
+       "counts": 4,
+       "text": "إِنَّآ أَعۡطَيۡنَٰكَ"
+      },
+      {
        "id": "madd-dallin",
        "quran": {
         "surah": 1,
         "ayah": 7,
-        "word": 8,
-        "count": 1
+        "word": 7,
+        "count": 2
        },
-       "audio": "word",
-       "reading": "ad-daalleen",
+       "reading": "walad-daalleen",
        "rule": "madd",
        "note": "Madd lazim: six counts.",
        "counts": 6,
-       "text": "ٱلضَّآلِّينَ"
-      },
-      {
-       "id": "madd-alamin",
-       "quran": {
-        "surah": 1,
-        "ayah": 2,
-        "word": 3,
-        "count": 1
-       },
-       "audio": "word",
-       "reading": "al-'aalameen",
-       "rule": "madd",
-       "note": "At a stop: two, four or six counts.",
-       "counts": 6,
-       "text": "ٱلۡعَٰلَمِينَ"
+       "text": "وَلَا ٱلضَّآلِّينَ"
       }
      ]
     },
@@ -3412,92 +3534,85 @@
      "mashq": true,
      "title": "Mashq",
      "subtitle": "Practise the stage",
-     "intro": "Whole ayahs of Al-Ikhlas and Al-Kawthar.",
+     "intro": "Longer readings from the Quran, every rule together.",
      "say": "Recite it, as the Qari does.",
      "items": [
       {
-       "id": "mashq5-ikhlas-1",
+       "id": "mashq5-inna-rabbahum",
        "quran": {
-        "surah": 112,
-        "ayah": 1,
+        "surah": 100,
+        "ayah": 11,
         "word": 0,
-        "count": 4
+        "count": 3
        },
-       "audio": "word",
-       "reading": "qul huwa allaahu ahad",
-       "text": "قُلۡ هُوَ ٱللَّهُ أَحَدٌ"
+       "reading": "inna rabbahum bihim",
+       "text": "إِنَّ رَبَّهُم بِهِمۡ"
       },
       {
-       "id": "mashq5-ikhlas-2",
+       "id": "mashq5-dhul-arsh",
        "quran": {
-        "surah": 112,
-        "ayah": 2,
+        "surah": 85,
+        "ayah": 15,
         "word": 0,
-        "count": 2
+        "count": 3
        },
-       "audio": "word",
-       "reading": "allaahu s-samad",
-       "text": "ٱللَّهُ ٱلصَّمَدُ"
+       "reading": "dhul-'arshil-majeedu",
+       "text": "ذُو ٱلۡعَرۡشِ ٱلۡمَجِيدُ"
       },
       {
-       "id": "mashq5-ikhlas-3",
+       "id": "mashq5-ghafur",
        "quran": {
-        "surah": 112,
-        "ayah": 3,
+        "surah": 85,
+        "ayah": 14,
         "word": 0,
-        "count": 4
+        "count": 3
        },
-       "audio": "word",
-       "reading": "lam yalid wa lam yoolad",
-       "text": "لَمۡ يَلِدۡ وَلَمۡ يُولَدۡ"
+       "reading": "wa huwal-ghafoorul-wadoodu",
+       "text": "وَهُوَ ٱلۡغَفُورُ ٱلۡوَدُودُ"
       },
       {
-       "id": "mashq5-ikhlas-4",
+       "id": "mashq5-ihdina",
        "quran": {
-        "surah": 112,
+        "surah": 1,
+        "ayah": 6,
+        "word": 0,
+        "count": 3
+       },
+       "reading": "ihdinas-siraatal-mustaqeema",
+       "text": "ٱهۡدِنَا ٱلصِّرَٰطَ ٱلۡمُسۡتَقِيمَ"
+      },
+      {
+       "id": "mashq5-waswas",
+       "quran": {
+        "surah": 114,
         "ayah": 4,
         "word": 0,
-        "count": 5
+        "count": 4
        },
-       "audio": "word",
-       "reading": "wa lam yakul lahu kufuwan ahad",
-       "text": "وَلَمۡ يَكُن لَّهُۥ كُفُوًا أَحَدُۢ"
+       "reading": "min sharril-waswaasil-khannaasi",
+       "text": "مِن شَرِّ ٱلۡوَسۡوَاسِ ٱلۡخَنَّاسِ"
       },
       {
-       "id": "mashq5-kawthar-1",
+       "id": "mashq5-ahsani-taqwim",
        "quran": {
-        "surah": 108,
-        "ayah": 1,
+        "surah": 95,
+        "ayah": 4,
         "word": 0,
-        "count": 3
+        "count": 6
        },
-       "audio": "word",
-       "reading": "innaa a'taynaaka l-kawthar",
-       "text": "إِنَّآ أَعۡطَيۡنَٰكَ ٱلۡكَوۡثَرَ"
+       "reading": "laqad khalaqnal-insaana fee ahsani taqweemin",
+       "text": "لَقَدۡ خَلَقۡنَا ٱلۡإِنسَٰنَ فِيٓ أَحۡسَنِ تَقۡوِيمٖ"
       },
       {
-       "id": "mashq5-kawthar-2",
+       "id": "mashq5-tammah",
        "quran": {
-        "surah": 108,
-        "ayah": 2,
-        "word": 0,
-        "count": 3
-       },
-       "audio": "word",
-       "reading": "fasalli lirabbika wanhar",
-       "text": "فَصَلِّ لِرَبِّكَ وَٱنۡحَرۡ"
-      },
-      {
-       "id": "mashq5-kawthar-3",
-       "quran": {
-        "surah": 108,
-        "ayah": 3,
+        "surah": 79,
+        "ayah": 34,
         "word": 0,
         "count": 4
        },
-       "audio": "word",
-       "reading": "inna shaani'aka huwa l-abtar",
-       "text": "إِنَّ شَانِئَكَ هُوَ ٱلۡأَبۡتَرُ"
+       "reading": "fa-idhaa jaa'atit-taammatul-kubraa",
+       "text": "فَإِذَا جَآءَتِ ٱلطَّآمَّةُ ٱلۡكُبۡرَىٰ"
       }
      ]
     }

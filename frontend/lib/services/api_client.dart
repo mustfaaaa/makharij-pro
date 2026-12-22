@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 
 import '../core/errors/app_exception.dart';
 import 'api_config.dart';
+import 'server_watch.dart';
 
 /// Thin HTTP helper shared by the real (non-dummy) service implementations.
 /// Not a full REST client abstraction -- our API surface is small enough
@@ -130,7 +131,12 @@ class ApiClient {
           ..headers.addAll(headers)
           ..fields.addAll(fields)
           ..files.add(http.MultipartFile.fromBytes('audio', audioBytes, filename: 'recitation.wav'));
-        return request.send();
+        // Its time limit allows for the longest analysis, so a server that has
+        // gone away is noticed by asking, not by waiting the limit out.
+        return whileServerAnswers(
+          request.send(),
+          answers: () => ApiConfig.stillThere(base),
+        );
       },
       idempotent: false,
       timeout: timeout ?? _analysisTimeout,

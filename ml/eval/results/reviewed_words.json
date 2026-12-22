@@ -1,0 +1,31 @@
+{
+ "clips": 172,
+ "refused": 0,
+ "with_a_mistake": 46,
+ "without": 126,
+ "recordings": 31,
+ "one recogniser": {
+  "wrong_clips_noticed": 10,
+  "the_very_word_found": "3 of 53",
+  "right_clips_flagged": 10,
+  "score_lowered_on_wrong": 4,
+  "score_lowered_on_right": 1,
+  "accuracy": 73.3
+ },
+ "letters checked": {
+  "wrong_clips_noticed": 8,
+  "the_very_word_found": "1 of 53",
+  "right_clips_flagged": 8,
+  "score_lowered_on_wrong": 3,
+  "score_lowered_on_right": 1,
+  "accuracy": 73.3
+ },
+ "letters checked, sounds timed": {
+  "wrong_clips_noticed": 19,
+  "the_very_word_found": "6 of 53",
+  "right_clips_flagged": 34,
+  "score_lowered_on_wrong": 3,
+  "score_lowered_on_right": 1,
+  "accuracy": 64.5
+ }
+}

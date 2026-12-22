@@ -7,10 +7,50 @@ import 'package:frontend/data/makharij.dart';
 import 'package:frontend/features/qaida/data/qaida_content.dart';
 import 'package:frontend/features/qaida/data/qaida_service.dart';
 import 'package:frontend/features/qaida/presentation/screens/qaida_lesson_screen.dart' show audioMimeType;
+import 'package:frontend/features/qaida/presentation/widgets/qaida_result.dart';
 import 'package:frontend/shared/widgets/makhraj/makhraj_head.dart';
 import 'package:frontend/shared/widgets/makhraj/spoken_word.dart';
+import 'package:frontend/theme/app_theme.dart';
+
+Map<String, dynamic> _answer({bool passed = false, String? message, String? reason}) => {
+      'compared': reason == null,
+      'reason': reason,
+      'message': message,
+      'similarity': reason != null ? null : (passed ? 1.0 : 0.5),
+      'passed': passed,
+      'pass_mark': 0.7,
+      if (reason == null) 'letters': {'heard': passed ? 6 : 3, 'expected': 6, 'of': 'sounds'},
+      if (reason == null) 'envelopes': {'reference': [0.2, 0.9, 0.4], 'attempt': [0.3, 0.8, 0.5]},
+    };
+
+Future<void> _show(WidgetTester tester, Map<String, dynamic> answer) => tester.pumpWidget(MaterialApp(
+    theme: AppTheme.build(),
+    home: Scaffold(body: Padding(padding: const EdgeInsets.all(20), child: QaidaResult(result: QaidaComparison.fromJson(answer))))));
 
 void main() {
+  group('the result of a take', () {
+    testWidgets('names the sound that was heard as another, and shows no percentage', (tester) async {
+      await _show(tester, _answer(message: 'ص was heard as س.'));
+      expect(find.text('Not yet'), findsOneWidget);
+      expect(find.text('ص was heard as س.'), findsOneWidget);
+      expect(find.text('Heard 3 of 6 sounds.'), findsOneWidget);
+      expect(find.textContaining('%'), findsNothing);
+    });
+
+    testWidgets('says a right take was said right', (tester) async {
+      await _show(tester, _answer(passed: true));
+      expect(find.text('Said right'), findsOneWidget);
+      expect(find.text('Not yet'), findsNothing);
+    });
+
+    testWidgets('asks again when a sound could not be told, without calling it wrong', (tester) async {
+      await _show(tester, _answer(reason: 'unsure', message: 'Not sure about ص. Say it once more, clearly.'));
+      expect(find.text('Not sure about ص. Say it once more, clearly.'), findsOneWidget);
+      expect(find.text('Not yet'), findsNothing);
+      expect(find.textContaining('Heard'), findsNothing);
+    });
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late QaidaContent content;
@@ -45,16 +85,11 @@ void main() {
       }
     });
 
-    test('Quran words come from the reciters the backend holds', () {
-      for (final item in content.lessons.expand((l) => l.items)) {
-        if (item.audio != QaidaAudioSource.word) continue;
-        final q = item.quran!;
-        expect(q.surah == 1 || (q.surah >= 101 && q.surah <= 114), isTrue, reason: item.id);
-      }
-    });
-
-    test('every item can be shown said, sound by sound', () {
-      for (final item in content.lessons.expand((l) => l.items)) {
+    test('every item of every lesson can be shown said, sound by sound', () {
+      final items = content.lessons.expand((l) => l.items).toList();
+      expect(content.lessons, hasLength(24));
+      expect(items, hasLength(347));
+      for (final item in items) {
         final sounds = spokenSounds(item.text, quran: item.quran != null, reading: item.reading);
         expect(sounds, isNotEmpty, reason: item.id);
         for (final s in sounds) {
@@ -95,28 +130,15 @@ void main() {
     test('a lesson with no Qari recordings yet does not hold the next back', () {
       service.debugReset(audio: const {});
       expect(service.accuracy(lesson('mufradaat')), isNull);
-      expect(service.isOpen(content, lesson('murakkabaat')), isTrue);
-      // Lessons of Quran words always have a recording, so the first of them
-      // (stage 3's mashq) is scored and gates the lesson after it.
-      expect(service.isOpen(content, lesson('mashq-3')), isTrue);
-      expect(service.accuracy(lesson('mashq-3')), 0);
-      expect(service.isOpen(content, lesson('jazm')), isFalse);
+      expect(content.lessons.every((l) => service.isOpen(content, l)), isTrue);
     });
 
-    test('a Quran word is scored only when the server holds its ayah', () {
+    test('a Quran word is scored like any item: when its recording is there', () {
       final mashq3 = lesson('mashq-3');
-      // An older server says nothing about its recitations: words count, as before.
-      service.debugReset(audio: const {});
-      expect(service.scored(mashq3), hasLength(mashq3.items.length));
-      // A server without these recitations: nothing to score, and nothing locked.
-      service.debugReset(audio: const {}, wordAyahs: const {});
-      expect(service.accuracy(mashq3), isNull);
-      expect(service.isOpen(content, lesson('jazm')), isTrue);
-      // A server with them scores exactly those words.
-      final first = mashq3.items.first.quran!;
-      service.debugReset(audio: const {}, wordAyahs: {'${first.surah}:${first.ayah}'});
-      expect(service.scored(mashq3).every((i) => i.quran!.surah == first.surah && i.quran!.ayah == first.ayah), isTrue);
-      expect(service.scored(mashq3), isNotEmpty);
+      service.debugReset(audio: {mashq3.items.first.id: '/media/qaida/x.mp3'});
+      expect(service.scored(mashq3), [mashq3.items.first]);
+      expect(service.accuracy(mashq3), 0);
+      expect(service.isOpen(content, lesson('jazm')), isFalse);
     });
 
     test('a scored lesson opens the next at 80% of its items matched', () {
@@ -151,12 +173,13 @@ void main() {
   });
 
   group('a result', () {
-    Map<String, dynamic> json(Map<String, int>? letters) =>
+    Map<String, dynamic> json(Map<String, Object>? letters) =>
         {'compared': true, 'passed': true, 'similarity': 0.9, 'pass_mark': 0.7, 'letters': letters};
 
     test("says whether it was checked by letters or by sound", () {
       expect(QaidaComparison.fromJson(json({'heard': 2, 'expected': 3})).basis, 'Heard 2 of 3 letters');
       expect(QaidaComparison.fromJson(json({'heard': 1, 'expected': 1})).basis, 'Heard 1 of 1 letter');
+      expect(QaidaComparison.fromJson(json({'heard': 5, 'expected': 6, 'of': 'sounds'})).basis, 'Heard 5 of 6 sounds');
       expect(QaidaComparison.fromJson(json(null)).basis, "Compared with the Qari's recording");
     });
   });
@@ -188,6 +211,53 @@ void main() {
         await tester.pumpWidget(const SizedBox());
       });
     }
+
+    for (final brightness in Brightness.values) {
+      testWidgets('says words through every makhraj, ${brightness.name}', (tester) async {
+        // Every letter, doubled ones, a madd, a hidden noon and a qalqalah.
+        const words = ['أَبْجَدْ هَوَّزْ', 'حُطِّي كَلِمَنْ', 'سَعْفَصْ قَرَشَتْ', 'ثَخَذٌ ضَظَغٌ', 'مِنْ قَبْلُ', 'ٱلضَّآلِّينَ'];
+        for (final word in words) {
+          await tester.pumpWidget(MaterialApp(
+            theme: ThemeData(brightness: brightness),
+            home: Scaffold(body: Center(child: SizedBox(width: 330, height: 520, child: MakhrajHead(key: ValueKey(word), scene: MakhrajScene.word, word: word)))),
+          ));
+          for (var i = 0; i < 60; i++) {
+            await tester.pump(const Duration(milliseconds: 130));
+          }
+          expect(tester.takeException(), isNull, reason: word);
+        }
+        await tester.pumpWidget(const SizedBox());
+      });
+    }
+
+    testWidgets('the row of sounds follows along without moving the page it is on', (tester) async {
+      final page = ScrollController();
+      addTearDown(page.dispose);
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            controller: page,
+            child: const Column(children: [
+              SizedBox(height: 300),
+              SizedBox(width: 330, height: 520, child: MakhrajHead(scene: MakhrajScene.word, word: 'ٱلضَّآلِّينَ')),
+              SizedBox(height: 900),
+            ]),
+          ),
+        ),
+      ));
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 130));
+        expect(page.offset, 0);
+      }
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    test('every makhraj but the open mouth has its spot, inside the drawing', () {
+      for (final m in makharij.values.where((m) => m.id != 'jawf')) {
+        expect(MakhrajHeadPainter.speech.contains(m.point!), isTrue, reason: m.id);
+        expect(m.part, isNotNull, reason: m.id);
+      }
+    });
 
     testWidgets('shows a still frame when animations are off', (tester) async {
       await tester.pumpWidget(const MediaQuery(

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:record/record.dart';
 
+import '../../../../core/errors/app_exception.dart';
 import '../../../../models/reattempt_outcome.dart';
 import '../../../../services/service_locator.dart';
 import '../../../../shared/ui/action_styles.dart';
@@ -130,11 +131,14 @@ class _TryWordAgainButtonState extends State<TryWordAgainButton> {
         _message = _outcomeMessage(outcome);
       });
       widget.onCompleted?.call(outcome);
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
       setState(() {
         _phase = _Phase.idle;
-        _message = "That take could not be sent. Check your connection and try again.";
+        // What went wrong, when the server said: a take it could not hear was
+        // blamed on the connection.
+        _message =
+            e is AppException ? e.message : 'That take could not be sent. Check your connection and try again.';
       });
     }
   }

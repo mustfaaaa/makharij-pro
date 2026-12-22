@@ -209,14 +209,15 @@ class MushafParagraphState extends State<MushafParagraph> with SingleTickerProvi
 
   // ── Scrolling support ─────────────────────────────────────────────────────
 
-  /// The laid-out text holding [ayah] and the rect where it begins, so the
-  /// page can bring that exact line into view. Null before layout.
-  ({RenderBox box, Rect rect})? locate(int ayah) {
+  /// The laid-out text holding [ayah] and the rect where it begins -- or where
+  /// its word [word] is -- so the page can bring that exact line into view.
+  /// Null before layout.
+  ({RenderBox box, Rect rect})? locate(int ayah, {int word = 0}) {
     for (final (key, ranges) in [(_basmalaKey, _basmalaRanges), (_mainKey, _mainRanges)]) {
       final paragraph = key.currentContext?.findRenderObject();
       if (paragraph is! RenderParagraph || !paragraph.hasSize) continue;
       for (final r in ranges) {
-        if (r.ayah != ayah) continue;
+        if (r.ayah != ayah || r.word < word) continue;
         final boxes = paragraph.getBoxesForSelection(TextSelection(baseOffset: r.start, extentOffset: r.end));
         if (boxes.isEmpty) continue;
         return (box: paragraph, rect: boxes.first.toRect());

@@ -199,3 +199,6 @@ ml/eval/tajweed_rules/results/pad_*/
 # ml/tools/build_dataset_folder.py). Only the explanation is kept in the repo.
 dataset/*
 !dataset/README.md
+
+# Qari recordings fetched when first asked for (backend/app/reference_words.py).
+backend/reference_cache/

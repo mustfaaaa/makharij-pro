@@ -407,7 +407,7 @@ class _VerdictResults extends StatelessWidget {
       final t = v.errorType;
       if (t != null) counts[t] = (counts[t] ?? 0) + 1;
     }
-    const mainRules = [TajweedErrorType.madd, TajweedErrorType.ghunnah, TajweedErrorType.shaddah, TajweedErrorType.makhraj];
+    final mainRules = TajweedErrorType.values.where((r) => r != TajweedErrorType.skipped).toList();
     final clean = recited.isEmpty ? const <TajweedErrorType>[] : mainRules.where((r) => (counts[r] ?? 0) == 0).toList();
     final verseScale = context.watch<VerseTextSizeCubit>().state.scale;
     final script = context.watch<QuranScriptCubit>().state;
@@ -471,7 +471,7 @@ class _VerdictResults extends StatelessWidget {
                   Expanded(
                     child: Text(
                       clean.length == mainRules.length
-                          ? 'Nothing was flagged for Madd, Ghunnah, Shaddah or Makhraj.'
+                          ? 'Nothing was flagged for any rule.'
                           : 'Nothing was flagged for ${_joinRules(clean)}.',
                       style: textTheme.bodyMedium?.copyWith(color: AppColors.textPrimary),
                     ),

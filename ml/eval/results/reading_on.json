@@ -1,0 +1,31 @@
+{
+ "recordings": 160,
+ "qaris": 39,
+ "alone": {
+  "with_a_flag": 2,
+  "last_word_flagged": 0,
+  "words_recited": 595,
+  "types": {
+   "ghunnah": 1,
+   "makhraj": 1
+  }
+ },
+ "read_on": {
+  "with_a_flag": 2,
+  "last_word_flagged": 0,
+  "words_recited": 595,
+  "types": {
+   "ghunnah": 1,
+   "makhraj": 1
+  }
+ },
+ "something_else": {
+  "with_a_flag": 2,
+  "last_word_flagged": 0,
+  "words_recited": 595,
+  "types": {
+   "ghunnah": 1,
+   "makhraj": 1
+  }
+ }
+}
