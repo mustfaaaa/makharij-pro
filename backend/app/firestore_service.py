@@ -21,6 +21,7 @@ Sessions written under the old schema have no `mistakeCounts` and are skipped by
 the rule-based statistics rather than being reinterpreted as something they
 aren't; they still count towards streaks and session totals.
 """
+import re
 import threading
 import time
 from collections import Counter
@@ -213,13 +214,25 @@ def summarize_word_results(results) -> dict:
     }
 
 
+# What the app may name a recording. Anything else is ignored, not refused: it
+# becomes part of a Firestore path, and the recitation matters more than its id.
+_RECITATION_ID = re.compile(r"[A-Za-z0-9_-]{16,64}")
+
+
 def save_session(uid: str, model_id: str, surah_number: int, from_ayah: int,
                  to_ayah: int, summary: dict, end_surah: int | None = None,
                  analysis_version: str | None = None,
                  audio_quality: dict | None = None,
-                 enhancement: dict | None = None) -> str:
-    db = get_firestore_client()
-    session_ref = db.collection("users").document(uid).collection("sessions").document()
+                 enhancement: dict | None = None, recitation_id: str | None = None) -> str:
+    """Stores one judged recitation and returns its id.
+
+    The same recording can come twice: its result was stored, the connection
+    broke before the app heard so, and the app sent it again. With the app's own
+    [recitation_id] as the session's id the second takes the first's place, so the
+    history has it once, with the verdicts the reciter was shown."""
+    sessions = get_firestore_client().collection("users").document(uid).collection("sessions")
+    known = recitation_id if recitation_id and _RECITATION_ID.fullmatch(recitation_id) else None
+    session_ref = sessions.document(known) if known else sessions.document()
     # FLOW-RECITE 18 [Backend]: Result Firestore database mein save. Awaz save nahi hoti, sirf
     #   nateeja.
     #   Agla: 19, recitation_cubit.dart

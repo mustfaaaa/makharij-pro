@@ -43,22 +43,56 @@ elif [ ! -s .env ]; then
   echo "SITE_ADDRESS=${ip//./-}.sslip.io" > .env
 fi
 
-sudo docker compose up -d --build --remove-orphans
-sudo docker image prune -f >/dev/null
-
-echo "Waiting for the models to load ..."
-for _ in $(seq 60); do
-  health=$(sudo docker compose exec -T api python -c \
-      "import urllib.request as u; print(u.urlopen('http://127.0.0.1:8000/health', timeout=5).read().decode())" 2>/dev/null) && break
-  sleep 3
-done
-echo "${health:-}"
+# Whether the backend answers with all of its models, through Caddy as the app reaches it.
 # It also starts without its models, and then checks no recitation: that is not a working server.
-if [[ ${health:-} == *'"second_opinion":true'* && $health == *'"qaida_letters":true'* ]]; then
-  . ./.env
-  echo "Running at https://$SITE_ADDRESS"
-  exit 0
+working() {
+  local health
+  for _ in $(seq 60); do
+    if health=$(curl -fsS --max-time 8 --resolve "$SITE_ADDRESS:443:127.0.0.1" "https://$SITE_ADDRESS/health" 2>/dev/null); then
+      echo "$health"
+      [[ $health == *'"second_opinion":true'* && $health == *'"qaida_letters":true'* ]]
+      return
+    fi
+    sleep 3
+  done
+  return 1
+}
+
+# Caddy is made anew each time: it holds on to the Caddyfile it was started with.
+start() {
+  sudo docker compose up -d --no-build --remove-orphans api \
+    && sudo docker compose up -d --no-build --no-deps --force-recreate caddy
+}
+
+# Puts back what ran before: its image and its two files.
+back() {
+  echo "$1" >&2
+  if [ -z "$before" ] || [ ! -f previous/docker-compose.yml ]; then
+    echo "There is no earlier version to go back to." >&2
+    exit 1
+  fi
+  cp previous/Caddyfile previous/docker-compose.yml .
+  sudo docker tag "$before" makharij-api:latest
+  if start && working; then
+    echo "The new version was NOT put in place. The one before it is running again." >&2
+  else
+    echo "The version before it does not answer either: look at 'sudo docker compose logs api'." >&2
+  fi
+  exit 1
+}
+
+. ./.env
+before=$(sudo docker inspect -f '{{.Image}}' "$(sudo docker compose ps -q api)" 2>/dev/null || true)
+[ -z "$before" ] || sudo docker tag "$before" makharij-api:previous
+
+sudo docker compose build api || back "The new version could not be built."
+sudo docker compose run --rm --no-deps -T caddy caddy validate --config /etc/caddy/Caddyfile >/dev/null 2>&1 \
+  || back "The new Caddyfile is not right."
+
+echo "Starting, and waiting for the models to load ..."
+if ! { start && working; }; then
+  sudo docker compose logs --tail 40 api >&2
+  back "The new version did not start with all of its models."
 fi
-echo "The backend did not start with all of its models:" >&2
-sudo docker compose logs --tail 40 api >&2
-exit 1
+sudo docker image prune -f >/dev/null
+echo "Running at https://$SITE_ADDRESS"

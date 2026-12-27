@@ -8,10 +8,11 @@ import io
 
 import librosa
 import numpy as np
-from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 
 from .. import letter_names, qaida_letters, voice_compare
 from ..audio_quality import assess, decode_audio
+from ..limits import take_allowed
 
 router = APIRouter()
 
@@ -151,7 +152,7 @@ def get_qaida_sound_times(request: Request, item_id: str):
 
 # Not async: finding the letters takes a second, and on the event loop everyone
 # else's live recitation waited for it.
-@router.post("/qaida/compare")
+@router.post("/qaida/compare", dependencies=[Depends(take_allowed)])
 def compare_take(
     request: Request,
     audio: UploadFile = File(...),

@@ -23,8 +23,9 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=10s --start-period=120s --retries=3 \
     CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=8)"]
 
+# No access log: app/request_log.py writes its own lines, without addresses.
 # One worker: each one loads its own copy of the models (about 1.1 GB).
 # The forwarded headers are Caddy's, the only one that can reach this port. Without them
 # the links to recordings are made with http://, which Android refuses to open.
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--loop", "asyncio", \
-     "--proxy-headers", "--forwarded-allow-ips", "*"]
+     "--no-access-log", "--proxy-headers", "--forwarded-allow-ips", "*"]

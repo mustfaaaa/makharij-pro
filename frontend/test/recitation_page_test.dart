@@ -73,7 +73,7 @@ class _Mic implements AudioRecorder {
 
 class _NoServer extends LiveRecitationChannel {
   @override
-  Future<bool> connect({required RecitationSpan span}) async => false;
+  Future<bool> connect({required RecitationSpan span, String? recitationId}) async => false;
 }
 
 class _Reciting extends RecitationCubit {

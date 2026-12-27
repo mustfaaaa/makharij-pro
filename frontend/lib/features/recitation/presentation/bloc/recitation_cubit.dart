@@ -69,6 +69,15 @@ class RecitationCubit extends Cubit<RecitationState> {
   /// What the current recording covers, as it was when recording began.
   RecitationSpan? _recording;
 
+  /// The current recording's own id. The live socket and every upload of it name
+  /// it, so one whose answer was lost on the way is not in the history twice.
+  String? _recordingId;
+
+  static String _newId() {
+    final random = math.Random.secure();
+    return [for (var i = 0; i < 16; i++) random.nextInt(256).toRadixString(16).padLeft(2, '0')].join();
+  }
+
   /// The last recording, kept until it has been judged: a failed analysis can
   /// then be tried again without reciting the whole passage again. Retry used
   /// to call stopAndProcess a second time, on a buffer already emptied, and
@@ -146,6 +155,7 @@ class RecitationCubit extends Cubit<RecitationState> {
     await _closeLive();
     await OneSound.silence();
     _recording = span;
+    _recordingId = _newId();
     _unjudged = null;
 
     final allowed = await _recorder.hasPermission();
@@ -167,7 +177,7 @@ class RecitationCubit extends Cubit<RecitationState> {
     // FLOW-RECITE 02 [Frontend]: Server se live connection (WebSocket) kholna.
     //   Na khule to bhi recording chalti hai, sirf live highlight nahi hota.
     //   Agla: 03, live.py
-    final connected = await live.connect(span: span);
+    final connected = await live.connect(span: span, recitationId: _recordingId);
     if (given()) return live.close();
     if (connected) {
       _live = live;
@@ -413,6 +423,7 @@ class RecitationCubit extends Cubit<RecitationState> {
           span,
           pcm,
           durationRecorded: _unjudgedLength,
+          recitationId: _recordingId,
         );
       }
       if (run != _run) return;

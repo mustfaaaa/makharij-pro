@@ -57,6 +57,7 @@ import asyncio
 import io
 import json
 import logging
+import time
 from collections import deque
 
 import numpy as np
@@ -67,7 +68,7 @@ from ..firebase_admin_setup import verify_id_token
 from ..phoneme_analysis_service import SpanWords
 from ..audio_quality import StreamingQualityTracker, UnusableAudioError
 from ..second_listener import Remembering
-from .. import second_opinion
+from .. import limits, request_log, second_opinion
 from .sessions import COULD_NOT_CHECK, record_session, second_pass
 
 router = APIRouter()
@@ -372,7 +373,7 @@ def _listen_ahead(service, listener: Remembering, tokens, timestamps, span: tupl
 
 async def _finish(websocket, service, stream, uid: str, span: tuple, qari_id: str,
                   quality=None, listener=None,
-                  recording: list[np.ndarray] | None = None) -> None:
+                  recording: list[np.ndarray] | None = None, recitation_id: str | None = None) -> None:
     """Judge the whole recitation from this socket's own stream, store it, and
     send it back -- the "finish" the client asks for when recording stops.
 
@@ -382,6 +383,7 @@ async def _finish(websocket, service, stream, uid: str, span: tuple, qari_id: st
     analysis held the recogniser ahead of the upload the results screen was
     actually waiting for, adding its whole duration to that wait.
     """
+    began = time.perf_counter()
     loop = asyncio.get_running_loop()
     progress: asyncio.Queue = asyncio.Queue()
 
@@ -434,7 +436,8 @@ async def _finish(websocket, service, stream, uid: str, span: tuple, qari_id: st
     try:
         response = await asyncio.to_thread(
             record_session, uid, results, surah_number=span[0], from_ayah=span[1],
-            qari_id=qari_id, audio_quality=quality.to_dict() if quality else None, enhancement=enhancement)
+            qari_id=qari_id, audio_quality=quality.to_dict() if quality else None, enhancement=enhancement,
+            recitation_id=recitation_id)
     except UnusableAudioError as exc:
         # Uploading the same recording would only be told the same again.
         await websocket.send_text(json.dumps({"type": "error", "detail": str(exc), "final": True}))
@@ -444,6 +447,7 @@ async def _finish(websocket, service, stream, uid: str, span: tuple, qari_id: st
         await websocket.send_text(json.dumps({"type": "error", "detail": "The recitation could not be saved."}))
         return
     await websocket.send_text(json.dumps({"type": "result", **response}, ensure_ascii=False))
+    request_log.say("recitation", ms=round((time.perf_counter() - began) * 1000))
 
 
 def _pcm16_to_float32(data: bytes) -> np.ndarray:
@@ -495,10 +499,17 @@ async def stream_recitation(websocket: WebSocket):
         end_surah = int(hello["end_surah"]) if hello.get("end_surah") is not None else surah
         to_ayah = int(hello["to_ayah"]) if hello.get("to_ayah") is not None else None
         qari_id = str(hello.get("qari_id") or DEFAULT_QARI_ID)
+        recitation_id = str(hello.get("recitation_id") or "") or None
     except Exception as exc:
         logger.info(f"Live stream handshake rejected: {exc}")
         await websocket.send_text(json.dumps({"type": "error", "detail": "Not authorized"}))
         await websocket.close(code=WS_UNAUTHORIZED)
+        return
+
+    # The recording goes on in the app without the live marks, as on a bad connection.
+    if limits.LIVE.wait(uid):
+        await websocket.send_text(json.dumps({"type": "error", "detail": limits.TOO_MANY}))
+        await websocket.close(code=WS_UNAVAILABLE)
         return
 
     try:
@@ -599,7 +610,7 @@ async def stream_recitation(websocket: WebSocket):
                         await _finish(
                             websocket, service, stream, uid, span_args, qari_id,
                             quality=quality, listener=remembering,
-                            recording=recording)
+                            recording=recording, recitation_id=recitation_id)
                 # "stop", or anything else: the recitation is discarded.
                 break
 

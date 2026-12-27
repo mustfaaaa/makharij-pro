@@ -13,7 +13,9 @@ echo "Code and models (about 140 MB) ..."
 tar -cz --exclude='__pycache__' --exclude='deploy/secrets' --exclude='deploy/.env' \
     backend/Dockerfile backend/Dockerfile.dockerignore backend/requirements-server.txt \
     backend/app backend/models_cache frontend/assets/quran/quran_full.json deploy \
-  | on_server 'mkdir -p makharij && cd makharij && rm -rf backend frontend && tar -xz'
+  | on_server 'mkdir -p makharij/deploy/previous && cd makharij \
+      && for f in Caddyfile docker-compose.yml; do [ ! -f "deploy/$f" ] || cp "deploy/$f" deploy/previous/; done \
+      && rm -rf backend frontend && tar -xz'
 
 # The two files that are never in git. Through SSH only, and never shown.
 echo "Keys ..."

@@ -72,6 +72,17 @@ void main() {
         {'token': 'token', 'surah_number': 2, 'from_ayah': 57, 'end_surah': 2, 'to_ayah': 286});
   });
 
+  test('the handshake names the recording, so that it is stored once', () async {
+    final socket = _Socket();
+    final channel = LiveRecitationChannel(
+      idToken: () async => 'token',
+      endpoint: () async => Uri.parse('ws://server/api/v1/sessions/stream'),
+      open: (_) => socket,
+    );
+    await channel.connect(span: RecitationSpan.inSurah(1), recitationId: 'the-recording');
+    expect(socket.sentJson.first['recitation_id'], 'the-recording');
+  });
+
   test('positions say which surah they are in, and fall back to the one asked about', () async {
     final (channel, socket) = await _connected(RecitationSpan.inSurah(2, fromAyah: 286));
     final seen = <(int, int)>[];

@@ -2,6 +2,7 @@
 name: makharij
 services:
   api:
+    image: makharij-api     # setup-server.sh keeps the one before as makharij-api:previous
     build:
       context: ..
       dockerfile: backend/Dockerfile

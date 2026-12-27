@@ -8,5 +8,10 @@
 	@docs path /docs /docs/* /redoc /openapi.json
 	respond @docs 404
 
+	# Text only (Caddy leaves sound as it is), and never the live recitation. gzip is
+	# what the app can read; 52 KB of Tajweed for the longest ayah become 4.5 KB.
+	@pages not header Upgrade *
+	encode @pages gzip
+
 	reverse_proxy api:8000
 }

@@ -6,6 +6,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
 
 import '../core/errors/app_exception.dart';
+import '../core/net/kept_client.dart';
 import 'api_config.dart';
 import 'server_watch.dart';
 
@@ -14,6 +15,24 @@ import 'server_watch.dart';
 /// that a generic get/postMultipart pair covers every endpoint.
 class ApiClient {
   const ApiClient();
+
+  /// What only reads goes over one connection that stays open. What writes opens
+  /// its own, as always: a kept connection can turn out to be dead, and a write
+  /// must not be sent twice to find out.
+  static http.Client _kept = keptClient();
+
+  /// Leaves the kept connection for a new one, after a request on it failed: the
+  /// phone may have changed networks. Not closed, since other requests may still
+  /// be on it; it goes by itself once it is idle.
+  static void _leaveKept() => _kept = keptClient();
+
+  /// Reads over the kept connection. When that turns out to be broken, asks once
+  /// more over a new one, which is all that a new connection each time would do.
+  static Future<http.Response> _read(String url, Map<String, String> headers) =>
+      _kept.get(Uri.parse(url), headers: headers).onError<http.ClientException>((_, _) {
+        _leaveKept();
+        return _kept.get(Uri.parse(url), headers: headers);
+      });
 
   /// Ordinary calls: small JSON over a local network. Long enough for a busy
   /// server, short enough that a wrong address is reported rather than waited
@@ -73,6 +92,7 @@ class ApiClient {
       return await attempt(first).timeout(timeout);
     } catch (e) {
       if (e is AppException) rethrow;
+      _leaveKept();
       final timedOut = e is TimeoutException;
       final found = await ApiConfig.ensureReachable();
       final moved = found && ApiConfig.baseUrl != first;
@@ -102,7 +122,7 @@ class ApiClient {
   Future<Map<String, dynamic>> get(String path, {bool authRequired = true, Duration timeout = _requestTimeout}) async {
     final headers = {...await _authHeader(required: authRequired), if (authRequired) ..._clock};
     final response = await _send(
-      (base) => http.get(Uri.parse('$base$path'), headers: headers),
+      (base) => _read('$base$path', headers),
       idempotent: true,
       timeout: timeout,
     );
@@ -192,10 +212,11 @@ class ApiClient {
   Future<Uint8List?> getBytes(String path, {bool authRequired = false}) async {
     try {
       final headers = await _authHeader(required: authRequired);
-      final response = await http.get(Uri.parse('${ApiConfig.baseUrl}$path'), headers: headers).timeout(_mediaTimeout);
+      final response = await _read('${ApiConfig.baseUrl}$path', headers).timeout(_mediaTimeout);
       if (response.statusCode != 200) return null;
       return response.bodyBytes;
     } catch (_) {
+      _leaveKept();
       return null;
     }
   }

@@ -14,6 +14,7 @@ from .reference_words import SOURCE_FOLDERS, ReferenceWordAudio
 from .sound_times import SoundTimes
 from .tajweed_reference import TajweedReference
 from . import config
+from .request_log import RequestLog
 from .analysis_metadata import ANALYSIS_VERSION, AUDIO_QUALITY_VERSION, PHONEME_MODEL_ID
 from .rattil_assistant import AssistantUnavailable, FirestoreAssistantData, GeminiClient, RattilAssistant
 from . import one_word, qaida_letters, second_listener
@@ -105,6 +106,8 @@ app = FastAPI(title="MakharijPro AI Backend", lifespan=lifespan)
 # The Noorani Qaida's Qari recordings (static/qaida/, added by hand). Plain files,
 # no model: set here rather than in lifespan so it is there in every app instance.
 app.state.qaida_audio = QaidaAudio()
+
+app.add_middleware(RequestLog)
 
 # The Flutter web build runs on localhost/127.0.0.1 at whatever port `flutter run`
 # happens to pick, which differs from the backend's own origin (127.0.0.1:8000) --

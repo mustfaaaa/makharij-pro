@@ -210,7 +210,10 @@ class LiveRecitationChannel {
   ///
   /// The handshake names where the recitation begins and how far it may run:
   /// to [span]'s end, or — left open — on through the surahs after it.
-  Future<bool> connect({required RecitationSpan span}) async {
+  ///
+  /// [recitationId] names the recording, so that the server stores it once even
+  /// if it is uploaded as well.
+  Future<bool> connect({required RecitationSpan span, String? recitationId}) async {
     _surah = span.start.surah;
     try {
       // Live highlighting is a bonus on top of the recording, so every step
@@ -229,6 +232,7 @@ class LiveRecitationChannel {
         'from_ayah': span.start.ayah,
         'end_surah': end?.surah ?? 114,
         if (end != null) 'to_ayah': end.ayah,
+        'recitation_id': ?recitationId,
       }));
 
       _subscription = channel.stream.listen(

@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from ..auth import get_current_uid
+from ..limits import question_allowed
 from ..rattil_assistant import MAX_HISTORY_TURNS, MAX_MESSAGE_CHARS, AssistantBusy, AssistantUnavailable
 
 router = APIRouter()
@@ -29,7 +30,7 @@ class ChatRequest(BaseModel):
     history: list[ChatTurn] = Field(default_factory=list, max_length=MAX_HISTORY_TURNS * 2)
 
 
-@router.post("/rattil/chat")
+@router.post("/rattil/chat", dependencies=[Depends(question_allowed)])
 async def rattil_chat(request: Request, body: ChatRequest, uid: str = Depends(get_current_uid)):
     assistant = getattr(request.app.state, "rattil_assistant", None)
     if assistant is None:

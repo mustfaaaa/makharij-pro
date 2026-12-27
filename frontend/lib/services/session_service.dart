@@ -103,10 +103,13 @@ abstract class SessionService {
   /// [audioPcm] is raw 16 kHz mono PCM16 straight from the recorder: it gets a
   /// WAV header for upload, and is kept on the result so the user can play back
   /// individual words. [DummySessionService] accepts but ignores it.
+  ///
+  /// [recitationId] names the recording: sent again, it is stored once.
   Future<SessionResult> generateSessionResult(
     RecitationSpan span,
     Uint8List audioPcm, {
     Duration durationRecorded = Duration.zero,
+    String? recitationId,
   });
 
   /// The result of a recitation the server already judged and stored -- the
@@ -425,6 +428,7 @@ class DummySessionService implements SessionService {
     RecitationSpan span,
     Uint8List audioPcm, {
     Duration durationRecorded = Duration.zero,
+    String? recitationId,
   }) async {
     await Future.delayed(const Duration(milliseconds: 2200));
     final surahNumber = span.start.surah;
@@ -536,6 +540,7 @@ class ApiSessionService implements SessionService {
     RecitationSpan span,
     Uint8List audioPcm, {
     Duration durationRecorded = Duration.zero,
+    String? recitationId,
   }) async {
     // FLOW-RECITE B1 [Frontend]: Doosra raasta: live na chala to poori recording WAV bana kar
     //   upload.
@@ -543,7 +548,7 @@ class ApiSessionService implements SessionService {
     final json = await _client.postAudio(
       '/api/v1/sessions/analyze_word_level',
       pcm16ToWav(audioPcm),
-      fields: {...analysisFields(span), 'qari_id': _defaultQariId},
+      fields: {...analysisFields(span), 'qari_id': _defaultQariId, 'recitation_id': ?recitationId},
       timeout: uploadTimeoutFor(durationRecorded),
     );
     return adoptAnalysis(span, json, audioPcm, durationRecorded: durationRecorded);

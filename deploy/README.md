@@ -15,6 +15,10 @@ deploy/send-to-server.sh ubuntu@<address> <path of the SSH key>
 It copies the code and the models, copies the two key files over SSH, installs Docker, builds,
 starts, and prints the https address when the backend answers. Run it again after a change.
 
+**If a change breaks it:** a version that cannot be built, or does not answer with all of its
+models, is taken back by itself and the one before it runs again. The command then ends with
+"The new version was NOT put in place".
+
 - **Address:** without a domain it is `https://<address-with-dashes>.sslip.io`. With one, point
   the domain at the server and put `SITE_ADDRESS=api.example.com` in front of the command.
 - **Keys:** `backend/.env` and `backend/serviceAccountKey.json` are never in git or in the image.
@@ -24,7 +28,9 @@ starts, and prints the https address when the backend answers. Run it again afte
 - **The app:** build it with `--dart-define=API_BASE_URL=https://<address>`.
 
 On the server, in `makharij/deploy`: `sudo docker compose logs -f api` shows what it is doing,
-`sudo docker compose restart api` restarts it, `sudo docker compose down` stops it.
+`sudo docker compose restart api` restarts it,
+`sudo docker compose logs --no-log-prefix --since 24h api | python3 latency.py` says how slow it is
+(p95: 95 of 100 requests were faster), `sudo docker compose down` stops it.
 
 **Running since 2026-12-24:** AWS free plan, Mumbai (ap-south-1), server `makharij-api`,
 c7i-flex.large, Ubuntu 26.04, fixed address 13.206.9.83, at https://13-206-9-83.sslip.io.

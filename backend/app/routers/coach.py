@@ -13,6 +13,7 @@ from .. import examiner, firestore_service, one_word, teacher
 from ..audio_quality import SAMPLE_RATE, assess, decode_audio
 from ..auth import get_current_uid
 from ..letter_evidence import CONSONANTS
+from ..limits import recording_allowed
 from ..quran_metadata import SURAH_NAMES
 
 router = APIRouter()
@@ -68,7 +69,7 @@ def get_lesson(request: Request, letter: str = "", uid: str = Depends(get_curren
     return {"kind": "letter", "left": 0, "rule": None, "rule_count": 0, "words": [word] if word else []}
 
 
-@router.post("/rattil/teacher/word")
+@router.post("/rattil/teacher/word", dependencies=[Depends(recording_allowed)])
 async def check_word(request: Request, audio: UploadFile = File(...), surah: int = Form(...), ayah: int = Form(...),
                      word_index: int = Form(...), again: bool = Form(False), uid: str = Depends(get_current_uid)):
     """One word said to the teacher. `outcome` is right, not_yet, unsure, another (a
@@ -118,7 +119,7 @@ def get_question(request: Request, surah: int, asked: str = "", uid: str = Depen
     }
 
 
-@router.post("/rattil/examiner/answer")
+@router.post("/rattil/examiner/answer", dependencies=[Depends(recording_allowed)])
 async def check_answer(request: Request, audio: UploadFile = File(...), surah: int = Form(...), ayah: int = Form(...),
                        first: int = Form(...), count: int = Form(...), uid: str = Depends(get_current_uid)):
     """Which of the words from `first` on were said: said, missed or unclear for each.

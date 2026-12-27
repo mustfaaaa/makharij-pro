@@ -8,6 +8,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .. import firestore_service
 from ..auth import get_current_uid
+from ..limits import recording_allowed
 from ..analysis_metadata import ANALYSIS_VERSION, PHONEME_MODEL_ID
 from .. import verdict_policy
 from .. import audio_quality
@@ -113,7 +114,7 @@ def _judge_one_word(judge, audio_bytes, surah, ayah, index):
 
 def record_session(uid: str, results, *, surah_number: int, from_ayah: int, qari_id: str,
                    audio_quality: dict | None = None,
-                   enhancement: dict | None = None) -> dict:
+                   enhancement: dict | None = None, recitation_id: str | None = None) -> dict:
     """Store an analysed recitation and build what the app is sent back.
 
     One shape whichever way the analysis ran -- on an uploaded recording, or on
@@ -143,6 +144,7 @@ def record_session(uid: str, results, *, surah_number: int, from_ayah: int, qari
         analysis_version=ANALYSIS_VERSION,
         audio_quality=audio_quality,
         enhancement=enhancement,
+        recitation_id=recitation_id,
     )
 
     recited = [r for r in results if r.recited]
@@ -213,7 +215,7 @@ def record_session(uid: str, results, *, surah_number: int, from_ayah: int, qari
     }
 
 
-@router.post("/sessions/analyze_word_level")
+@router.post("/sessions/analyze_word_level", dependencies=[Depends(recording_allowed)])
 async def analyze_word_level(
     request: Request,
     audio: UploadFile = File(...),
@@ -223,6 +225,7 @@ async def analyze_word_level(
     end_surah: int | None = Form(None),
     ayah_number: int | None = Form(None),
     qari_id: str = Form("abdurrahmaan_as_sudais"),
+    recitation_id: str | None = Form(None),
     uid: str = Depends(get_current_uid),
 ):
     """Gate 1+2 (approved -- see makharij_audit): real per-word phoneme
@@ -249,6 +252,9 @@ async def analyze_word_level(
     out, the range stays inside surah_number, exactly as before. A recording
     too long for one alignment is aligned in windows (see
     PhonemeAnalysisService.analyze_span), so it has no length ceiling.
+
+    `recitation_id` is the app's own id for this recording: sent again, it is
+    judged again but stored once (see firestore_service.save_session).
 
     Covers all 6236 ayat -- see ordered_quran_phonemes.json.
     """
@@ -286,7 +292,7 @@ async def analyze_word_level(
     try:
         return await run_in_threadpool(
             record_session, uid, results, surah_number=surah_number, from_ayah=from_ayah,
-            qari_id=qari_id, audio_quality=quality, enhancement=enhancement)
+            qari_id=qari_id, audio_quality=quality, enhancement=enhancement, recitation_id=recitation_id)
     except UnusableAudioError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
 
@@ -318,7 +324,7 @@ def word_feedback(
         raise HTTPException(status_code=404, detail=NOT_IN_HISTORY)
 
 
-@router.post("/sessions/{session_id}/reattempt")
+@router.post("/sessions/{session_id}/reattempt", dependencies=[Depends(recording_allowed)])
 async def reattempt(
     request: Request,
     session_id: str,

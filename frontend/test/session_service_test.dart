@@ -117,6 +117,9 @@ void main() {
 
       expect(client.path, '/api/v1/sessions/analyze_word_level');
       expect(client.fields, {...analysisFields(span), 'qari_id': 'abdurrahmaan_as_sudais'});
+
+      await ApiSessionService(client).generateSessionResult(span, audio, recitationId: 'the-recording');
+      expect(client.fields!['recitation_id'], 'the-recording');
     });
   });
 
