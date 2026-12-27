@@ -68,7 +68,7 @@ from ..firebase_admin_setup import verify_id_token
 from ..phoneme_analysis_service import SpanWords
 from ..audio_quality import StreamingQualityTracker, UnusableAudioError
 from ..second_listener import Remembering
-from .. import limits, request_log, second_opinion
+from .. import request_log, second_opinion
 from .sessions import COULD_NOT_CHECK, record_session, second_pass
 
 router = APIRouter()
@@ -504,12 +504,6 @@ async def stream_recitation(websocket: WebSocket):
         logger.info(f"Live stream handshake rejected: {exc}")
         await websocket.send_text(json.dumps({"type": "error", "detail": "Not authorized"}))
         await websocket.close(code=WS_UNAUTHORIZED)
-        return
-
-    # The recording goes on in the app without the live marks, as on a bad connection.
-    if limits.LIVE.wait(uid):
-        await websocket.send_text(json.dumps({"type": "error", "detail": limits.TOO_MANY}))
-        await websocket.close(code=WS_UNAVAILABLE)
         return
 
     try:

@@ -8,7 +8,6 @@ from starlette.concurrency import run_in_threadpool
 
 from .. import firestore_service
 from ..auth import get_current_uid
-from ..limits import recording_allowed
 from ..analysis_metadata import ANALYSIS_VERSION, PHONEME_MODEL_ID
 from .. import verdict_policy
 from .. import audio_quality
@@ -215,7 +214,7 @@ def record_session(uid: str, results, *, surah_number: int, from_ayah: int, qari
     }
 
 
-@router.post("/sessions/analyze_word_level", dependencies=[Depends(recording_allowed)])
+@router.post("/sessions/analyze_word_level")
 async def analyze_word_level(
     request: Request,
     audio: UploadFile = File(...),
@@ -324,7 +323,7 @@ def word_feedback(
         raise HTTPException(status_code=404, detail=NOT_IN_HISTORY)
 
 
-@router.post("/sessions/{session_id}/reattempt", dependencies=[Depends(recording_allowed)])
+@router.post("/sessions/{session_id}/reattempt")
 async def reattempt(
     request: Request,
     session_id: str,

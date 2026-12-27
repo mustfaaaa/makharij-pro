@@ -1,16 +1,12 @@
 """One JSON line for each request: what was asked, the answer, and how long it took.
 
 Never who asked, or from where. `deploy/latency.py` reads these lines and says how
-slow the slowest requests are. The address is only counted, for the flood limit.
+slow the slowest requests are.
 """
 import json
 import logging
 import sys
 import time
-
-from starlette.responses import JSONResponse
-
-from . import limits
 
 _lines = logging.getLogger("makharij.requests")
 _lines.setLevel(logging.INFO)
@@ -52,14 +48,8 @@ class RequestLog:
                 status = message["status"]
             await send(message)
 
-        address = scope["client"][0] if scope.get("client") else ""
         try:
-            if seconds := limits.BY_ADDRESS.wait(address):
-                refusal = JSONResponse({"detail": limits.TOO_MANY}, status_code=429,
-                                       headers={"Retry-After": str(seconds)})
-                await refusal(scope, receive, noted)
-            else:
-                await self.app(scope, receive, noted)
+            await self.app(scope, receive, noted)
         finally:
             say("request", method=scope["method"], path=_path(scope), status=status,
                 ms=round((time.perf_counter() - began) * 1000, 1))

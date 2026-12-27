@@ -6,10 +6,14 @@ real account. The case is the one that put a recitation in the history twice: it
 judged and stored, the answer was lost on the way, and the app sent it again.
 """
 import json
+import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app import auth, firestore_service
 from app import main

@@ -41,7 +41,7 @@ Pehle server chalta hai (S1 se S3), phir app (01 se 10).
 | 06 | Frontend | User ne email aur password de kar Login dabaya. | [login_screen.dart:53](frontend/lib/features/authentication/presentation/screens/login_screen.dart#L53) |
 | 07 | Frontend | Password seedha Firebase check karta hai. Hamare server ko password kabhi nahi jata. | [auth_service.dart:68](frontend/lib/services/auth_service.dart#L68) |
 | 08 | Frontend | Login ka gate: bina login koi screen khole to Welcome par wapas. | [app_router.dart:81](frontend/lib/routes/app_router.dart#L81) |
-| 09 | Frontend | Har request ke saath login ka token (waqti pass) lagana. | [api_client.dart:54](frontend/lib/services/api_client.dart#L54) |
+| 09 | Frontend | Har request ke saath login ka token (waqti pass) lagana. | [api_client.dart:62](frontend/lib/services/api_client.dart#L62) |
 | 10 | Backend | Server token check karta hai aur us mein se user ki id (uid) nikalta hai. | [auth.py:27](backend/app/auth.py#L27) |
 
 <a id="flow-recite"></a>
@@ -54,18 +54,18 @@ Pehle server chalta hai (S1 se S3), phir app (01 se 10).
 | 03 | Backend | Server pehla message parhta hai: token, surah aur ayah. Token yahin check hota hai. | [live.py:490](backend/app/routers/live.py#L490) |
 | 04 | Frontend | Mic on. Awaz 16,000 number per second (PCM16) ki shakal mein aati hai. | [recitation_cubit.dart:216](frontend/lib/features/recitation/presentation/bloc/recitation_cubit.dart#L216) |
 | 05 | Frontend | Awaz ka har tukra usi waqt server ko bhejna. | [recitation_cubit.dart:236](frontend/lib/features/recitation/presentation/bloc/recitation_cubit.dart#L236) |
-| 06 | Backend | Server awaz ka tukra leta hai. Yeh loop tilawat khatam hone tak chalta hai. | [live.py:576](backend/app/routers/live.py#L576) |
-| 07 | AI | AI model (Zipformer) awaz ko phonemes, yani awaz ke chhote hisson, mein badalta hai. | [live.py:632](backend/app/routers/live.py#L632) |
-| 08 | Backend | Phonemes se pata chalta hai ke user kaun se lafz par pohancha. | [live.py:665](backend/app/routers/live.py#L665) |
+| 06 | Backend | Server awaz ka tukra leta hai. Yeh loop tilawat khatam hone tak chalta hai. | [live.py:570](backend/app/routers/live.py#L570) |
+| 07 | AI | AI model (Zipformer) awaz ko phonemes, yani awaz ke chhote hisson, mein badalta hai. | [live.py:626](backend/app/routers/live.py#L626) |
+| 08 | Backend | Phonemes se pata chalta hai ke user kaun se lafz par pohancha. | [live.py:659](backend/app/routers/live.py#L659) |
 | 09 | Frontend | App ko "yahan pohanch gaye" ka message mila, screen par lafz gehra ho jata hai. | [live_recitation_channel.dart:286](frontend/lib/services/live_recitation_channel.dart#L286) |
-| 10 | Backend | Guzre hue lafzon ki Tajweed ghalti saath saath check hoti hai (live nishan). | [live.py:703](backend/app/routers/live.py#L703) |
+| 10 | Backend | Guzre hue lafzon ki Tajweed ghalti saath saath check hoti hai (live nishan). | [live.py:697](backend/app/routers/live.py#L697) |
 | 11 | Frontend | User ne Stop dabaya. | [surah_details_screen.dart:452](frontend/lib/features/quran/presentation/screens/surah_details_screen.dart#L452) |
 | 12 | Frontend | App server ko "finish" bhej kar poori tilawat ka faisla mangti hai. | [recitation_cubit.dart:342](frontend/lib/features/recitation/presentation/bloc/recitation_cubit.dart#L342) |
 | 13 | AI | Poori tilawat ke phonemes aur un ka waqt, phir faisla shuru. | [live.py:396](backend/app/routers/live.py#L396) |
 | 14 | AI | Kaun si awaz kis lafz ki hai: suni hui awaz ko likhe hue lafzon se jorna. | [phoneme_analysis_service.py:1212](backend/app/phoneme_analysis_service.py#L1212) |
 | 15 | AI | Har lafz ke liye: jo hona chahiye tha aur jo suna gaya, dono ka farq mangna. | [phoneme_analysis_service.py:1273](backend/app/phoneme_analysis_service.py#L1273) |
 | 16 | AI | Yahan ghalti ka naam rakha jata hai: madd, ghunnah, shaddah, makhraj ya skipped. | [tajweed_diff.py:296](backend/app/tajweed_diff.py#L296) |
-| 17 | Backend | Score ka hisab: sahi lafz / jin lafzon ka faisla hua. | [sessions.py:128](backend/app/routers/sessions.py#L128) |
+| 17 | Backend | Score ka hisab: sahi lafz / jin lafzon ka faisla hua. | [sessions.py:127](backend/app/routers/sessions.py#L127) |
 | 18 | Backend | Result Firestore database mein save. Awaz save nahi hoti, sirf nateeja. | [firestore_service.py:236](backend/app/firestore_service.py#L236) |
 | 19 | Frontend | Server ka jawab (JSON) app ke result mein badalna. | [recitation_cubit.dart:359](frontend/lib/features/recitation/presentation/bloc/recitation_cubit.dart#L359) |
 | 20 | Frontend | Result screen kholna. Flow khatam. | [processing_screen.dart:115](frontend/lib/features/recitation/presentation/screens/processing_screen.dart#L115) |
@@ -75,8 +75,8 @@ Pehle server chalta hai (S1 se S3), phir app (01 se 10).
 | # | Hissa | Kya hota hai | Code |
 |---|---|---|---|
 | B1 | Frontend | Doosra raasta: live na chala to poori recording WAV bana kar upload. | [session_service.dart:545](frontend/lib/services/session_service.dart#L545) |
-| B2 | Backend | Server upload ki hui recording leta hai aur alag thread mein check karta hai. | [sessions.py:277](backend/app/routers/sessions.py#L277) |
-| B3 | Backend | Awaz ki quality: shor, bohat halki ya kati hui to nahi? Is ke baad flow 14 se aage wahi hai. | [sessions.py:81](backend/app/routers/sessions.py#L81) |
+| B2 | Backend | Server upload ki hui recording leta hai aur alag thread mein check karta hai. | [sessions.py:276](backend/app/routers/sessions.py#L276) |
+| B3 | Backend | Awaz ki quality: shor, bohat halki ya kati hui to nahi? Is ke baad flow 14 se aage wahi hai. | [sessions.py:80](backend/app/routers/sessions.py#L80) |
 
 **Misaal:** user ne 4 count wala madd sirf 1 count parha. Step 07 ne 1 count likha, step 14 ne usay sahi lafz se jora, step 16 ne farq dekh kar "madd" ki ghalti lagai, step 17 ne score kam kiya, aur step 20 ne result dikhaya.
 
@@ -89,13 +89,13 @@ Pehle server chalta hai (S1 se S3), phir app (01 se 10).
 | 02 | Frontend | User ki awaz record hona shuru. | [qaida_lesson_screen.dart:439](frontend/lib/features/qaida/presentation/screens/qaida_lesson_screen.dart#L439) |
 | 03 | Frontend | Recording khatam, ab Qari se comparison mangna. | [qaida_lesson_screen.dart:501](frontend/lib/features/qaida/presentation/screens/qaida_lesson_screen.dart#L501) |
 | 04 | Frontend | User ki awaz server ko bhejna, saath item ka naam. | [qaida_service.dart:274](frontend/lib/features/qaida/data/qaida_service.dart#L274) |
-| 05 | Backend | Server usi harf ki Qari wali recording nikalta hai. | [qaida.py:184](backend/app/routers/qaida.py#L184) |
-| 06 | Backend | Check: awaz aayi bhi ya nahi, aur kati hui to nahi? | [qaida.py:198](backend/app/routers/qaida.py#L198) |
+| 05 | Backend | Server usi harf ki Qari wali recording nikalta hai. | [qaida.py:183](backend/app/routers/qaida.py#L183) |
+| 06 | Backend | Check: awaz aayi bhi ya nahi, aur kati hui to nahi? | [qaida.py:197](backend/app/routers/qaida.py#L197) |
 | 07 | Backend | MFCC: awaz ka "fingerprint", har 10 ms par 26 number. | [voice_compare.py:88](backend/app/voice_compare.py#L88) |
 | 08 | Backend | DTW: dono awazon ko waqt mein barabar karna, chahe ek tez ho aur doosri aahista. | [voice_compare.py:109](backend/app/voice_compare.py#L109) |
 | 09 | Backend | Farq ko 0 se 1 ki similarity mein badalna. | [voice_compare.py:120](backend/app/voice_compare.py#L120) |
-| 10 | AI | Item ki har awaz alag check hoti hai: sahi, ghalat ya shak. Model na ho to 07 se 09 wala comparison chalta hai. | [qaida.py:213](backend/app/routers/qaida.py#L213) |
-| 11 | Backend | Pass ya fail: har awaz sahi ho to pass. Ek bhi ghalat ho to score 70% se neeche rehta hai. | [qaida.py:119](backend/app/routers/qaida.py#L119) |
+| 10 | AI | Item ki har awaz alag check hoti hai: sahi, ghalat ya shak. Model na ho to 07 se 09 wala comparison chalta hai. | [qaida.py:212](backend/app/routers/qaida.py#L212) |
+| 11 | Backend | Pass ya fail: har awaz sahi ho to pass. Ek bhi ghalat ho to score 70% se neeche rehta hai. | [qaida.py:118](backend/app/routers/qaida.py#L118) |
 | 12 | Frontend | Sab se behtar score phone aur account mein save. | [qaida_service.dart:291](frontend/lib/features/qaida/data/qaida_service.dart#L291) |
 | 13 | Frontend | Lesson ke 80% items pass hon to agla lesson khulta hai. | [qaida_service.dart:189](frontend/lib/features/qaida/data/qaida_service.dart#L189) |
 
@@ -119,7 +119,7 @@ Rattil ke pehle safhe par teen cards hain. **Qari** (01 se 05) tilawat sunata ha
 | # | Hissa | Kya hota hai | Code |
 |---|---|---|---|
 | B1 | Frontend | Mushkil sawal server ko bhejna (Gemini ke liye). | [ask_ai_screen.dart:256](frontend/lib/features/ask_ai/presentation/screens/ask_ai_screen.dart#L256) |
-| B2 | Backend | Server sawal apne Gemini wale assistant ko deta hai. Gemini ki key sirf server par hai. | [assistant.py:44](backend/app/routers/assistant.py#L44) |
+| B2 | Backend | Server sawal apne Gemini wale assistant ko deta hai. Gemini ki key sirf server par hai. | [assistant.py:43](backend/app/routers/assistant.py#L43) |
 | B3 | AI | Google Gemini se jawab lena. | [rattil_assistant.py:315](backend/app/rattil_assistant.py#L315) |
 | B4 | Backend | Gemini ne koi tool manga (jaise meri progress): server asal data nikal kar deta hai. | [rattil_assistant.py:342](backend/app/rattil_assistant.py#L342) |
 | B5 | Backend | Hifazat: Gemini ne khud Quran ka text likha ho to usay hata dena. | [rattil_assistant.py:332](backend/app/rattil_assistant.py#L332) |
@@ -140,7 +140,7 @@ Rattil ke pehle safhe par teen cards hain. **Qari** (01 se 05) tilawat sunata ha
 | # | Hissa | Kya hota hai | Code |
 |---|---|---|---|
 | Q1 | Frontend | Qaida ka harf aur us ki awaz ka waqt ek saath mangna. | [practice.dart:246](frontend/lib/features/ask_ai/presentation/coach/practice.dart#L246) |
-| Q2 | Backend | Qaida ki recording mein har harf kis lamhe bola gaya. | [qaida.py:143](backend/app/routers/qaida.py#L143) |
+| Q2 | Backend | Qaida ki recording mein har harf kis lamhe bola gaya. | [qaida.py:142](backend/app/routers/qaida.py#L142) |
 | Q3 | Frontend | Tasveer Qari ki awaz ke waqt par chalti hai: jis lamhe harf bola gaya, usi lamhe zuban aur hont apni jagah par. | [makhraj_head.dart:191](frontend/lib/shared/widgets/makhraj/makhraj_head.dart#L191) |
 
 **Qari ke peeche parho.** Qari ek hissa parhta hai, lafz siyahi se bharte jate hain, phir woh user ke liye rukta hai:
