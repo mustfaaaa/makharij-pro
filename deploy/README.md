@@ -32,6 +32,11 @@ On the server, in `makharij/deploy`: `sudo docker compose logs -f api` shows wha
 `sudo docker compose logs --no-log-prefix --since 24h api | python3 latency.py` says how slow it is
 (p95: 95 of 100 requests were faster), `sudo docker compose down` stops it.
 
+**The database copy:** with the three `B2_` values in `backend/.env`, the server sends a copy of
+Firestore to Backblaze B2 every night at 3 (Pakistan). `sudo docker compose exec api python -m
+app.backup` makes one now, `journalctl -t makharij-backup` shows how the last ones went, and
+`python -m app.backup --restore <file>` says what a copy holds; with `--write` it puts it back.
+
 **Running since 2026-12-24:** AWS free plan, Mumbai (ap-south-1), server `makharij-api`,
 c7i-flex.large, Ubuntu 26.04, fixed address 13.206.9.83, at https://13-206-9-83.sslip.io.
 The fixed address (Elastic IP) keeps the app's address the same when the server is stopped and

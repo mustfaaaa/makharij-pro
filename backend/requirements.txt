@@ -19,3 +19,4 @@ onnxruntime==1.32.0
 # Reads the evaluation corpus's parquet shards (ml/eval). Not needed to serve
 # the API, but the harness fails at import without it.
 pyarrow
+requests>=2.32

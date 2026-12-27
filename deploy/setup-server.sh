@@ -95,4 +95,10 @@ if ! { start && working; }; then
   back "The new version did not start with all of its models."
 fi
 sudo docker image prune -f >/dev/null
+
+# The nightly copy of the database, at 3 in Pakistan (22:00 UTC), once there is a key for it.
+if sudo grep -q '^B2_KEY=.' secrets/backend.env; then
+  echo "0 22 * * * root cd $PWD && docker compose exec -T api python -m app.backup 2>&1 | logger -t makharij-backup" \
+    | sudo tee /etc/cron.d/makharij-backup >/dev/null
+fi
 echo "Running at https://$SITE_ADDRESS"
