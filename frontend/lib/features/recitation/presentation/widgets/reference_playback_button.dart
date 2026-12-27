@@ -1,8 +1,8 @@
 import 'dart:typed_data';
 
-import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 
+import '../../../../core/audio/voice_take.dart';
 import '../../../../services/api_client.dart';
 import '../../../../shared/ui/action_styles.dart';
 
@@ -41,7 +41,7 @@ class ReferencePlaybackButton extends StatefulWidget {
 }
 
 class _ReferencePlaybackButtonState extends State<ReferencePlaybackButton> {
-  final AudioPlayer _player = AudioPlayer();
+  final ClipPlayer _player = ClipPlayer();
   static const _client = ApiClient();
 
   Uint8List? _audio;
@@ -80,8 +80,7 @@ class _ReferencePlaybackButtonState extends State<ReferencePlaybackButton> {
     }
 
     try {
-      await _player.play(BytesSource(_audio!));
-      await _player.onPlayerComplete.first;
+      await _player.play(_audio!);
     } catch (_) {
       // Playback is a convenience; a device that refuses it must not break the
       // results screen.

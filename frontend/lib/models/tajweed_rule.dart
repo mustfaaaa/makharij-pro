@@ -11,9 +11,9 @@ class TajweedRule {
   /// Shown in the UI so a rule being in this library doesn't imply the AI is
   /// grading it.
   ///
-  /// Must match what backend/app/tajweed_diff.py reports: makhraj, madd,
-  /// ghunnah (ikhfa is reported under it) and shaddah. Qalqalah is not
-  /// checked. This used to follow model v1, the clip-level classifier, which
+  /// Must match what backend/app/tajweed_diff.py reports: makhraj, harakat,
+  /// madd, ghunnah, ikhfa, idgham and shaddah. Qalqalah is not checked. This
+  /// used to follow model v1, the clip-level classifier, which
   /// covered only Ghunnah, Ikhfa and Separate Madd -- so after the app moved
   /// to word-level analysis, Makhraj and Shaddah were labelled "reference
   /// only" while being checked on every recitation.

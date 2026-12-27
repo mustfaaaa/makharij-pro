@@ -3,14 +3,16 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../routes/route_names.dart';
 import '../../../../shared/ui/ornaments.dart';
+import '../../../../shared/widgets/animated/arriving.dart';
 import '../../../../shared/widgets/feedback/app_snackbar.dart';
-import '../../../../shared/widgets/loading/app_loading_indicator.dart';
+import '../../../../shared/widgets/loading/shimmer_placeholder.dart';
 import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_radii.dart';
 import '../../../../theme/app_spacing.dart';
 import '../../../../theme/app_typography.dart';
 import '../../data/qaida_content.dart';
 import '../../data/qaida_service.dart';
+import 'qaida_lesson_screen.dart' show readyDrawings;
 
 /// The Noorani Qaida: its lessons in the order of the book, stage by stage,
 /// each opening when the one before it reaches 80%.
@@ -28,6 +30,7 @@ class _QaidaScreenState extends State<QaidaScreen> {
   @override
   void initState() {
     super.initState();
+    readyDrawings(context);
     _service.loadProgress();
     _service.refreshAudio();
   }
@@ -41,62 +44,67 @@ class _QaidaScreenState extends State<QaidaScreen> {
         future: _content,
         builder: (context, snap) {
           final content = snap.data;
-          if (content == null) return const AppLoadingIndicator();
+          if (content == null) return const ShimmerSurahList(itemCount: 7);
           return ListenableBuilder(
             listenable: _service,
             builder: (context, _) {
               final current = _service.current(content);
               final waiting = content.lessons.where((l) => _service.audioKnown && _service.scored(l).isEmpty).length;
-              return ListView(
-                padding: const EdgeInsets.fromLTRB(AppSpacing.screenPadding, AppSpacing.xs, AppSpacing.screenPadding, AppSpacing.xl),
-                children: [
-                  Text('Lessons in the order of the book. Pass one at 80% to open the next.',
-                      style: textTheme.bodyMedium?.copyWith(color: AppColors.textSecondary)),
-                  if (_service.audioUnreachable) ...[
-                    const SizedBox(height: AppSpacing.md),
-                    _Note(
-                      icon: Icons.cloud_off_rounded,
-                      text: "The server could not be reached, so the Qari's recordings cannot play and nothing can be "
-                          'checked. The lessons and visuals still work.',
-                    ),
-                  ] else if (waiting > 0) ...[
-                    const SizedBox(height: AppSpacing.md),
-                    _Note(
-                      icon: Icons.mic_none_rounded,
-                      text: "The Qari's recordings for $waiting lesson${waiting == 1 ? '' : 's'} have not been added yet. "
-                          "Those lessons can be read and seen, but not checked, and they don't hold the next one back.",
-                    ),
-                  ],
-                  for (final stage in content.stages) ...[
-                    Padding(
-                      padding: const EdgeInsets.only(top: AppSpacing.lg, bottom: AppSpacing.xs),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.baseline,
-                        textBaseline: TextBaseline.alphabetic,
-                        children: [
-                          Expanded(child: Text(stage.title, style: textTheme.titleMedium?.copyWith(color: AppColors.goldInk))),
-                          Text(stage.label, style: textTheme.labelMedium?.copyWith(color: AppColors.textSecondary)),
-                        ],
+              return ArrivingList(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(AppSpacing.screenPadding, AppSpacing.xs, AppSpacing.screenPadding, AppSpacing.xl),
+                  children: [
+                    Text('Lessons in the order of the book. Pass one at 80% to open the next.',
+                        style: textTheme.bodyMedium?.copyWith(color: AppColors.textSecondary)),
+                    if (_service.audioUnreachable) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      _Note(
+                        icon: Icons.cloud_off_rounded,
+                        text: "The server could not be reached, so the Qari's recordings cannot play and nothing can be "
+                            'checked. The lessons and visuals still work.',
                       ),
-                    ),
-                    for (final lesson in stage.lessons)
-                      _LessonRow(
-                        lesson: lesson,
-                        open: _service.isOpen(content, lesson),
-                        isCurrent: lesson == current,
-                        accuracy: _service.accuracy(lesson),
-                        scored: _service.scored(lesson).length,
-                        onTap: () {
-                          if (_service.isOpen(content, lesson)) {
-                            context.push(RoutePaths.qaidaLessonPath(lesson.id));
-                          } else {
-                            final before = content.lessons[content.lessons.indexOf(lesson) - 1];
-                            AppSnackbar.show(context, 'Opens when ${before.title} reaches 80%.');
-                          }
-                        },
+                    ] else if (waiting > 0) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      _Note(
+                        icon: Icons.mic_none_rounded,
+                        text: "The Qari's recordings for $waiting lesson${waiting == 1 ? '' : 's'} have not been added yet. "
+                            "Those lessons can be read and seen, but not checked, and they don't hold the next one back.",
                       ),
+                    ],
+                    for (final stage in content.stages) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(top: AppSpacing.lg, bottom: AppSpacing.xs),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.baseline,
+                          textBaseline: TextBaseline.alphabetic,
+                          children: [
+                            Expanded(child: Text(stage.title, style: textTheme.titleMedium?.copyWith(color: AppColors.goldInk))),
+                            Text(stage.label, style: textTheme.labelMedium?.copyWith(color: AppColors.textSecondary)),
+                          ],
+                        ),
+                      ),
+                      for (final lesson in stage.lessons)
+                        Arriving(
+                          index: content.lessons.indexOf(lesson),
+                          child: _LessonRow(
+                            lesson: lesson,
+                            open: _service.isOpen(content, lesson),
+                            isCurrent: lesson == current,
+                            accuracy: _service.accuracy(lesson),
+                            scored: _service.scored(lesson).length,
+                            onTap: () {
+                              if (_service.isOpen(content, lesson)) {
+                                context.push(RoutePaths.qaidaLessonPath(lesson.id));
+                              } else {
+                                final before = content.lessons[content.lessons.indexOf(lesson) - 1];
+                                AppSnackbar.show(context, 'Opens when ${before.title} reaches 80%.');
+                              }
+                            },
+                          ),
+                        ),
+                    ],
                   ],
-                ],
+                ),
               );
             },
           );

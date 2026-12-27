@@ -19,8 +19,9 @@ const _faqs = [
     'How does MakharijPro check my recitation?',
     'Your recording is analysed on the MakharijPro server by a speech model trained on Quran recitation. It '
         'transcribes the sounds you made, letter by letter, and compares each word with its expected '
-        'pronunciation. Where they differ, the word is marked with the rule most likely involved: Madd, '
-        'Ghunnah, Shaddah or Makhraj.',
+        'pronunciation. Where they differ, the word is marked with what most likely went wrong: Makhraj, '
+        'Harakat (zabar, zer or pesh), Madd, Ghunnah, Ikhfa, Idgham, Shaddah, or a word that was left out. '
+        'Qalqalah is not checked yet.',
   ),
   _Faq(
     'Which surahs can I recite?',
@@ -30,17 +31,19 @@ const _faqs = [
   ),
   _Faq(
     'What does the number after a recitation mean?',
-    'It is the share of the words you recited that were not marked. Words you did not reach are not counted. '
-        'It describes what the model heard in that recitation; it is not a grade.',
+    'It is the share of the words you recited that were heard as they should be. Words you did not reach, and words '
+        'the model was not sure about, are not counted. It describes what the model heard in that recitation; it '
+        'is not a grade.',
   ),
   _Faq(
     'What if a word was marked wrongly?',
-    'Open the word in your results and tap "I said it right". Your note is saved with that recitation. You can '
-        'also tap "Try this word" to recite just that word again.',
+    'Open the word in your results and tap "I said it right". Your answer is saved with that recitation, and the '
+        'word is left out of your practice plan. You can also tap "Try this word" to recite just that word again.',
   ),
   _Faq(
     'Do I need an internet connection?',
-    'To check a recitation, yes: the analysis runs on the server. Reading the Quran works without one.',
+    'To check a recitation, to hear the Qaris and for most of the Qaida, yes: these come from the server. Reading '
+        'the Quran and the Tajweed rules works without one.',
   ),
   _Faq(
     'Can I practise without being checked?',

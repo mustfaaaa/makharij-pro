@@ -32,10 +32,16 @@ class AppPhoto extends StatelessWidget {
   final BoxFit fit;
   const AppPhoto(this.asset, {super.key, this.alignment = Alignment.center, this.fit = BoxFit.cover});
 
+  static int _pixels(BuildContext context, double width) =>
+      (width * MediaQuery.devicePixelRatioOf(context)).round().clamp(200, 1200);
+
+  /// Decodes [asset] for a photo [width] wide before it is shown.
+  static Future<void> ready(BuildContext context, String asset, double width) =>
+      precacheImage(ResizeImage(AssetImage(asset), width: _pixels(context, width)), context, onError: (_, _) {});
+
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (context, constraints) {
-      final dpr = MediaQuery.devicePixelRatioOf(context);
       final w = constraints.maxWidth.isFinite ? constraints.maxWidth : 400.0;
       return Image.asset(
         asset,
@@ -43,7 +49,7 @@ class AppPhoto extends StatelessWidget {
         alignment: alignment,
         width: double.infinity,
         height: double.infinity,
-        cacheWidth: (w * dpr).round().clamp(200, 1200),
+        cacheWidth: _pixels(context, w),
         excludeFromSemantics: true,
         // Fade the photo in rather than popping it: a calm arrival, and no
         // flash of empty space on a slow first decode.
@@ -118,6 +124,30 @@ class PhotoHeader extends StatelessWidget {
   }
 }
 
+/// The dark a [PhotoBanner]'s caption is read on.
+class PhotoBannerScrim extends StatelessWidget {
+  const PhotoBannerScrim({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final scrim = AppColors.photoScrim;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          stops: const [0.0, 0.4, 1.0],
+          colors: [
+            scrim.withValues(alpha: 0.05),
+            scrim.withValues(alpha: 0.30),
+            scrim.withValues(alpha: 0.86),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// A contained, rounded photograph with an ivory caption at its foot: for a
 /// banner inside a scrolling page, not for a full-bleed header.
 class PhotoBanner extends StatelessWidget {
@@ -140,7 +170,6 @@ class PhotoBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scrim = AppColors.photoScrim;
     final content = ClipRRect(
       borderRadius: AppRadii.lgRadius,
       child: SizedBox(
@@ -149,20 +178,7 @@ class PhotoBanner extends StatelessWidget {
           fit: StackFit.expand,
           children: [
             AppPhoto(asset, alignment: alignment),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: const [0.0, 0.4, 1.0],
-                  colors: [
-                    scrim.withValues(alpha: 0.05),
-                    scrim.withValues(alpha: 0.30),
-                    scrim.withValues(alpha: 0.86),
-                  ],
-                ),
-              ),
-            ),
+            const PhotoBannerScrim(),
             Material(
               color: Colors.transparent,
               child: InkWell(

@@ -24,10 +24,11 @@ aren't; they still count towards streaks and session totals.
 import threading
 import time
 from collections import Counter
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone, tzinfo
 
 from .firebase_admin_setup import get_firestore_client
 from . import verdict_policy
+from .tajweed_reference import is_sign
 
 # Error type ids as produced by tajweed_diff.py, with the labels users see.
 RULE_LABELS = {
@@ -52,6 +53,9 @@ MIN_HISTORY_FOR_PERSONALIZED_PLAN = 3  # Algorithm 6.5's MIN_HISTORY
 # numbers can last a few seconds, never longer.
 _HISTORY_TTL_SECONDS = 30
 _history_cache: dict[str, tuple[float, list[dict]]] = {}
+# How many times each history was dropped: a read that began before a write must
+# not be cached after it, or the new recitation is missing until the TTL runs out.
+_history_drops: Counter = Counter()
 _history_lock = threading.Lock()
 
 # How far back the statistics that only describe recent practice will read.
@@ -59,6 +63,18 @@ _history_lock = threading.Lock()
 # and the day streak, and both are wrong if older sessions are left out.
 RULE_MASTERY_HISTORY = 100
 PRACTICE_PLAN_HISTORY = 200
+
+# What the statistics and the app's list read of a session. The rest is every word's
+# phonemes and what was changed when: up to 100 KB a session, which made reading a
+# long history take longer than the app waits for it.
+_LISTED_FIELDS = (
+    "createdAt", "surahNumber", "fromAyah", "toAyah", "endSurah", "reachedSurah", "reachedAyah",
+    "accuracyScore", "totalWords", "wordsRecited", "wordsJudged", "wordsNeedsReview", "wordsCorrect",
+    "mistakes", "mistakeCounts", "reviewCounts",
+)
+
+# How many rules the app's library explains (frontend/lib/data/tajweed_rules.dart).
+RULES_TO_READ = 6
 
 # How many per-word verdicts a session keeps for the label store (below).
 # A Firestore document is capped at ~1 MiB; at roughly 150 bytes a verdict this
@@ -75,6 +91,13 @@ def _surah_field(result) -> dict:
     never carries a null where older ones carry no field at all."""
     surah = getattr(result, "surah_number", None)
     return {"surahNumber": surah} if surah else {}
+
+
+def _words(results) -> list:
+    """The results that are words. A pause sign or a ۞ has a place in the ayah's
+    text, and so a result, but nobody recites it: counted, it made every score
+    better than it was."""
+    return [r for r in results if not is_sign(r.display_word)]
 
 
 def word_verdicts_for_storage(results) -> list[dict]:
@@ -97,7 +120,7 @@ def word_verdicts_for_storage(results) -> list[dict]:
     so losing one would drop a label we can never recover -- and the remaining
     budget is filled with correct words in reading order.
     """
-    recited = [r for r in results if r.recited]
+    recited = [r for r in _words(results) if r.recited]
     if len(recited) > MAX_STORED_WORD_VERDICTS:
         flagged_idx = [i for i, r in enumerate(recited) if not r.correct]
         budget = max(MAX_STORED_WORD_VERDICTS - len(flagged_idx), 0)
@@ -139,6 +162,7 @@ def summarize_word_results(results) -> dict:
     `results` covers the requested ayah range; words the reciter never reached
     are excluded from scoring entirely -- they are not mistakes.
     """
+    results = _words(results)
     recited = [r for r in results if r.recited]
     correct = [r for r in recited if verdict_policy.status_of(r) == verdict_policy.CORRECT]
     confirmed = [r for r in recited if verdict_policy.status_of(r) == verdict_policy.CONFIRMED_ERROR]
@@ -163,7 +187,8 @@ def summarize_word_results(results) -> dict:
     return {
         # Uncertain findings are neither silently passed nor used to punish a
         # learner.  They remain visible in `mistakes` as words to review.
-        "accuracyScore": round(len(correct) / len(judged), 4) if judged else 0.0,
+        # None when no word could be judged either way: that is no score, not 0%.
+        "accuracyScore": round(len(correct) / len(judged), 4) if judged else None,
         "totalWords": len(results),
         "wordsRecited": len(recited),
         "wordsJudged": len(judged),
@@ -284,8 +309,9 @@ def fetch_sessions(uid: str, limit: int | None = None) -> list[dict]:
     letting each one re-read Firestore. Opening the progress screen used to cost
     three reads of the whole history, and the notifications feed five.
 
-    `limit` is for the statistics that only describe recent practice; a limited
-    read is never cached, since it is not the whole history."""
+    `limit` is for what only looks at recent practice; a limited read is never
+    cached, since it is not the whole history, and has each session whole, with
+    its `words`."""
     if limit is not None:
         return _fetch_all_sessions(uid, limit=limit)
 
@@ -294,10 +320,12 @@ def fetch_sessions(uid: str, limit: int | None = None) -> list[dict]:
         cached = _history_cache.get(uid)
         if cached is not None and now - cached[0] < _HISTORY_TTL_SECONDS:
             return list(cached[1])
+        drops = _history_drops[uid]
 
-    sessions = _fetch_all_sessions(uid)
+    sessions = _fetch_all_sessions(uid, fields=(*_LISTED_FIELDS, "wordFeedback"))
     with _history_lock:
-        _history_cache[uid] = (now, sessions)
+        if _history_drops[uid] == drops:
+            _history_cache[uid] = (now, sessions)
     return list(sessions)
 
 
@@ -306,9 +334,10 @@ def invalidate_history(uid: str) -> None:
     the next screen shows the new recitation rather than the cached history."""
     with _history_lock:
         _history_cache.pop(uid, None)
+        _history_drops[uid] += 1
 
 
-def _fetch_all_sessions(uid: str, limit: int | None = None) -> list[dict]:
+def _fetch_all_sessions(uid: str, limit: int | None = None, fields: tuple[str, ...] | None = None) -> list[dict]:
     db = get_firestore_client()
     query = (
         db.collection("users").document(uid).collection("sessions")
@@ -316,7 +345,103 @@ def _fetch_all_sessions(uid: str, limit: int | None = None) -> list[dict]:
     )
     if limit is not None:
         query = query.limit(limit)
-    return [doc.to_dict() for doc in query.stream()]
+    if fields is not None:
+        query = query.select(fields)
+    # A recording in which nothing was recited (only noise) is not a recitation.
+    # None is stored any more; those that were would count as 0%.
+    return [{**data, "session_id": doc.id} for doc in query.stream()
+            if (data := doc.to_dict()).get("wordsRecited") != 0]
+
+
+def fetch_session(uid: str, session_id: str) -> dict:
+    """One stored session. KeyError when this user has none by that id."""
+    doc = (get_firestore_client().collection("users").document(uid)
+           .collection("sessions").document(session_id).get())
+    if not doc.exists:
+        raise KeyError(f"Session {session_id} not found for this user")
+    return {**doc.to_dict(), "session_id": session_id}
+
+
+def for_the_app(session: dict) -> dict:
+    """A stored session as the app's history lists it."""
+    out = {k: session[k] for k in ("session_id", *_LISTED_FIELDS) if k in session}
+    # Every mistake, `disputed` where the reciter has said that they said it right.
+    stands = mistakes_of(session)
+    out["mistakes"] = [{**m, "disputed": m not in stands} for m in mistakes_of({**session, "wordFeedback": []})]
+    out["surahs"] = surahs_recited(session)
+    # Firestore hands back its own datetime type; send an ISO-8601 string so the
+    # client can actually parse it. It used to arrive unparseable, so every past
+    # session was displayed with the time it was *opened*.
+    if session.get("createdAt") is not None:
+        out["createdAt"] = session["createdAt"].isoformat()
+    return out
+
+
+def surahs_recited(session: dict) -> list[int]:
+    """Every surah the recitation went through, not only the one it began in."""
+    first = session.get("surahNumber")
+    if first is None:
+        return []
+    return list(range(first, max(first, session.get("reachedSurah") or first) + 1))
+
+
+def mistakes_of(session: dict, *, sure: bool = False) -> list[dict]:
+    """The words a stored session holds as wrong, each with its own surah and
+    without those the reciter said were right. [sure] leaves out the ones the app
+    itself only asks to be listened to again."""
+    own = session.get("surahNumber")
+
+    def place(entry):
+        return entry.get("surahNumber", own), entry.get("ayahNumber"), entry.get("wordIndex")
+
+    disputed = {place(f) for f in session.get("wordFeedback", []) if f.get("agreed") is False}
+    return [
+        {**m, "surahNumber": m.get("surahNumber", own)}
+        for m in session.get("mistakes", [])
+        if place(m) not in disputed
+        and not (sure and m.get("reviewStatus", verdict_policy.CONFIRMED_ERROR) != verdict_policy.CONFIRMED_ERROR)
+    ]
+
+
+def counted(n: int, thing: str) -> str:
+    """'1 word', '6 words'."""
+    return f"{n} {thing}" if n == 1 else f"{n} {thing}s"
+
+
+def _rule_counts(sessions: list[dict]) -> Counter:
+    return Counter(m.get("errorType") or "makhraj" for s in sessions for m in mistakes_of(s, sure=True))
+
+
+def _score(session: dict) -> float | None:
+    """The session's score, or None when none of its words could be judged."""
+    return None if session.get("wordsJudged") == 0 else session.get("accuracyScore")
+
+
+def _average(sessions: list[dict]) -> float | None:
+    scores = [score for s in sessions if (score := _score(s)) is not None]
+    return round(sum(scores) / len(scores), 4) if scores else None
+
+
+def _by_day(sessions: list[dict], tz: tzinfo) -> dict[date, list[dict]]:
+    """Sessions by the reciter's own date: in Karachi a recitation at 2 in the
+    morning is today's, and by UTC it was yesterday's."""
+    days: dict[date, list[dict]] = {}
+    for s in sessions:
+        days.setdefault(s["createdAt"].astimezone(tz).date(), []).append(s)
+    return days
+
+
+def _streak_reached(days: dict[date, list[dict]], length: int) -> tuple[int, datetime | None]:
+    """(the most days in a row, when a run of [length] was first complete)."""
+    best = run = 0
+    reached = before = None
+    for day in sorted(days):
+        run = run + 1 if before == day - timedelta(days=1) else 1
+        before = day
+        best = max(best, run)
+        if run == length and reached is None:
+            reached = min(s["createdAt"] for s in days[day])
+    return best, reached
 
 
 def _teacher_doc(uid: str):
@@ -340,22 +465,17 @@ def _word_level_sessions(sessions: list[dict]) -> list[dict]:
     return [s for s in sessions if "mistakeCounts" in s]
 
 
-def compute_progress_stats(uid: str, sessions: list[dict] | None = None) -> dict:
+def compute_progress_stats(uid: str, sessions: list[dict] | None = None, tz: tzinfo = timezone.utc) -> dict:
     """FR-13: day streak, average score, and chart-ready history for the progress dashboard."""
     sessions = fetch_sessions(uid) if sessions is None else sessions
     if not sessions:
         return {"total_sessions": 0, "avg_score": 0.0, "day_streak": 0, "daily_scores": []}
 
     total_sessions = len(sessions)
-    avg_score = round(sum(s.get("accuracyScore", 0.0) for s in sessions) / total_sessions, 4)
+    avg_score = _average(sessions) or 0.0
+    by_date = _by_day(sessions, tz)
 
-    # Group by calendar date (UTC -- we don't have the user's timezone, documented simplification).
-    by_date: dict = {}
-    for s in sessions:
-        d = s["createdAt"].date()
-        by_date.setdefault(d, []).append(s.get("accuracyScore", 0.0))
-
-    today = datetime.now(timezone.utc).date()
+    today = datetime.now(tz).date()
     cursor = today if today in by_date else today - timedelta(days=1)
     day_streak = 0
     while cursor in by_date:
@@ -363,34 +483,35 @@ def compute_progress_stats(uid: str, sessions: list[dict] | None = None) -> dict
         cursor -= timedelta(days=1)
 
     daily_scores = [
-        {"date": d.isoformat(), "avg_score": round(sum(scores) / len(scores), 4), "n_sessions": len(scores)}
-        for d, scores in sorted(by_date.items())
+        {"date": d.isoformat(), "avg_score": average, "n_sessions": len(of_day)}
+        for d, of_day in sorted(by_date.items()) if (average := _average(of_day)) is not None
     ][-30:]  # last 30 days with activity, chart-ready
 
     return {
         "total_sessions": total_sessions,
         "avg_score": avg_score,
         "day_streak": day_streak,
+        "recited_today": today in by_date,
         "daily_scores": daily_scores,
+        # How often each surah was recited, over the whole history.
+        "surahs": {str(n): times for n, times in
+                   sorted(Counter(n for s in sessions for n in surahs_recited(s)).items())},
     }
 
 
-def compute_activity_heatmap(uid: str, weeks: int = 10, sessions: list[dict] | None = None) -> list[list[int]]:
+def compute_activity_heatmap(uid: str, weeks: int = 10, sessions: list[dict] | None = None,
+                             tz: tzinfo = timezone.utc) -> list[list[int]]:
     """Session-count-per-day for the last `weeks` weeks, shaped [week][day] (oldest week
     first, day 0 = the start of that 7-day chunk) to match the dashboard's existing grid.
     Not calendar-aligned to Mon-Sun -- the UI never showed weekday labels, so a simple
     "last N days chunked into 7s" grid is honest without inventing an alignment nobody asked for.
     Counts are capped at 4 to match the existing 5-level color scale."""
     sessions = fetch_sessions(uid) if sessions is None else sessions
-    counts_by_date: dict = {}
-    for s in sessions:
-        d = s["createdAt"].date()
-        counts_by_date[d] = counts_by_date.get(d, 0) + 1
-
-    today = datetime.now(timezone.utc).date()
+    by_date = _by_day(sessions, tz)
+    today = datetime.now(tz).date()
     total_days = weeks * 7
     days = [today - timedelta(days=total_days - 1 - i) for i in range(total_days)]
-    levels = [min(counts_by_date.get(d, 0), 4) for d in days]
+    levels = [min(len(by_date.get(d, [])), 4) for d in days]
     return [levels[w * 7:(w + 1) * 7] for w in range(weeks)]
 
 
@@ -412,75 +533,96 @@ def compute_rule_mastery(uid: str, window: int = 20, sessions: list[dict] | None
     if words == 0:
         return {}
 
-    totals = Counter()
-    for s in sessions:
-        for rule, count in s.get("mistakeCounts", {}).items():
-            totals[rule] += count
-
+    totals = _rule_counts(sessions)
     return {
         RULE_LABELS[rule]: round(max(0.0, 1 - totals[rule] / words) * 100, 1)
         for rule in RULES
     }
 
 
-def compute_achievements(uid: str, sessions: list[dict] | None = None) -> list[dict]:
-    """Every badge here is derived from real session history -- no fabricated
-    unlock state. 'Tajweed Scholar' (read all rule explanations) has no
-    backing data source yet (the Tajweed Rules library has no read-tracking),
-    so it's always reported locked at 0 progress rather than a guess."""
-    sessions = fetch_sessions(uid) if sessions is None else sessions
-    total = len(sessions)
-    day_streak = compute_progress_stats(uid, sessions)["day_streak"]
-    best_score = max((s.get("accuracyScore", 0.0) for s in sessions), default=0.0)
-    distinct_surahs = len({s["surahNumber"] for s in sessions if s.get("surahNumber") is not None})
+def rules_read(uid: str) -> int:
+    """How many of the library's rules this user has opened (the app keeps their ids)."""
+    doc = get_firestore_client().collection("users").document(uid).get()
+    return len(set((doc.to_dict() or {}).get("readRuleIds", []))) if doc.exists else 0
 
-    def badge(id_, title, description, icon_key, unlocked, progress):
+
+def compute_achievements(uid: str, sessions: list[dict] | None = None, tz: tzinfo = timezone.utc,
+                         read: int | None = None) -> list[dict]:
+    """Every badge here is derived from real session history -- no fabricated
+    unlock state -- and one that was earned stays earned: a streak badge goes by
+    the longest streak there has been, not by today's. `unlocked_at` is when, where
+    the history tells."""
+    sessions = fetch_sessions(uid) if sessions is None else sessions
+    read = rules_read(uid) if read is None else read
+    oldest_first = sorted(sessions, key=lambda s: s["createdAt"])
+    days = _by_day(sessions, tz)
+    week, week_at = _streak_reached(days, 7)
+    month, month_at = _streak_reached(days, 30)
+    best_score = max((score for s in sessions if (score := _score(s)) is not None), default=0.0)
+    perfect_at = next((s["createdAt"] for s in oldest_first if (_score(s) or 0.0) >= 1.0), None)
+    explored: set[int] = set()
+    explored_at = None
+    for s in oldest_first:
+        explored.update(surahs_recited(s))
+        if len(explored) >= 10:
+            explored_at = s["createdAt"]
+            break
+
+    def badge(id_, title, description, icon_key, progress, at):
         return {"id": id_, "title": title, "description": description, "icon_key": icon_key,
-                "is_unlocked": unlocked, "progress": round(min(progress, 1.0), 4)}
+                "is_unlocked": progress >= 1, "progress": round(min(progress, 1.0), 4),
+                "unlocked_at": at.isoformat() if at and progress >= 1 else None}
 
     return [
         badge("first_recitation", "First Recitation", "Complete your first recitation session",
-              "mic", total >= 1, min(total, 1)),
+              "mic", min(len(sessions), 1), oldest_first[0]["createdAt"] if sessions else None),
         badge("streak_7", "7-Day Streak", "Practice for 7 consecutive days",
-              "local_fire_department", day_streak >= 7, day_streak / 7),
+              "local_fire_department", week / 7, week_at),
         badge("perfect_score", "Perfect Score", "Score 100% accuracy in a session",
-              "star", best_score >= 1.0, best_score),
+              "star", best_score, perfect_at),
         badge("surah_explorer", "Surah Explorer", "Recite 10 different surahs",
-              "menu_book", distinct_surahs >= 10, distinct_surahs / 10),
+              "menu_book", len(explored) / 10, explored_at),
         badge("tajweed_scholar", "Tajweed Scholar", "Read all Tajweed rule explanations",
-              "school", False, 0.0),
+              "school", read / RULES_TO_READ, None),
         badge("streak_30", "30-Day Streak", "Practice for 30 consecutive days",
-              "whatshot", day_streak >= 30, day_streak / 30),
+              "whatshot", month / 30, month_at),
     ]
 
 
-def compute_notifications(uid: str, sessions: list[dict] | None = None) -> list[dict]:
+def compute_notifications(uid: str, sessions: list[dict] | None = None, tz: tzinfo = timezone.utc,
+                          read: int | None = None) -> list[dict]:
     """A real, derived status feed -- not a stored/triggered notification system (no push
     infrastructure exists). Composed from the same achievement/progress/practice-plan data
-    already computed elsewhere, generated fresh on each call rather than logged historically,
-    since there's no event log of exactly when an achievement unlocked or a streak broke."""
-    now = datetime.now(timezone.utc).isoformat()
+    already computed elsewhere, generated fresh on each call. Each says when it came to be
+    true; an id is for one such time, so that the app can tell what has been seen."""
     notifications = []
 
     sessions = fetch_sessions(uid) if sessions is None else sessions
-    stats = compute_progress_stats(uid, sessions)
+    if not sessions:
+        return []
+    last = max(s["createdAt"] for s in sessions)
+    last_day = last.astimezone(tz).date()
+    stats = compute_progress_stats(uid, sessions, tz)
     if stats["day_streak"] >= 1:
+        days = f"{stats['day_streak']}-day streak"
         notifications.append({
-            "id": "streak_active", "type": "tip", "dateTime": now,
+            "id": f"streak_active_{last_day}", "type": "tip", "dateTime": last.isoformat(),
             "title": "Keep your streak going",
-            "message": f"You're on a {stats['day_streak']}-day streak. Recite today to keep it alive.",
+            "message": f"You recited today: a {days}. Come back tomorrow to keep it alive."
+            if stats["recited_today"] else f"You're on a {days}. Recite today to keep it alive.",
         })
-    elif stats["total_sessions"] > 0:
+    else:
         notifications.append({
-            "id": "streak_reset", "type": "reminder", "dateTime": now,
+            "id": f"streak_reset_{last_day}", "type": "reminder", "dateTime": last.isoformat(),
             "title": "Your streak reset",
             "message": "Recite today to start a new streak.",
         })
 
-    for badge in compute_achievements(uid, sessions):
+    for badge in compute_achievements(uid, sessions, tz, read):
         if badge["is_unlocked"]:
             notifications.append({
-                "id": f"achievement_{badge['id']}", "type": "achievement", "dateTime": now,
+                "id": f"achievement_{badge['id']}", "type": "achievement",
+                "dateTime": badge["unlocked_at"] or last.isoformat(),
                 "title": "Achievement unlocked", "message": badge["title"],
             })
 
@@ -488,7 +630,7 @@ def compute_notifications(uid: str, sessions: list[dict] | None = None) -> list[
     if plan["plan_type"] == "personalized" and plan["recommendations"]:
         top = plan["recommendations"][0]
         notifications.append({
-            "id": "practice_plan_top", "type": "tip", "dateTime": now,
+            "id": f"practice_plan_{top['rule']}", "type": "tip", "dateTime": last.isoformat(),
             "title": f"Focus on {top['tajweed_rule']}", "message": top["reason"],
         })
 
@@ -518,16 +660,14 @@ def generate_practice_plan(uid: str, sessions: list[dict] | None = None) -> dict
             ],
         }
 
-    error_freq = Counter()
+    error_freq = _rule_counts(sessions)
     examples: dict[str, list[dict]] = {rule: [] for rule in RULES}
     for s in sessions:
-        for rule, count in s.get("mistakeCounts", {}).items():
-            error_freq[rule] += count
-        for m in s.get("mistakes", []):
-            bucket = examples.setdefault(m.get("errorType", "makhraj"), [])
-            if len(bucket) < 3:
+        for m in mistakes_of(s, sure=True):
+            bucket = examples.setdefault(m.get("errorType") or "makhraj", [])
+            if len(bucket) < 3 and all(m.get("word") != e["word"] for e in bucket):
                 bucket.append({
-                    "surah_number": s.get("surahNumber"),
+                    "surah_number": m["surahNumber"],
                     "ayah_number": m.get("ayahNumber"),
                     "word": m.get("word"),
                     "explanation": m.get("explanation"),
@@ -537,11 +677,12 @@ def generate_practice_plan(uid: str, sessions: list[dict] | None = None) -> dict
     recommendations = [
         {
             "rule": rule,
-            "tajweed_rule": RULE_LABELS[rule],
+            "tajweed_rule": RULE_LABELS.get(rule, rule.capitalize()),
             "error_count": error_freq[rule],
             "examples": examples.get(rule, []),
-            "reason": f"{error_freq[rule]} word(s) flagged for this across your "
-                      f"last {len(sessions)} session(s)",
+            "reason": f"{counted(error_freq[rule], 'word')} flagged for this in your "
+                      + ("last recitation" if len(sessions) == 1
+                         else f"last {len(sessions)} recitations"),
         }
         for rule in ranked
     ]
@@ -617,6 +758,10 @@ def apply_reattempt(uid: str, session_id: str, results,
         return {**({"surahNumber": key[0]} if key[0] != session_surah else {}),
                 "ayahNumber": key[1], "wordIndex": key[2], **extra}
 
+    def heard_at(result):
+        """Where in this recording the word is, for the app to play it."""
+        return {"startSec": getattr(result, "start_sec", 0.0), "endSec": getattr(result, "end_sec", 0.0)}
+
     was_flagged = {key_of(m) for m in data.get("mistakes", [])}
     if scope is not None:
         ayah, word_index = scope
@@ -656,20 +801,21 @@ def apply_reattempt(uid: str, session_id: str, results,
 
         if result.correct:
             mistakes = [m for m in mistakes if key_of(m) != key]
-            corrected.append(entry)
+            corrected.append({**entry, **heard_at(result)})
         else:
             # Still wrong, but possibly wrong in a new way -- the explanation
-            # the user sees should describe the attempt they just made.
-            existing = by_key.get(key)
-            if existing is not None:
-                existing["errorType"] = result.error_type or "makhraj"
-                existing["explanation"] = result.explanation or ""
-                existing["reviewStatus"] = verdict_policy.status_of(result)
+            # the user sees should describe the attempt they just made. How sure
+            # the session is of it stays as it was: said wrong again, a word
+            # neither stops counting nor begins to, so the score does not move.
+            existing = by_key[key]
+            existing["errorType"] = result.error_type or "makhraj"
+            existing["explanation"] = result.explanation or ""
             still_wrong.append({
                 **entry,
+                **heard_at(result),
                 "errorType": result.error_type,
                 "explanation": result.explanation,
-                "reviewStatus": verdict_policy.status_of(result),
+                "reviewStatus": existing.get("reviewStatus", verdict_policy.CONFIRMED_ERROR),
             })
 
     words_recited = data.get("wordsRecited", 0)
@@ -705,8 +851,7 @@ def apply_reattempt(uid: str, session_id: str, results,
         "wordsCorrect": words_correct,
         "wordsJudged": words_judged,
         "wordsNeedsReview": len(review_mistakes),
-        "accuracyScore": (round(words_correct / words_judged, 4)
-                          if words_judged else 0.0),
+        "accuracyScore": round(words_correct / words_judged, 4) if words_judged else None,
         "attemptCounts": attempt_counts,
         "hadMultipleAttempts": sorted(had_multiple),
         "reattempts": reattempts,
@@ -721,7 +866,8 @@ def apply_reattempt(uid: str, session_id: str, results,
         "not_reached": not_reached,
         "words_correct": words_correct,
         "words_recited": words_recited,
-        "accuracy_score": update["accuracyScore"],
+        "words_judged": words_judged,
+        "accuracy_score": update["accuracyScore"] or 0.0,
         "mistake_counts": update["mistakeCounts"],
         "had_multiple_attempts": update["hadMultipleAttempts"],
     }

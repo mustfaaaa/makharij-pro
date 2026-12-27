@@ -1,16 +1,17 @@
 import logging
+from datetime import timedelta, timezone
 
 import numpy as np
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Request, UploadFile
 from starlette.concurrency import run_in_threadpool
 
 from .. import firestore_service
 from ..auth import get_current_uid
-from ..firebase_admin_setup import get_firestore_client
 from ..analysis_metadata import ANALYSIS_VERSION, PHONEME_MODEL_ID
 from .. import verdict_policy
 from .. import audio_quality
+from ..audio_quality import UnusableAudioError
 from .. import one_word, second_opinion
 from ..phoneme_analysis_service import WordPhonemeResult
 
@@ -21,6 +22,20 @@ logger = logging.getLogger(__name__)
 # results screen can show where they got to in context without shipping every
 # remaining word of a 286-ayah surah.
 UNRECITED_TAIL_WORDS = 120
+
+# How many sessions the app's history lists.
+MOST_LISTED = 300
+
+NOTHING_HEARD = ("We could not hear this passage in the recording. Check that the page shows what you are "
+                 "reciting, hold the phone closer, and try again.")
+NOT_IN_HISTORY = "That recitation is no longer in your history."
+COULD_NOT_CHECK = "This recording could not be checked. Please try again."
+
+
+def reciters_timezone(x_utc_offset_minutes: int = Header(0)) -> timezone:
+    """The reciter's own clock, which the app sends: their day begins at their midnight."""
+    return timezone(timedelta(minutes=x_utc_offset_minutes if abs(x_utc_offset_minutes) <= 14 * 60 else 0))
+
 
 def _analyze(service, audio_bytes, surah_number, from_ayah, to_ayah):
     """Run in a worker thread, so analysing a long recitation does not hold up
@@ -68,7 +83,7 @@ def _analyze_with_quality(service, audio_bytes, surah_number, from_ayah,
     #   hai.
     samples, quality = audio_quality.assess_audio(audio_bytes)
     if not quality.usable:
-        raise audio_quality.UnusableAudioError(audio_quality.retry_message(quality))
+        raise UnusableAudioError(audio_quality.retry_message(quality))
 
     results = service.analyze_span(
         audio_bytes, surah_number, from_ayah, end_surah, to_ayah)
@@ -85,7 +100,7 @@ def _judge_one_word(judge, audio_bytes, surah, ayah, index):
     clears the flag nor confirms it."""
     samples, quality = audio_quality.assess_audio(audio_bytes)
     if not quality.usable:
-        raise audio_quality.UnusableAudioError(audio_quality.retry_message(quality))
+        raise UnusableAudioError(audio_quality.retry_message(quality))
     judged = judge(surah, ayah, index, samples, again=True)     # flagged once already
     right = judged.outcome == one_word.RIGHT
     result = WordPhonemeResult(
@@ -104,8 +119,11 @@ def record_session(uid: str, results, *, surah_number: int, from_ayah: int, qari
     One shape whichever way the analysis ran -- on an uploaded recording, or on
     the live socket's own stream when recording stops -- so the app reads both
     the same and the history cannot tell them apart. Blocking (Firestore): run
-    it off the event loop.
+    it off the event loop. A recording with nothing of the passage in it (noise, or
+    another surah) is no session: it raises instead, and nothing is stored.
     """
+    if not any(r.recited for r in results):
+        raise UnusableAudioError(NOTHING_HEARD)
     # FLOW-RECITE 17 [Backend]: Score ka hisab: sahi lafz / jin lafzon ka faisla hua.
     #   Agla: 18, firestore_service.py
     summary = firestore_service.summarize_word_results(results)
@@ -163,7 +181,8 @@ def record_session(uid: str, results, *, surah_number: int, from_ayah: int, qari
         "words_correct": summary["wordsCorrect"],
         # Proportion of correctly recited words to words actually recited (BR-3),
         # measured per word rather than per whole-clip rule verdict.
-        "accuracy_score": summary["accuracyScore"],
+        # With no word judged (`words_judged` 0) there is none, and this says nothing.
+        "accuracy_score": summary["accuracyScore"] or 0.0,
         "mistake_counts": summary["mistakeCounts"],
         "qari_id": qari_id,
         "analysis_version": ANALYSIS_VERSION,
@@ -255,22 +274,25 @@ async def analyze_word_level(
         results, quality, enhancement = await run_in_threadpool(
             _analyze_with_quality, service, audio_bytes, surah_number, from_ayah, end_surah, to_ayah,
             getattr(request.app.state, "second_listener", None))
-    except audio_quality.UnusableAudioError as exc:
+    except UnusableAudioError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
     except ValueError as exc:
         # No phoneme reference for this surah/range -- helpful, not a bare 404.
         raise HTTPException(status_code=404, detail=str(exc))
     except Exception as exc:
         logger.exception("Word-level phoneme analysis failed")
-        raise HTTPException(status_code=422, detail=f"Could not analyze audio: {exc}")
+        raise HTTPException(status_code=422, detail=COULD_NOT_CHECK) from exc
 
-    return await run_in_threadpool(
-        record_session, uid, results, surah_number=surah_number, from_ayah=from_ayah,
-        qari_id=qari_id, audio_quality=quality, enhancement=enhancement)
+    try:
+        return await run_in_threadpool(
+            record_session, uid, results, surah_number=surah_number, from_ayah=from_ayah,
+            qari_id=qari_id, audio_quality=quality, enhancement=enhancement)
+    except UnusableAudioError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
 
 
 @router.post("/sessions/{session_id}/word-feedback")
-async def word_feedback(
+def word_feedback(
     session_id: str,
     ayah_number: int = Form(...),
     word_index: int = Form(...),
@@ -292,8 +314,8 @@ async def word_feedback(
         return firestore_service.record_word_feedback(
             uid, session_id, ayah_number, word_index, agreed, surah_number=surah_number
         )
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc))
+    except KeyError:
+        raise HTTPException(status_code=404, detail=NOT_IN_HISTORY)
 
 
 @router.post("/sessions/{session_id}/reattempt")
@@ -356,20 +378,22 @@ async def reattempt(
             results, quality, enhancement = await run_in_threadpool(
                 _analyze_with_quality, service, audio_bytes, surah_number, from_ayah,
                 end_surah or surah_number, to_ayah, getattr(request.app.state, "second_listener", None))
-    except audio_quality.UnusableAudioError as exc:
+    except UnusableAudioError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
     except Exception as exc:
         logger.exception("Re-attempt analysis failed")
-        raise HTTPException(status_code=422, detail=f"Could not analyze audio: {exc}")
+        raise HTTPException(status_code=422, detail=COULD_NOT_CHECK) from exc
 
+    if scope is None and not any(r.recited for r in results):
+        raise HTTPException(status_code=422, detail=NOTHING_HEARD)
     try:
         return await run_in_threadpool(
             firestore_service.apply_reattempt, uid, session_id, results, scope, surah_number,
             quality, enhancement)
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc))
+    except KeyError:
+        raise HTTPException(status_code=404, detail=NOT_IN_HISTORY)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
@@ -379,28 +403,28 @@ async def reattempt(
 # were served one after another. Declared `def`, FastAPI runs them in its worker
 # threads and they overlap.
 @router.get("/progress")
-def get_progress(uid: str = Depends(get_current_uid)):
+def get_progress(uid: str = Depends(get_current_uid), tz: timezone = Depends(reciters_timezone)):
     """FR-13: day streak, average score, chart-ready daily history, activity heatmap, and
     per-rule mastery for the progress dashboard."""
     sessions = firestore_service.fetch_sessions(uid)
-    stats = firestore_service.compute_progress_stats(uid, sessions)
-    stats["activity_heatmap"] = firestore_service.compute_activity_heatmap(uid, sessions=sessions)
+    stats = firestore_service.compute_progress_stats(uid, sessions, tz)
+    stats["activity_heatmap"] = firestore_service.compute_activity_heatmap(uid, sessions=sessions, tz=tz)
     stats["rule_mastery"] = firestore_service.compute_rule_mastery(uid, sessions=sessions)
     return stats
 
 
 @router.get("/achievements")
-def get_achievements(uid: str = Depends(get_current_uid)):
+def get_achievements(uid: str = Depends(get_current_uid), tz: timezone = Depends(reciters_timezone)):
     """Real, session-history-derived badge unlock state -- see firestore_service.py
     for exactly what each badge is computed from."""
-    return {"achievements": firestore_service.compute_achievements(uid)}
+    return {"achievements": firestore_service.compute_achievements(uid, tz=tz)}
 
 
 @router.get("/notifications")
-def get_notifications(uid: str = Depends(get_current_uid)):
+def get_notifications(uid: str = Depends(get_current_uid), tz: timezone = Depends(reciters_timezone)):
     """A real, derived status feed (streak, achievements, top practice-plan focus) --
     not a stored/triggered notification system. See firestore_service.py's docstring."""
-    return {"notifications": firestore_service.compute_notifications(uid)}
+    return {"notifications": firestore_service.compute_notifications(uid, tz=tz)}
 
 
 @router.get("/practice-plan")
@@ -411,21 +435,14 @@ def get_practice_plan(uid: str = Depends(get_current_uid)):
 
 @router.get("/sessions")
 def list_sessions(uid: str = Depends(get_current_uid)):
-    """Session history for the progress dashboard (FR-13/UC-5)."""
-    db = get_firestore_client()
-    docs = (
-        db.collection("users").document(uid).collection("sessions")
-        .order_by("createdAt", direction="DESCENDING").limit(100).stream()
-    )
-    sessions = []
-    for doc in docs:
-        data = doc.to_dict()
-        data["session_id"] = doc.id
-        # Firestore hands back its own datetime type; send an ISO-8601 string so
-        # the client can actually parse it. It used to arrive unparseable, so
-        # every past session was displayed with the time it was *opened*.
-        created = data.get("createdAt")
-        if created is not None:
-            data["createdAt"] = created.isoformat()
-        sessions.append(data)
-    return {"sessions": sessions}
+    """Session history for the progress dashboard (FR-13/UC-5), newest first."""
+    return {"sessions": [firestore_service.for_the_app(s) for s in firestore_service.fetch_sessions(uid)[:MOST_LISTED]]}
+
+
+@router.get("/sessions/{session_id}")
+def get_session(session_id: str, uid: str = Depends(get_current_uid)):
+    """One session of the history."""
+    try:
+        return firestore_service.for_the_app(firestore_service.fetch_session(uid, session_id))
+    except KeyError:
+        raise HTTPException(status_code=404, detail=NOT_IN_HISTORY)

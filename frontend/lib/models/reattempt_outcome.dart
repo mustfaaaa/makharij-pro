@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 /// What came back from re-reciting a word the analysis flagged (FR-8/BR-5).
 ///
 /// Three outcomes, and the screen has to tell them apart, because they call for
@@ -11,6 +13,8 @@
 ///                      simply missed them is the failure this app already has
 ///                      too much of.
 class ReattemptOutcome {
+  /// The recording judged, which each word's times are in.
+  final Uint8List? take;
   final List<ReattemptWord> corrected;
   final List<ReattemptWord> stillWrong;
   final List<ReattemptWord> notReached;
@@ -21,13 +25,18 @@ class ReattemptOutcome {
   final int wordsCorrect;
   final int wordsRecited;
 
+  /// How many words the score is over. 0: there is none.
+  final int? wordsJudged;
+
   const ReattemptOutcome({
+    this.take,
     required this.corrected,
     required this.stillWrong,
     required this.notReached,
     required this.accuracyScore,
     required this.wordsCorrect,
     required this.wordsRecited,
+    this.wordsJudged,
   });
 
   /// True when every word this retake was asked about is now right.
@@ -44,13 +53,15 @@ class ReattemptOutcome {
       .map(ReattemptWord.fromJson)
       .toList();
 
-  factory ReattemptOutcome.fromJson(Map<String, dynamic> json) => ReattemptOutcome(
+  factory ReattemptOutcome.fromJson(Map<String, dynamic> json, {Uint8List? take}) => ReattemptOutcome(
+        take: take,
         corrected: _words(json['corrected']),
         stillWrong: _words(json['still_wrong']),
         notReached: _words(json['not_reached']),
         accuracyScore: ((json['accuracy_score'] as num?) ?? 0).toDouble() * 100,
         wordsCorrect: (json['words_correct'] as int?) ?? 0,
         wordsRecited: (json['words_recited'] as int?) ?? 0,
+        wordsJudged: json['words_judged'] as int?,
       );
 }
 
@@ -66,6 +77,10 @@ class ReattemptWord {
   final String? explanation;
   final String? reviewStatus;
 
+  /// Where it is in the recording. Both 0 for a word recorded on its own.
+  final double startSec;
+  final double endSec;
+
   const ReattemptWord({
     this.surahNumber,
     required this.ayahNumber,
@@ -74,6 +89,8 @@ class ReattemptWord {
     this.errorType,
     this.explanation,
     this.reviewStatus,
+    this.startSec = 0,
+    this.endSec = 0,
   });
 
   factory ReattemptWord.fromJson(Map<String, dynamic> json) => ReattemptWord(
@@ -84,5 +101,7 @@ class ReattemptWord {
         errorType: json['errorType'] as String?,
         explanation: json['explanation'] as String?,
         reviewStatus: json['reviewStatus'] as String?,
+        startSec: ((json['startSec'] as num?) ?? 0).toDouble(),
+        endSec: ((json['endSec'] as num?) ?? 0).toDouble(),
       );
 }

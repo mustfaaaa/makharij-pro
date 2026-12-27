@@ -263,3 +263,15 @@ def test_accuracy_never_exceeds_one(session):
     ])
     assert out["words_correct"] == 3
     assert out["accuracy_score"] == 1.0
+
+
+@pytest.mark.parametrize("status", [None, "needs_review", "confirmed_error"])
+def test_a_word_wrong_again_moves_the_score_neither_way(status):
+    """Called wrong a second time with less certainty than the first, a word used
+    to stop counting, and the score rose for a mistake that was still made."""
+    doc = a_session(wordsJudged=3, accuracyScore=0.3333)
+    with patch.object(firestore_service, "get_firestore_client", return_value=doc):
+        again = FakeResult(1, 0, "قُلْ", correct=False, error_type="makhraj")
+        again.review_status = status
+        out = firestore_service.apply_reattempt("uid", "sess", [again])
+    assert out["accuracy_score"] == 0.3333 and out["words_judged"] == 3

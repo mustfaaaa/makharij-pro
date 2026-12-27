@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import '../dummy/dummy_surahs.dart';
 import 'quran_position.dart';
 import 'tajweed_error.dart';
 import 'word_verdict.dart';
@@ -14,6 +15,14 @@ class SessionResult {
   /// Read it together with [wordsRecited]: reciting three words perfectly and
   /// stopping is 100% accurate and almost no coverage.
   final double accuracyScore;
+
+  /// How many words [accuracyScore] is over: those that were clearly right or
+  /// clearly wrong. Null from a server that does not say.
+  final int? wordsJudged;
+
+  /// False when none of the words could be judged: there is then no score,
+  /// which is not the same as 0%.
+  bool get hasScore => wordsJudged != 0;
   final Duration duration;
 
   /// The mistakes to explain in writing, one per flagged word. Derived from
@@ -59,11 +68,29 @@ class SessionResult {
   /// stored session that did not keep it.
   final QuranPosition? reached;
 
-  /// [toAyah] when it is an ayah of [surahNumber] -- what a link that opens
-  /// [surahNumber] can pass as where to stop. A passage that ran on into a
-  /// later surah ends in that surah, so there is no end to pass: 3:5 is not
-  /// an ayah of Al-Baqarah.
-  int? get toAyahInOwnSurah => (endSurah == null || endSurah == surahNumber) ? toAyah : null;
+  /// Every surah recited. Only from history.
+  final List<int> surahs;
+
+  /// Where a link that opens [surahNumber] to recite this again tells it to
+  /// stop. Null when the recitation was left to run on: past the surah, or to
+  /// its last ayah.
+  int? get practiceEnd {
+    if (endSurah != null && endSurah != surahNumber) return null;
+    final last = dummySurahs.where((s) => s.number == surahNumber).firstOrNull?.ayahCount;
+    return toAyah == last ? null : toAyah;
+  }
+
+  /// What was recited, up to the last word heard. The analysis is given the
+  /// whole surah to compare with, so [toAyah] is its end even when the reciter
+  /// stopped after three ayat.
+  String? get passageLabel {
+    final from = fromAyah;
+    if (from == null) return null;
+    final end = reached;
+    if (end != null && end.surah != surahNumber) return '$surahNumber:$from – ${end.surah}:${end.ayah}';
+    final to = end?.ayah ?? practiceEnd;
+    return to == null ? 'From ayah $from' : (to == from ? 'Ayah $from' : 'Ayahs $from–$to');
+  }
 
   const SessionResult({
     required this.id,
@@ -71,6 +98,7 @@ class SessionResult {
     required this.surahNumber,
     required this.dateTime,
     required this.accuracyScore,
+    this.wordsJudged,
     required this.duration,
     required this.errors,
     this.wordVerdicts,
@@ -82,5 +110,6 @@ class SessionResult {
     this.toAyah,
     this.endSurah,
     this.reached,
+    this.surahs = const [],
   });
 }

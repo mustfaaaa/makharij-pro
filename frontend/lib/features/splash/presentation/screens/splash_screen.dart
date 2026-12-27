@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../routes/route_names.dart';
 import '../../../../services/service_locator.dart';
+import '../../../../shared/ui/cinematic.dart';
+import '../../../../shared/ui/system_bars.dart';
 import '../widgets/makharij_launch.dart';
 
 /// The first screen: the makharij launch, then straight on.
@@ -40,7 +42,7 @@ class _SplashScreenState extends State<SplashScreen> {
   Widget build(BuildContext context) {
     // Dark ground, so the status bar's icons go light for the launch.
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: SystemBars.dark(Cinema.deep),
       child: Scaffold(body: MakharijLaunch(full: true, onDone: _next)),
     );
   }

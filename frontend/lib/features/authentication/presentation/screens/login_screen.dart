@@ -1,14 +1,10 @@
-import 'dart:async';
-
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/utils/validators.dart';
 import '../../../../routes/route_names.dart';
 import '../../../../services/service_locator.dart';
-import '../../../../shared/widgets/buttons/google_sign_in_button.dart';
-import '../../../../shared/widgets/buttons/google_web_button.dart';
+import '../../../../shared/widgets/buttons/google_access.dart';
 import '../../../../shared/widgets/feedback/app_snackbar.dart';
 import '../../../../theme/app_colors.dart';
 import '../widgets/arch_auth_shell.dart';
@@ -29,44 +25,14 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _obscure = true;
   final _passwordFocus = FocusNode();
   bool _loading = false;
-  bool _googleLoading = false;
-  bool _webGoogleReady = false;
   String? _emailError;
   String? _passwordError;
-  StreamSubscription<void>? _googleWebSub;
-
-  @override
-  void initState() {
-    super.initState();
-    // Web can't use a custom button + programmatic sign-in (see
-    // GoogleSignIn.supportsAuthenticate) — it must render Google's own
-    // button and react to the sign-in completing asynchronously instead.
-    if (kIsWeb) {
-      Services.auth.initializeGoogleSignIn().then((_) {
-        if (!mounted) return;
-        setState(() => _webGoogleReady = true);
-      });
-      _googleWebSub = Services.auth.googleWebSignInCompleted.listen(
-        (_) {
-          if (mounted) context.go(RoutePaths.home);
-        },
-        onError: (Object e) {
-          if (!mounted) return;
-          final message = Services.auth.errorMessageFor(e);
-          if (message.isNotEmpty) {
-            AppSnackbar.show(context, message, isError: true);
-          }
-        },
-      );
-    }
-  }
 
   @override
   void dispose() {
     _emailController.dispose();
     _passwordController.dispose();
     _passwordFocus.dispose();
-    _googleWebSub?.cancel();
     super.dispose();
   }
 
@@ -100,38 +66,6 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  void _googleSignIn() async {
-    setState(() => _googleLoading = true);
-    try {
-      await Services.auth.signInWithGoogle();
-      if (!mounted) return;
-      context.go(RoutePaths.home);
-    } catch (e) {
-      if (!mounted) return;
-      final message = Services.auth.errorMessageFor(e);
-      if (message.isNotEmpty) AppSnackbar.show(context, message, isError: true);
-    } finally {
-      if (mounted) setState(() => _googleLoading = false);
-    }
-  }
-
-  Widget _buildGoogleButton() {
-    if (!kIsWeb) {
-      return GoogleSignInButton(onPressed: _googleSignIn, isLoading: _googleLoading);
-    }
-    if (!_webGoogleReady) {
-      return const SizedBox(
-        height: 52,
-        child: Center(child: CircularProgressIndicator(strokeWidth: 2.4)),
-      );
-    }
-    return SizedBox(
-      width: double.infinity,
-      height: 44,
-      child: Center(child: renderGoogleWebButton()),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return ArchAuthShell(
@@ -140,7 +74,7 @@ class _LoginScreenState extends State<LoginScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _buildGoogleButton(),
+          const GoogleAccess(),
           const SizedBox(height: 20),
           const AuthOrDivider(label: 'or use your email'),
           const SizedBox(height: 20),

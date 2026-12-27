@@ -31,6 +31,7 @@ from starlette.websockets import WebSocketDisconnect
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app import firestore_service  # noqa: E402
+from app.audio_quality import UnusableAudioError  # noqa: E402
 from app.phoneme_analysis_service import PhonemeAnalysisService, SpanWords  # noqa: E402
 from app.routers import live  # noqa: E402
 from app.routers.sessions import record_session  # noqa: E402
@@ -329,3 +330,12 @@ def test_an_unclear_recording_is_judged_without_uploading_it(socket, monkeypatch
     result = _finish(client, _pcm16([(112, a) for a in range(1, 5)]), surah_number=112, from_ayah=1)
     assert result["type"] == "result", result
     assert result["enhancement"]["used"] is True and saved[0]["audio_quality"] == {"status": "degraded"}
+
+
+def test_a_recording_without_the_passage_is_not_stored(service, socket):
+    """Noise used to be stored as a recitation of 0%, and shown as one without a mistake."""
+    rng = np.random.default_rng(1)
+    noise = (rng.normal(0, 0.05, 4 * SR).clip(-1, 1) * 32767).astype("<i2").tobytes()
+    with pytest.raises(UnusableAudioError):
+        record_session("uid-1", [r for r in service.analyze_span(_wav(noise), 112, 1, 112, None) if not r.recited],
+                       surah_number=112, from_ayah=1, qari_id=QARI)

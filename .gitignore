@@ -202,3 +202,7 @@ dataset/*
 
 # Qari recordings fetched when first asked for (backend/app/reference_words.py).
 backend/reference_cache/
+
+# On the server only: its address and the two key files (deploy/README.md).
+deploy/secrets/
+deploy/.env

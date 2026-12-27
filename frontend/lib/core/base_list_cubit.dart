@@ -38,9 +38,15 @@ abstract class BaseListCubit<T> extends Cubit<ListState<T>> {
     emit(state.copyWith(status: ListStatus.loading));
     try {
       final items = await fetch();
+      if (isClosed) return;
       emit(state.copyWith(status: ListStatus.loaded, items: items));
-    } on AppException catch (e) {
-      emit(state.copyWith(status: ListStatus.error, errorMessage: e.message));
+    } catch (e) {
+      // Whatever it was: anything not caught here left the page loading for ever.
+      if (isClosed) return;
+      emit(state.copyWith(
+        status: ListStatus.error,
+        errorMessage: e is AppException ? e.message : 'This could not be loaded. Check your connection and try again.',
+      ));
     }
   }
 }

@@ -2,14 +2,15 @@ import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from .firebase_admin_setup import init_firebase
 from .phoneme_analysis_service import PhonemeAnalysisService
 from .qaida_audio import QaidaAudio
-from .reference_words import ReferenceWordAudio
+from .reference_words import SOURCE_FOLDERS, ReferenceWordAudio
 from .sound_times import SoundTimes
 from .tajweed_reference import TajweedReference
 from . import config
@@ -133,6 +134,19 @@ app.include_router(live.router, prefix="/api/v1")
 # Rattil AI recitation repository, served locally -- not Firebase Cloud Storage, since that now
 # requires a linked billing account even for trivial usage. See backend/README.md for the tradeoff
 # and the migration path. Files under app/static/recitations/{qari_id}/{surah}{ayah}.mp3.
+# Only 15 surahs are in git. The others are fetched when they are asked for, and kept
+# in reference_cache/.
+@app.get("/media/recitations/{qari_id}/{name}.mp3", include_in_schema=False)
+def recitation(qari_id: str, name: str):
+    if qari_id not in SOURCE_FOLDERS or len(name) != 6 or not name.isdecimal():
+        raise HTTPException(status_code=404, detail="There is no such recitation.")
+    recitations = getattr(app.state, "reference_words", None) or ReferenceWordAudio(None)
+    place = qari_id, int(name[:3]), int(name[3:])
+    if not recitations.fetch(*place):
+        raise HTTPException(status_code=404, detail="This recitation is not on the server, and could not be fetched.")
+    return FileResponse(recitations.clip_path(*place), media_type="audio/mpeg")
+
+
 _static_dir = Path(__file__).resolve().parent / "static"
 _static_dir.mkdir(exist_ok=True)
 app.mount("/media", StaticFiles(directory=str(_static_dir)), name="media")

@@ -1,3 +1,5 @@
+import '../dummy/dummy_surahs.dart';
+
 class Qari {
   final String qariId;
   final String nameEnglish;
@@ -47,12 +49,13 @@ class RecitationResult {
   });
 
   factory RecitationResult.fromJson(Map<String, dynamic> json) {
-    final surahName = json['surah_name'] as Map<String, dynamic>? ?? const {};
+    final surah = json['surah'] as int;
     return RecitationResult(
       qariId: json['qari_id'] as String,
       qariName: json['qari_name'] as String,
-      surah: json['surah'] as int,
-      surahNameEnglish: surahName['en'] as String? ?? 'Surah ${json['surah']}',
+      surah: surah,
+      // As the rest of the app writes it.
+      surahNameEnglish: surah >= 1 && surah <= dummySurahs.length ? dummySurahs[surah - 1].nameEnglish : 'Surah $surah',
       clips: (json['clips'] as List).map((c) => RecitationClip.fromJson(c as Map<String, dynamic>)).toList(),
     );
   }

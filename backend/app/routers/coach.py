@@ -58,7 +58,7 @@ def get_lesson(request: Request, letter: str = "", uid: str = Depends(get_curren
     `letter` is the consonant a word is practised for, and `said` what was heard
     for it; either can be empty. `times` is how often the word was flagged. With a
     `letter`, one word that has it (kind "letter")."""
-    service, sessions = _service(request), firestore_service.fetch_sessions(uid)
+    service, sessions = _service(request), firestore_service.fetch_sessions(uid, limit=teacher.HISTORY)
     put_right = firestore_service.words_put_right(uid)
     if not letter:
         return teacher.lesson(service, sessions, put_right, random.Random())

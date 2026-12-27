@@ -29,6 +29,48 @@ class _Reciting extends RecitationCubit {
       ));
 }
 
+/// [page], with its text on it, and what closes it again.
+Future<(_Reciting, Future<void> Function())> _open(WidgetTester tester, Widget page) async {
+  tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+  tester.view.devicePixelRatio = 3;
+  addTearDown(tester.view.reset);
+  SharedPreferences.setMockInitialValues({});
+  await tester.runAsync(() async {
+    await Services.prefs.load();
+    await QuranScriptRepository.instance.ensureLoaded();
+  });
+  // No sign-in and no audio plugin here: the page shows the text without them.
+  final report = FlutterError.onError;
+  FlutterError.onError = (details) {
+    if (details.exception is! MissingPluginException) report?.call(details);
+  };
+  final cubit = _Reciting();
+  await runZonedGuarded(() => tester.pumpWidget(MultiBlocProvider(
+    providers: [
+      BlocProvider<RecitationCubit>.value(value: cubit),
+      BlocProvider(create: (_) => VerseTextSizeCubit()),
+      BlocProvider(create: (_) => QuranScriptCubit()),
+    ],
+    child: MaterialApp(home: page),
+  )), (error, _) {
+    if (error is! FirebaseException) throw error;
+  });
+  for (var i = 0; i < 40; i++) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pump(const Duration(milliseconds: 50));
+    if (cubit.state.ayahs.isNotEmpty && find.byType(MushafParagraph).evaluate().isNotEmpty) break;
+  }
+  expect(cubit.state.ayahs, isNotEmpty);
+  return (
+    cubit,
+    () async {
+      await tester.pumpWidget(const SizedBox());
+      await cubit.close();
+      FlutterError.onError = report;
+    },
+  );
+}
+
 void main() {
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
@@ -41,37 +83,7 @@ void main() {
   });
 
   testWidgets('every word of ayat 1 to 30 of Al-Baqarah is on screen when it is recited', (tester) async {
-    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
-    tester.view.devicePixelRatio = 3;
-    addTearDown(tester.view.reset);
-    SharedPreferences.setMockInitialValues({});
-    await tester.runAsync(() async {
-      await Services.prefs.load();
-      await QuranScriptRepository.instance.ensureLoaded();
-    });
-    // No sign-in and no audio plugin here: the page shows the text without them.
-    final report = FlutterError.onError;
-    FlutterError.onError = (details) {
-      if (details.exception is! MissingPluginException) report?.call(details);
-    };
-    addTearDown(() => FlutterError.onError = report);
-    final cubit = _Reciting();
-    await runZonedGuarded(() => tester.pumpWidget(MultiBlocProvider(
-      providers: [
-        BlocProvider<RecitationCubit>.value(value: cubit),
-        BlocProvider(create: (_) => VerseTextSizeCubit()),
-        BlocProvider(create: (_) => QuranScriptCubit()),
-      ],
-      child: const MaterialApp(home: SurahDetailsScreen(surahNumber: 2)),
-    )), (error, _) {
-      if (error is! FirebaseException) throw error;
-    });
-    for (var i = 0; i < 40; i++) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
-      await tester.pump(const Duration(milliseconds: 50));
-      if (cubit.state.ayahs.isNotEmpty && find.byType(MushafParagraph).evaluate().isNotEmpty) break;
-    }
-    expect(cubit.state.ayahs, isNotEmpty);
+    final (cubit, close) = await _open(tester, const SurahDetailsScreen(surahNumber: 2));
 
     final hidden = <(int, int)>[];
     for (final ayah in cubit.state.ayahs.take(30)) {
@@ -91,9 +103,30 @@ void main() {
         if (line == null || line.top < 56 || line.bottom > 844 - 150) hidden.add((ayah.number, word));
       }
     }
-    await tester.pumpWidget(const SizedBox());
-    await cubit.close();
-    FlutterError.onError = report;
+    await close();
     expect(hidden, isEmpty);
   });
+
+  // An ayah mostly begins on the line the one before it ends on, and that line
+  // is what is at the top once the page has gone to it: each "Continue reading"
+  // put the reader an ayah further back.
+  for (final ayah in [3, 4, 5, 6, 40]) {
+    testWidgets('opened at ayah $ayah, that is the ayah remembered', (tester) async {
+      final (_, close) = await _open(tester, SurahDetailsScreen(surahNumber: 25, scrollToAyah: ayah));
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 150));
+      }
+      final last = Services.prefs.lastRead;
+      expect((last?.surah, last?.ayah), (25, ayah));
+
+      // Read on from there, past the end of the ayah, the place is the
+      // reader's own again.
+      for (var i = 0; i < 2; i++) {
+        await tester.drag(find.byType(ListView).last, const Offset(0, -600));
+        await tester.pumpAndSettle();
+      }
+      expect(Services.prefs.lastRead!.ayah, greaterThan(ayah));
+      await close();
+    });
+  }
 }

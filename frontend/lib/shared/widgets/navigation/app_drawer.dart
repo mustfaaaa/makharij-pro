@@ -56,7 +56,7 @@ class AppDrawer extends StatelessWidget {
                   child: FutureBuilder<UserProfile?>(
                     future: Services.user.getCurrentUser().then<UserProfile?>((p) => p, onError: (_) => null),
                     builder: (context, snapshot) {
-                      final name = greetingName(snapshot.data);
+                      final name = greetingName(snapshot.data, loading: snapshot.connectionState != ConnectionState.done);
                       return Row(
                         children: [
                           const BrandMark(size: 52),
@@ -79,17 +79,23 @@ class AppDrawer extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          _DrawerItem(icon: Icons.checklist_rounded, label: 'Practice plan', onTap: () => context.push(RoutePaths.practicePlan)),
-          _DrawerItem(icon: Icons.school_outlined, label: 'Noorani Qaida', onTap: () => context.push(RoutePaths.qaida)),
-          _DrawerItem(icon: Icons.menu_book_rounded, label: 'Tajweed rules', onTap: () => context.push(RoutePaths.tajweedRules)),
-          _DrawerItem(icon: Icons.bookmark_outline_rounded, label: 'Saved', onTap: () => context.push(RoutePaths.bookmarks)),
-          _DrawerItem(icon: Icons.notifications_none_rounded, label: 'Notifications', onTap: () => context.push(RoutePaths.notifications)),
-          const Padding(padding: EdgeInsets.symmetric(horizontal: 20, vertical: 8), child: Divider()),
-          _DrawerItem(icon: Icons.tune_rounded, label: 'Settings', onTap: () => context.push(RoutePaths.settings)),
-          _DrawerItem(icon: Icons.help_outline_rounded, label: 'Help and questions', onTap: () => context.push(RoutePaths.helpFaq)),
-          _DrawerItem(icon: Icons.info_outline_rounded, label: 'About', onTap: () => context.push(RoutePaths.about)),
-          const Spacer(),
+          // Scrolls on a short phone, where the last places were cut off.
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.only(top: 8),
+              children: [
+                _DrawerItem(icon: Icons.checklist_rounded, label: 'Practice plan', onTap: () => context.push(RoutePaths.practicePlan)),
+                _DrawerItem(icon: Icons.school_outlined, label: 'Noorani Qaida', onTap: () => context.push(RoutePaths.qaida)),
+                _DrawerItem(icon: Icons.menu_book_rounded, label: 'Tajweed rules', onTap: () => context.push(RoutePaths.tajweedRules)),
+                _DrawerItem(icon: Icons.bookmark_outline_rounded, label: 'Saved', onTap: () => context.push(RoutePaths.bookmarks)),
+                _DrawerItem(icon: Icons.notifications_none_rounded, label: 'Notifications', onTap: () => context.push(RoutePaths.notifications)),
+                const Padding(padding: EdgeInsets.symmetric(horizontal: 20, vertical: 8), child: Divider()),
+                _DrawerItem(icon: Icons.tune_rounded, label: 'Settings', onTap: () => context.push(RoutePaths.settings)),
+                _DrawerItem(icon: Icons.help_outline_rounded, label: 'Help and questions', onTap: () => context.push(RoutePaths.helpFaq)),
+                _DrawerItem(icon: Icons.info_outline_rounded, label: 'About', onTap: () => context.push(RoutePaths.about)),
+              ],
+            ),
+          ),
           SafeArea(
             top: false,
             child: _DrawerItem(

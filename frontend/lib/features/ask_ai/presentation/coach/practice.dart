@@ -10,6 +10,7 @@ import '../../../../models/coach.dart';
 import '../../../../models/sound_time.dart';
 import '../../../../services/coach_service.dart';
 import '../../../../shared/ui/action_styles.dart';
+import '../../../../shared/ui/mushaf_text.dart';
 import '../../../../shared/widgets/buttons/primary_button.dart';
 import '../../../../shared/widgets/makhraj/makhraj_head.dart';
 import '../../../../shared/widgets/voice_wave.dart';
@@ -62,6 +63,9 @@ abstract class PractiseStep {
   const PractiseStep();
   String get text;
 
+  /// [text] as it is drawn in [style].
+  String get shown => mushaf(text);
+
   String? get caption;
 
   /// The letter it is practised for; empty when there is none.
@@ -102,6 +106,8 @@ class QaidaStep extends PractiseStep {
 
   @override
   String get text => item.text;
+  @override
+  String get shown => item.text;
   @override
   TextStyle get style => AppTypography.qaidaItem(standingMarks: item.usesStandingMarks, fontSize: 46);
   @override
@@ -182,6 +188,14 @@ class _PractisePagesState extends State<PractisePages> {
   final ValueNotifier<double> _heard = ValueNotifier(0);
   Timer? _clock;
 
+  /// Which hearing is the last one asked for: an earlier one still ending leaves
+  /// the page alone.
+  int _hearing = 0;
+
+  /// The microphone is being opened, which takes a moment: a second tap then
+  /// opened it twice.
+  bool _opening = false;
+
   PractiseStep get _step => widget.steps[_index];
   bool get _finished => _index >= widget.steps.length;
   bool get _over => _check?.outcome == WordOutcome.right || _misses >= _tries;
@@ -203,6 +217,9 @@ class _PractisePagesState extends State<PractisePages> {
 
   /// Puts a step up and lets the Qari say it.
   void _open(int index) {
+    _hearing++;
+    _clock?.cancel();
+    _heard.value = 0;
     _player.stop();
     setState(() {
       _index = index;
@@ -218,8 +235,8 @@ class _PractisePagesState extends State<PractisePages> {
   }
 
   Future<void> _hear({bool slow = false}) async {
-    if (_playing || _phase != TakePhase.idle) return;
-    final index = _index;
+    if (_playing || _opening || _phase != TakePhase.idle) return;
+    final hearing = ++_hearing;
     setState(() {
       _playing = true;
       _slow = slow;
@@ -231,7 +248,7 @@ class _PractisePagesState extends State<PractisePages> {
       final step = _step;
       final (Uint8List? sound, List<SoundTime> times) =
           await (step.clip(), step is QaidaStep ? step.service.times(step.item) : Future.value(const <SoundTime>[])).wait;
-      if (!mounted || index != _index) return;
+      if (!mounted || hearing != _hearing) return;
       clip = sound;
       setState(() {
         _clip = sound;
@@ -240,7 +257,7 @@ class _PractisePagesState extends State<PractisePages> {
         _noClip = sound == null;
       });
     }
-    if (clip != null && _phase == TakePhase.idle) {
+    if (clip != null && !_opening && _phase == TakePhase.idle) {
       _clock?.cancel();
       _clock = Timer.periodic(const Duration(milliseconds: 40), (_) {
         final at = _player.position;
@@ -251,21 +268,26 @@ class _PractisePagesState extends State<PractisePages> {
       } catch (_) {
         // A phone that will not play the clip can still take the lesson.
       }
+      if (!mounted || hearing != _hearing) return;
       _clock?.cancel();
-      if (mounted) _heard.value = 0;
+      _heard.value = 0;
     }
-    if (mounted && index == _index) setState(() => _playing = false);
+    if (mounted && hearing == _hearing) setState(() => _playing = false);
   }
 
   Future<void> _tapMic() async {
     if (_phase == TakePhase.recording) return _send();
-    await _player.stop();
+    if (_opening || _phase != TakePhase.idle) return;
+    _opening = true;
     final bool started;
     try {
+      await _player.stop();
       started = await _mic.start(limit: _longestTake, onLimit: _send);
     } catch (_) {
       if (mounted) setState(() => _trouble = 'The microphone could not be opened. Try again.');
       return;
+    } finally {
+      _opening = false;
     }
     if (!mounted) return;
     if (started) HapticFeedback.selectionClick();
@@ -291,6 +313,8 @@ class _PractisePagesState extends State<PractisePages> {
         check = await _step.check(pcm, again: _check?.isHint ?? false);
       } on AppException catch (e) {
         trouble = e.message;
+      } catch (_) {
+        trouble = couldNotCheck;
       }
     }
     if (!mounted) return;
@@ -334,7 +358,7 @@ class _PractisePagesState extends State<PractisePages> {
               Center(
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: Text(step.text, textDirection: TextDirection.rtl, textAlign: TextAlign.center, style: step.style),
+                  child: Text(step.shown, textDirection: TextDirection.rtl, textAlign: TextAlign.center, style: step.style),
                 ),
               ),
               if (step.caption != null) ...[

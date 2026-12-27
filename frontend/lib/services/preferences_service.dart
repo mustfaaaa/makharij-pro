@@ -61,6 +61,25 @@ class PreferencesService {
 
   Future<void> setNotificationsEnabled(bool enabled) async {
     await _prefs?.setBool(_kNotifications, enabled);
+    notificationChanges.value++;
+  }
+
+  static const _kSeenNotifications = 'pref.notifications.seen';
+
+  /// Changes when notifications are switched on or off, or have been seen.
+  final ValueNotifier<int> notificationChanges = ValueNotifier(0);
+
+  /// The ids [uid] has had on the Notifications page.
+  Set<String> seenNotifications(String? uid) => {...?_prefs?.getStringList('$_kSeenNotifications.$uid')};
+
+  Future<void> setSeenNotifications(String? uid, Iterable<String> ids) async {
+    final before = seenNotifications(uid);
+    final after = {...before, ...ids}.toList();
+    if (after.length == before.length) return;
+    // The server only ever lists the latest; the old ids need not pile up.
+    await _prefs?.setStringList(
+        '$_kSeenNotifications.$uid', after.length > 200 ? after.sublist(after.length - 200) : after);
+    notificationChanges.value++;
   }
 
   // ── Onboarding ───────────────────────────────────────────────────────────
@@ -134,17 +153,46 @@ class PreferencesService {
     );
   }
 
+  /// Changes when [lastRead] does, for the pages that offer to go on from it.
+  final ValueNotifier<int> lastReadChanges = ValueNotifier(0);
+
   Future<void> setLastRead(int surah, int ayah) async {
+    final before = lastRead;
     await _prefs?.setInt(_kLastReadSurah, surah);
     await _prefs?.setInt(_kLastReadAyah, ayah);
     await _prefs?.setInt(_kLastReadAt, DateTime.now().millisecondsSinceEpoch);
+    if (before?.surah != surah || before?.ayah != ayah) lastReadChanges.value++;
   }
+
+  static const _kLastReader = 'pref.lastRead.reader';
+
+  /// Says who has signed in. When it is not who read here last, the place is
+  /// forgotten: it was not theirs. The same reader coming back finds it.
+  Future<void> openedBy(String uid) async {
+    final before = _prefs?.getString(_kLastReader);
+    if (before == uid) return;
+    await _prefs?.setString(_kLastReader, uid);
+    if (before != null) await forgetLastRead();
+  }
+
+  Future<void> forgetLastRead() async {
+    await _prefs?.remove(_kLastReadSurah);
+    await _prefs?.remove(_kLastReadAyah);
+    await _prefs?.remove(_kLastReadAt);
+    lastReadChanges.value++;
+  }
+
   // Which backend this device talks to, when it is not the default. Debug
   // convenience only: it is how a phone reaches a laptop on the same Wi-Fi
   // without adb. See ApiConfig.
   static const _kBackendBaseUrl = 'pref.dev.backendBaseUrl';
 
   String? get backendBaseUrl => _prefs?.getString(_kBackendBaseUrl);
+
+  /// The address the build had of its own when [backendBaseUrl] was set.
+  static const _kBackendBaseUrlSetFor = 'pref.dev.backendBaseUrlSetFor';
+
+  String? get backendBaseUrlSetFor => _prefs?.getString(_kBackendBaseUrlSetFor);
 
   // The last address that actually answered, remembered so a build carrying no
   // address of its own (Android Studio, plain `flutter run`) finds the same
@@ -157,7 +205,8 @@ class PreferencesService {
     await _prefs?.setString(_kBackendLastGoodUrl, value);
   }
 
-  Future<void> setBackendBaseUrl(String? value) async {
+  Future<void> setBackendBaseUrl(String? value, {String setFor = ''}) async {
+    await _prefs?.setString(_kBackendBaseUrlSetFor, setFor);
     if (value == null || value.isEmpty) {
       await _prefs?.remove(_kBackendBaseUrl);
     } else {

@@ -13,8 +13,8 @@ import 'app_colors.dart';
 ///  * **The Quran** -- in the King Fahd Complex's own faces, and nothing else
 ///    in them. The reader writes it in the script the user chose (see
 ///    [quranScript]); everywhere else Quran text is shown in KFGQPC HAFS
-///    Uthmanic Script ([quran]), which covers every codepoint of the bundled
-///    Uthmani text.
+///    Uthmanic Script ([quran]), with the bundled text's marks put into that
+///    font's by `mushaf` (shared/ui/mushaf_text.dart).
 ///
 /// All are declared in pubspec.yaml and bundled, never fetched: the Quran has
 /// to render in its own face on a first launch with no connection.
@@ -70,7 +70,7 @@ abstract class AppTypography {
         labelSmall: _ui(11.5, FontWeight.w500, 1.25, AppColors.textMuted, spacing: 0.1),
       );
 
-  /// Quran text. Default 28 with 2.15 line-height: the stacked Uthmani marks
+  /// Quran text, for words that went through `mushaf`. Default 28 with 2.15 line-height: the stacked Uthmani marks
   /// need the room above and below.
   static TextStyle quran({double fontSize = 28, Color? color, double height = 2.15}) => TextStyle(
         fontFamily: quranFamily,

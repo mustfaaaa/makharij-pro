@@ -10,9 +10,11 @@ import '../../../../models/coach.dart';
 import '../../../../services/coach_service.dart';
 import '../../../../services/service_locator.dart';
 import '../../../../shared/ui/action_styles.dart';
+import '../../../../shared/ui/mushaf_text.dart';
 import '../../../../shared/widgets/buttons/outlined_app_button.dart';
 import '../../../../shared/widgets/buttons/primary_button.dart';
 import '../../../../shared/widgets/feedback/app_bottom_sheet.dart';
+import '../../../../shared/widgets/loading/shimmer_placeholder.dart';
 import '../../../../shared/widgets/states/error_state_widget.dart';
 import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_radii.dart';
@@ -79,6 +81,11 @@ class _ExaminerScreenState extends State<ExaminerScreen> {
   String? _trouble;
   bool _playing = false;
 
+  /// Which recital is the last one asked for: the one of the question before is
+  /// still ending as the next question is up, and used to silence it.
+  int _recital = 0;
+  bool _opening = false;
+
   /// First answers only: a second try after hearing the words is practice.
   int _words = 0;
   int _wordsSaid = 0;
@@ -100,6 +107,8 @@ class _ExaminerScreenState extends State<ExaminerScreen> {
   }
 
   Future<void> _next() async {
+    _recital++;
+    _playing = false;
     await _player.stop();
     if (!mounted) return;
     if (_asked.length >= _round) return setState(() => _over = true);
@@ -132,36 +141,47 @@ class _ExaminerScreenState extends State<ExaminerScreen> {
           _failure = e.message;
         });
       }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _failure = 'Try again in a moment.';
+        });
+      }
     }
   }
 
   Future<void> _recite(AyahPart part) async {
-    if (_playing || _phase != TakePhase.idle) return;
-    final question = _question;
+    if (_playing || _opening || _phase != TakePhase.idle) return;
+    final recital = ++_recital;
     setState(() => _playing = true);
     final clip = await _service.qari(widget.qariId, _surah!, part.ayah, part.first, count: part.words.length);
-    if (!mounted) return;
+    if (!mounted || recital != _recital) return;
     if (clip == null) {
       _trouble = 'The Qari could not be loaded. The words are above, so you can go on from them.';
-    } else if (identical(question, _question) && _phase == TakePhase.idle) {
+    } else if (!_opening && _phase == TakePhase.idle) {
       try {
         await _player.play(clip);
       } catch (_) {
         // The words are on the page too.
       }
     }
-    if (mounted) setState(() => _playing = false);
+    if (mounted && recital == _recital) setState(() => _playing = false);
   }
 
   Future<void> _tapMic() async {
     if (_phase == TakePhase.recording) return _send();
-    await _player.stop();
+    if (_opening || _phase != TakePhase.idle) return;
+    _opening = true;
     final bool started;
     try {
+      await _player.stop();
       started = await _mic.start(limit: _longestTake, onLimit: _send);
     } catch (_) {
       if (mounted) setState(() => _trouble = 'The microphone could not be opened. Try again.');
       return;
+    } finally {
+      _opening = false;
     }
     if (!mounted) return;
     if (started) HapticFeedback.selectionClick();
@@ -191,6 +211,8 @@ class _ExaminerScreenState extends State<ExaminerScreen> {
         if (answer.words == null) trouble = answer.message;
       } on AppException catch (e) {
         trouble = e.message;
+      } catch (_) {
+        trouble = couldNotCheck;
       }
     }
     if (!mounted) return;
@@ -227,7 +249,7 @@ class _ExaminerScreenState extends State<ExaminerScreen> {
           : _surah == null
               ? _choose()
               : _loading
-                  ? const Center(child: CircularProgressIndicator())
+                  ? const ShimmerCoachPage()
                   : _over
                       ? _summary()
                       : _questionPage(_question!),
@@ -325,7 +347,7 @@ class _ExaminerScreenState extends State<ExaminerScreen> {
                   spacing: 10,
                   runSpacing: 2,
                   children: [
-                    for (final word in q.cue.words) Text(word, textDirection: TextDirection.rtl, style: AppTypography.quran(fontSize: 28)),
+                    for (final word in q.cue.words) Text(mushaf(word), textDirection: TextDirection.rtl, style: AppTypography.quran(fontSize: 28)),
                     for (final (i, word) in q.rest.words.indexed)
                       _RecalledWord(
                         word: word,
@@ -436,7 +458,7 @@ class _RecalledWord extends StatelessWidget {
       excludeSemantics: true,
       child: DecoratedBox(
         decoration: BoxDecoration(border: under == null ? null : Border(bottom: BorderSide(color: under, width: 2))),
-        child: Text(word, textDirection: TextDirection.rtl, style: AppTypography.quran(fontSize: 28, color: ink)),
+        child: Text(mushaf(word), textDirection: TextDirection.rtl, style: AppTypography.quran(fontSize: 28, color: ink)),
       ),
     );
   }

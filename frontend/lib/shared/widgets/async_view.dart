@@ -27,6 +27,8 @@ class AsyncView<T> extends StatelessWidget {
     return FutureBuilder<T>(
       future: future,
       builder: (context, snapshot) {
+        // Asked again: the last answer, or its error, is not this one's.
+        if (snapshot.connectionState != ConnectionState.done) return loading ?? const AppLoadingIndicator();
         if (snapshot.hasError) {
           return ErrorStateWidget(message: errorMessage, onRetry: onRetry);
         }
@@ -62,6 +64,7 @@ class AsyncStreamView<T> extends StatelessWidget {
     return StreamBuilder<T>(
       stream: stream,
       builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) return loading ?? const AppLoadingIndicator();
         if (snapshot.hasError) {
           return ErrorStateWidget(message: errorMessage, onRetry: onRetry);
         }

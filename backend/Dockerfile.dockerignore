@@ -1,0 +1,12 @@
+# Only what is named here goes into the server's image. Keys and the .env file are
+# not: the server reads them from deploy/secrets, which stays on the server.
+*
+!backend/app
+!backend/models_cache
+!backend/requirements-server.txt
+!frontend/assets/quran/quran_full.json
+**/__pycache__
+**/*.pyc
+**/*.env
+**/.env*
+**/*serviceAccountKey*

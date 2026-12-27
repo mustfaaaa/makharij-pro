@@ -3,6 +3,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:google_sign_in/google_sign_in.dart';
 
+import 'server_cache.dart';
+
 abstract class AuthService {
   Stream<User?> get authStateChanges;
   User? get currentUser;
@@ -74,8 +76,23 @@ class FirebaseAuthService implements AuthService {
     final trimmedName = name.trim();
     final credential = await _auth.createUserWithEmailAndPassword(email: email.trim(), password: password);
     final user = credential.user!;
-    await user.updateDisplayName(trimmedName);
-    await _createUserDocumentIfAbsent(uid: user.uid, name: trimmedName, email: user.email ?? email.trim());
+    // The account exists from here on. A connection lost now was told as "Something
+    // went wrong", and trying again as "An account already exists".
+    await Future.wait([
+      _quietly(user.updateDisplayName(trimmedName)),
+      // Not looked up first: nobody has this id yet, and what is only written is
+      // kept on the phone and sent later when there is no connection.
+      _quietly(_userDocument(user.uid).set(_newUser(trimmedName, user.email ?? email.trim()), SetOptions(merge: true))),
+    ]);
+    ServerCache.invalidate();                          // Home opened before the name was there
+  }
+
+  static Future<void> _quietly(Future<void> work) async {
+    try {
+      await work.timeout(const Duration(seconds: 8));
+    } catch (_) {
+      // The name can be set again in Edit profile.
+    }
   }
 
   @override
@@ -99,22 +116,31 @@ class FirebaseAuthService implements AuthService {
     final userCredential = await _auth.signInWithCredential(GoogleAuthProvider.credential(idToken: idToken));
     final user = userCredential.user;
     if (user != null) {
-      await _createUserDocumentIfAbsent(
+      await _quietly(_createUserDocumentIfAbsent(
         uid: user.uid,
-        name: user.displayName ?? account.displayName ?? 'Learner',
+        name: user.displayName ?? account.displayName ?? '',
         email: user.email ?? account.email,
-      );
+      ));
     }
   }
 
   /// Only writes on first sign-in, so a later name edit is never clobbered
   /// by a repeat Google/email sign-in re-running this method.
   Future<void> _createUserDocumentIfAbsent({required String uid, required String name, required String email}) async {
-    final doc = FirebaseFirestore.instance.collection('users').doc(uid);
+    final doc = _userDocument(uid);
     final snapshot = await doc.get();
     if (snapshot.exists) return;
-    await doc.set({'name': name, 'email': email, 'createdAt': FieldValue.serverTimestamp()});
+    await doc.set(_newUser(name, email));
   }
+
+  DocumentReference<Map<String, dynamic>> _userDocument(String uid) =>
+      FirebaseFirestore.instance.collection('users').doc(uid);
+
+  static Map<String, dynamic> _newUser(String name, String email) => {
+        if (name.isNotEmpty) 'name': name,
+        'email': email,
+        'createdAt': FieldValue.serverTimestamp(),
+      };
 
   @override
   Future<void> sendPasswordResetEmail(String email) async {

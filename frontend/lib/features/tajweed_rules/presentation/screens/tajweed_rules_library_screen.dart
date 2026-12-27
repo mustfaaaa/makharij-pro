@@ -6,6 +6,8 @@ import '../../../../core/base_list_cubit.dart';
 import '../../../../models/tajweed_rule.dart';
 import '../../../../routes/route_names.dart';
 import '../../../../shared/ui/geometric_pattern.dart';
+import '../../../../shared/ui/mushaf_text.dart';
+import '../../../../shared/widgets/animated/arriving.dart';
 import '../../../../shared/widgets/loading/shimmer_placeholder.dart';
 import '../../../../shared/widgets/states/empty_state_widget.dart';
 import '../../../../shared/widgets/states/error_state_widget.dart';
@@ -120,9 +122,11 @@ class _TajweedRulesLibraryViewState extends State<_TajweedRulesLibraryView> {
               }
               return SliverPadding(
                 padding: const EdgeInsets.fromLTRB(AppSpacing.screenPadding, AppSpacing.sm, AppSpacing.screenPadding, AppSpacing.xl),
-                sliver: SliverList.builder(
-                  itemCount: filtered.length,
-                  itemBuilder: (context, i) => _RuleRow(rule: filtered[i]),
+                sliver: ArrivingList(
+                  child: SliverList.builder(
+                    itemCount: filtered.length,
+                    itemBuilder: (context, i) => Arriving(index: i, child: _RuleRow(rule: filtered[i])),
+                  ),
                 ),
               );
             },
@@ -167,7 +171,7 @@ class _RuleRow extends StatelessWidget {
                   fit: BoxFit.scaleDown,
                   child: Padding(
                     padding: const EdgeInsets.all(8),
-                    child: Text(rule.arabicExample,
+                    child: Text(mushaf(rule.arabicExample),
                         textDirection: TextDirection.rtl,
                         style: AppTypography.quran(fontSize: 22, color: AppColors.goldInk, height: 1.7)),
                   ),

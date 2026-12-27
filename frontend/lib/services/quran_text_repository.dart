@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/services.dart' show rootBundle;
 
 import '../models/ayah.dart';
@@ -82,6 +83,9 @@ class QuranTextRepository {
     return i;
   }
 
+  /// Reads the text before a page asks for it.
+  Future<void> prepare() => _ensureLoaded();
+
   Future<Map<int, List<Ayah>>> _ensureLoaded() {
     final loaded = _bySurah;
     if (loaded != null) return Future.value(loaded);
@@ -90,6 +94,14 @@ class QuranTextRepository {
 
   Future<Map<int, List<Ayah>>> _load() async {
     final raw = await rootBundle.loadString('assets/quran/quran_full.json');
+    final map = await compute(_decode, raw);
+    _bySurah = map;
+    return map;
+  }
+
+  /// Off the thread the screen is drawn on: it takes a phone a quarter of a
+  /// second.
+  static Map<int, List<Ayah>> _decode(String raw) {
     final decoded = jsonDecode(raw) as Map<String, dynamic>;
     final surahsJson = decoded['surahs'] as List;
 
@@ -100,7 +112,6 @@ class QuranTextRepository {
       final ayahsJson = surahJson['ayahs'] as List;
       map[number] = ayahsJson.map((a) => Ayah.fromJson(a as Map<String, dynamic>)).toList();
     }
-    _bySurah = map;
     return map;
   }
 }

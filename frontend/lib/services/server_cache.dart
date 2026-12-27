@@ -10,6 +10,8 @@
 /// recitation never reads back as the old numbers.
 library;
 
+import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
+
 class ServerCache {
   ServerCache._();
 
@@ -20,11 +22,18 @@ class ServerCache {
   /// Registers a service's "forget what you cached" callback.
   static void onInvalidate(void Function() forget) => _listeners.add(forget);
 
-  /// Called after a write that changes what the server would now answer.
+  /// Changes when what the server would answer has, for the pages that stay
+  /// open behind others (Home, Quran, Progress) to ask again.
+  static ValueListenable<int> get changes => _changes;
+  static final ValueNotifier<int> _changes = ValueNotifier(0);
+
+  /// Called after a write that changes what the server would now answer, and
+  /// when another user has signed in.
   static void invalidate() {
     for (final forget in _listeners) {
       forget();
     }
+    _changes.value++;
   }
 }
 
@@ -35,6 +44,7 @@ class CachedValue<T> {
   Future<T>? _inFlight;
   T? _value;
   DateTime? _at;
+  int _forgotten = 0;
 
   CachedValue(this._fetch) {
     ServerCache.onInvalidate(forget);
@@ -53,19 +63,26 @@ class CachedValue<T> {
       // The shared request keeps a listener of its own: a screen that walks
       // away mid-flight must not turn a failed request into an unhandled error
       // (the server being unreachable is an ordinary thing here).
-      request.then((_) {}, onError: (_) {}).whenComplete(() => _inFlight = null);
+      final asked = request;
+      request.then((_) {}, onError: (_) {}).whenComplete(() {
+        if (identical(_inFlight, asked)) _inFlight = null;
+      });
     }
     return request;
   }
 
   Future<T> _load() async {
+    final asked = _forgotten;
     final value = await _fetch();
+    if (asked != _forgotten) return value;             // an answer from before the change
     _value = value;
     _at = DateTime.now();
     return value;
   }
 
   void forget() {
+    _forgotten++;
+    _inFlight = null;
     _value = null;
     _at = null;
   }

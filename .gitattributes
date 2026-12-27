@@ -1,0 +1,7 @@
+# Shell and server files must keep Linux line ends, also when checked out on Windows.
+*.sh text eol=lf
+backend/Dockerfile text eol=lf
+backend/Dockerfile.dockerignore text eol=lf
+backend/requirements-server.txt text eol=lf
+deploy/Caddyfile text eol=lf
+deploy/*.yml text eol=lf

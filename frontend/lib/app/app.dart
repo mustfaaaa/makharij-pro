@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../features/recitation/presentation/bloc/recitation_cubit.dart';
 import '../routes/app_router.dart';
 import '../theme/app_colors.dart';
+import '../shared/ui/system_bars.dart';
 import '../theme/app_theme.dart';
 import 'cubit/auth_cubit.dart';
 import 'cubit/hasanah_cubit.dart';
@@ -93,19 +94,6 @@ class _ThemedAppState extends State<_ThemedApp> with WidgetsBindingObserver {
     // light <-> dark.
     AppColors.brightness = brightness;
 
-    // The status bar sits on top of the app's own background, so its icons
-    // have to be the opposite of the page: dark glyphs on the cream theme,
-    // light glyphs on the parchment one. Nothing set this app-wide before,
-    // which left the clock and battery invisible in one of the two themes.
-    final isDark = brightness == Brightness.dark;
-    SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
-      statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
-      statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
-      systemNavigationBarColor: AppColors.background,
-      systemNavigationBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
-    ));
-
     final theme = AppTheme.build();
 
     return MaterialApp.router(
@@ -127,7 +115,13 @@ class _ThemedAppState extends State<_ThemedApp> with WidgetsBindingObserver {
           minScaleFactor: 0.85,
           maxScaleFactor: 1.3,
         );
-        final content = child ?? const SizedBox.shrink();
+        // The clock and battery sit on the page itself, so their colour is
+        // the page's opposite. Said around every page, not once at the start:
+        // a page that says nothing keeps whatever the last one said.
+        final content = AnnotatedRegion<SystemUiOverlayStyle>(
+          value: SystemBars.page,
+          child: child ?? const SizedBox.shrink(),
+        );
 
         // Cap the content width once, here, instead of per screen.
         //

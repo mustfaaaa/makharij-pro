@@ -105,6 +105,42 @@ class MakhrajHead extends StatefulWidget {
     this.sounds = true,
   });
 
+  static Future<void>? _preparing;
+
+  /// Paints beforehand what every drawing [width] wide starts from, for a page
+  /// that is about to show one: a phone needs up to two seconds for it. It is
+  /// done in parts, and only while nothing on the page moves.
+  static Future<void> prepare(BuildContext context, double width) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final painter = MakhrajHeadPainter._(
+      scene: MakhrajScene.word,
+      makhraj: const [],
+      time: ValueNotifier(0),
+      palette: dark ? MakhrajPalette.dark : MakhrajPalette.light,
+      still: false,
+      held: true, // nothing comes after it
+      dark: dark,
+      pixelRatio: MediaQuery.devicePixelRatioOf(context),
+      plates: _HeadPlates(forAll: true),
+      steps: 15,
+      timeline: WordTimeline(spokenSounds('بَ')),
+    );
+    final box = MakhrajHeadPainter.box;
+    Future<void> work() async {
+      await _preparing;
+      for (final part in painter._firstWork(Size(width, width * box.height / box.width))) {
+        // Something that never stops moving is not waited for for ever.
+        for (var i = 0; i < 90; i++) {
+          await SchedulerBinding.instance.endOfFrame;
+          if (SchedulerBinding.instance.transientCallbackCount == 0) break;
+        }
+        part();
+      }
+    }
+
+    return _preparing = work();
+  }
+
   @override
   State<MakhrajHead> createState() => _MakhrajHeadState();
 }
@@ -231,7 +267,8 @@ class _MakhrajHeadState extends State<MakhrajHead> with SingleTickerProviderStat
         old.quran != widget.quran ||
         old.stopping != widget.stopping ||
         old.reading != widget.reading) {
-      // A new scene starts from its beginning.
+      // A new scene starts from its beginning, and has other shapes.
+      _plates.forgetShapes();
       _timeline = _buildTimeline();
       _spoken = _buildSpoken();
       _following = false;
@@ -317,11 +354,12 @@ class _MakhrajHeadState extends State<MakhrajHead> with SingleTickerProviderStat
             time: _t,
             palette: palette,
             still: _still,
+            held: _held != null,
             dark: dark,
             pixelRatio: MediaQuery.devicePixelRatioOf(context),
             plates: _plates,
             // As many to the eye when it plays slowly.
-            steps: _slow ? 45 : 25,
+            steps: _slow ? 20 : 15,
             timeline: timeline,
           ),
         ),

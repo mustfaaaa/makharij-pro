@@ -98,8 +98,8 @@ def _recordings(request: Request, qari_id: str, surah: int, ayah: int):
     if not service.fetch(qari_id, surah, ayah):
         raise HTTPException(
             status_code=404,
-            detail=f"No reference audio for {qari_id} surah {surah} ayah {ayah}, and it could not be "
-                   f"fetched. Always available: surahs {sorted(SURAH_AYAH_COUNTS)}",
+            detail=f"This server has no recording of surah {surah} ayah {ayah} by this Qari, and could not "
+                   "fetch it. Check its internet connection.",
         )
     return service
 

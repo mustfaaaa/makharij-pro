@@ -141,3 +141,17 @@ def test_without_internet_it_can_be_tried_again(http, monkeypatch, words):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(MP3)
     assert _ask(http, 2, 5).status_code == 200
+
+
+def test_a_whole_ayah_the_server_lacks_is_fetched_to_be_played(source, words, monkeypatch):
+    """Surahs 2 to 100 are not in the repository: their links led nowhere."""
+    from app.main import app
+    monkeypatch.setattr(app.state, "reference_words", words, raising=False)
+    client = TestClient(app)                                    # without its start: no model, no Firebase
+    held = client.get("/media/recitations/alafasy/112001.mp3")
+    fetched = client.get("/media/recitations/alafasy/002004.mp3", headers={"Range": "bytes=0-9"})
+    assert held.status_code == 200 and held.headers["content-type"] == "audio/mpeg"
+    assert fetched.status_code == 206 and len(fetched.content) == 10
+    assert source == ["/Alafasy_64kbps/002004.mp3"]
+    for nothing in ("alafasy/002999", "alafasy/1", "nobody/001001"):
+        assert client.get(f"/media/recitations/{nothing}.mp3").status_code == 404

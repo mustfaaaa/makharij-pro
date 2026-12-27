@@ -53,7 +53,7 @@ class StatisticsScreen extends StatelessWidget {
                 );
               }
               // History arrives newest first; the chart reads left to right.
-              final recent = state.items.take(_chartSessions).toList().reversed.toList();
+              final recent = state.items.where((s) => s.hasScore).take(_chartSessions).toList().reversed.toList();
               return ListView(
                 padding: const EdgeInsets.fromLTRB(AppSpacing.screenPadding, AppSpacing.md, AppSpacing.screenPadding, AppSpacing.xl),
                 children: [

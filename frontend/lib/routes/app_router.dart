@@ -45,6 +45,7 @@ import '../services/juz_division.dart';
 import '../services/service_locator.dart';
 import 'app_shell.dart';
 import 'go_router_refresh_stream.dart';
+import 'growing_card.dart';
 import 'page_transitions.dart';
 import 'route_names.dart';
 import 'theme_reactive.dart';
@@ -61,11 +62,14 @@ const _preAuthRoutes = {
 
 // Reachable both signed out and signed in, so never force-redirected:
 // forgot-password ("forgot my password", and Settings > Change Password), and
-// the terms and privacy pages (from sign-up, and from Settings).
+// the terms and privacy pages (from sign-up, and from Settings), and help, from
+// Welcome's question mark.
 const _openRoutes = {
   RoutePaths.forgotPassword,
   RoutePaths.terms,
   RoutePaths.privacy,
+  RoutePaths.helpFaq,
+  RoutePaths.contact,
 };
 
 final GoRouter appRouter = GoRouter(
@@ -128,9 +132,9 @@ final GoRouter appRouter = GoRouter(
     GoRoute(
       path: RoutePaths.surahDetails,
       name: RouteNames.surahDetails,
-      pageBuilder: (c, s) => fadeSlidePage(
-        key: s.pageKey,
-        child: ThemeReactive(
+      pageBuilder: (c, s) => pageFromCard(
+        s,
+        ThemeReactive(
           builder: (_) => SurahDetailsScreen(
             surahNumber: int.parse(s.pathParameters['surahNumber']!),
             initialFromAyah: int.tryParse(s.uri.queryParameters['from'] ?? ''),
@@ -189,16 +193,16 @@ final GoRouter appRouter = GoRouter(
     GoRoute(
       path: RoutePaths.detailedFeedback,
       name: RouteNames.detailedFeedback,
-      pageBuilder: (c, s) => fadeSlidePage(
-        key: s.pageKey,
-        child: ThemeReactive(builder: (_) => DetailedFeedbackScreen(sessionId: s.pathParameters['sessionId']!)),
+      pageBuilder: (c, s) => pageFromCard(
+        s,
+        ThemeReactive(builder: (_) => DetailedFeedbackScreen(sessionId: s.pathParameters['sessionId']!)),
       ),
     ),
 
     GoRoute(
       path: RoutePaths.practicePlan,
       name: RouteNames.practicePlan,
-      pageBuilder: (c, s) => fadeSlidePage(key: s.pageKey, child: ThemeReactive(builder: (_) => PracticePlanScreen())),
+      pageBuilder: (c, s) => pageFromCard(s, ThemeReactive(builder: (_) => PracticePlanScreen())),
     ),
     GoRoute(
       path: RoutePaths.statistics,
@@ -227,7 +231,7 @@ final GoRouter appRouter = GoRouter(
     GoRoute(
       path: RoutePaths.qaida,
       name: RouteNames.qaida,
-      pageBuilder: (c, s) => fadeSlidePage(key: s.pageKey, child: ThemeReactive(builder: (_) => QaidaScreen())),
+      pageBuilder: (c, s) => pageFromCard(s, ThemeReactive(builder: (_) => QaidaScreen())),
     ),
     GoRoute(
       path: RoutePaths.qaidaLesson,

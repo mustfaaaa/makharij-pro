@@ -33,11 +33,11 @@ class ApiClient {
   static const Duration _tokenTimeout = Duration(seconds: 8);
 
   Future<Map<String, String>> _authHeader({required bool required}) async {
+    // What anyone may ask for is not held up, or refused, over a sign-in that
+    // needs the internet to be renewed.
+    if (!required) return {};
     final user = FirebaseAuth.instance.currentUser;
-    if (user == null) {
-      if (required) throw const AppException('You need to be signed in for this.');
-      return {};
-    }
+    if (user == null) throw const AppException('You need to be signed in for this.');
     final String? token;
     try {
       // FLOW-START 09 [Frontend]: Har request ke saath login ka token (waqti pass) lagana.
@@ -96,11 +96,15 @@ class ApiClient {
       ? 'The server at ${ApiConfig.baseUrl} did not answer in time. Check that it is running and on this network.'
       : 'The server did not answer in time. Try again in a moment.';
 
-  Future<Map<String, dynamic>> get(String path, {bool authRequired = true}) async {
-    final headers = await _authHeader(required: authRequired);
+  /// The reciter's own clock: a day in the streak begins at their midnight.
+  static Map<String, String> get _clock => {'X-Utc-Offset-Minutes': '${DateTime.now().timeZoneOffset.inMinutes}'};
+
+  Future<Map<String, dynamic>> get(String path, {bool authRequired = true, Duration timeout = _requestTimeout}) async {
+    final headers = {...await _authHeader(required: authRequired), if (authRequired) ..._clock};
     final response = await _send(
       (base) => http.get(Uri.parse('$base$path'), headers: headers),
       idempotent: true,
+      timeout: timeout,
     );
     return _decode(response);
   }
@@ -124,7 +128,7 @@ class ApiClient {
     Duration? timeout,
   }) async {
     final headers = await _authHeader(required: authRequired);
-    final streamed = await _send(
+    final response = await _send(
       (base) {
         // A MultipartRequest cannot be sent twice, so each attempt builds its own.
         final request = http.MultipartRequest('POST', Uri.parse('$base$path'))
@@ -133,15 +137,16 @@ class ApiClient {
           ..files.add(http.MultipartFile.fromBytes('audio', audioBytes, filename: 'recitation.wav'));
         // Its time limit allows for the longest analysis, so a server that has
         // gone away is noticed by asking, not by waiting the limit out.
+        // Down to the last of the answer: a connection that broke in the middle
+        // of it was waited for without end.
         return whileServerAnswers(
-          request.send(),
+          request.send().then(http.Response.fromStream),
           answers: () => ApiConfig.stillThere(base),
         );
       },
       idempotent: false,
       timeout: timeout ?? _analysisTimeout,
     );
-    final response = await http.Response.fromStream(streamed);
     return _decode(response);
   }
 

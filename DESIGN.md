@@ -81,7 +81,9 @@ lighter surfaces for elevation, no shadows.
 - Spacing 4 · 8 · 12 · 16 · 20 (gutter) · 24 · 32 · 48. Radius: controls 14, containers 20, sheets 28, pills.
 - Flat by default, separated by hairlines and space. One soft shadow for floating chrome (light only).
 - Motion: press 120ms, state 180–260ms, sheets 300ms; decelerate in, accelerate out; nothing elastic.
-  Everything honours `MediaQuery.disableAnimationsOf`. Platform page transitions (swipe-back works).
+  Everything honours `MediaQuery.disableAnimationsOf`. Platform page transitions (swipe-back works); on
+  Android a card may grow into the page it opens (420ms, back 320ms). Told once, not on a loop: verdicts
+  arriving, a lesson passed. The page the Quran is read on does not animate.
 
 ## Honesty rules (non-negotiable)
 
@@ -100,7 +102,7 @@ lighter surfaces for elevation, no shadows.
 | Quran | continue banner | Surah · Juz switch → search → surah list, or the thirty juz |
 | Reader | the Quran text on a page | ayah selector → cartouche → start marker → dock (passage · recite · listen) |
 | Recording | the recited words inking in | live level ring + timer in the dock |
-| Results | "N of M words matched" | rules to review → marked passage → review list → Try again |
+| Results | "N of M words matched" | rules to review → marked passage → review list → Try again; a passage of up to 40 words comes first |
 | Rattil | three cards: Qari (the reciters), Ustad, Mumtahin | prompts → composer |
 | Ustad | the word, large | why this word → Qari, his voice as a wave → where the letter is made → Say it |
 | Mumtahin | the ayah, its second half covered | Qari → Go on from here → the words left out |
@@ -261,9 +263,9 @@ lighter surfaces for elevation, no shadows.
   to 360 wide wherever it is used.
 - 2026-12-23 No part of the drawing is painted twice. Painted afresh every frame it ran at 7 frames a second
   on a vivo Y85A, nearly all of it spent on paths. Now what never moves is one image and each shape of the
-  mouth another, kept up to 40 MB; a frame lays them down and draws only the point, the rings and the
-  streaks of air. The mouth moves in 25 steps a second so that each round of a scene meets the same shapes,
-  and a shape only passed through is painted at 0.6 of the size. So the light on an area is steady: what
+  mouth another; a frame lays them down and draws only the point, the rings and the
+  streaks of air. The mouth moves in steps so that each round of a scene meets the same shapes,
+  and a shape only passed through is painted smaller. So the light on an area is steady: what
   beats is the point and its rings. Anything new that changes the head must also go into its name
   (_shapeOf), or an old image is shown for it.
 - 2026-12-23 Rattil opens on three companions instead of one question. "Qari" recites, and the chat below is
@@ -286,5 +288,31 @@ lighter surfaces for elevation, no shadows.
 - 2026-12-23 Two letters are compared as they are read, the first on the right, with one row for each thing in
   which they differ; what they share is said once. Below 200 wide the drawing drops its place label, which would
   cover the close-up; the row "Where" says it.
+- 2026-12-23 Owner's decision: six places move, and the page the Quran is read on is not one of them.
+  (1) Results: the words take ink in the order they were said, then each mistake its mark, once, when the
+  passage is on screen; marks in the review list are drawn from the right (`VerdictsReveal`, `MarkedWord`).
+  (2) The makhraj drawing blends each painted step into the next, so the tongue glides between its 15 steps a
+  second; held on a sound it is one sharp image. (3) A lesson passed: gold fills the next lesson's star from
+  the middle and its lock opens (`LessonStar`), only when it happens on the page. (4) The Continue cards, the
+  Tajweed card and the Qaida card grow into their pages (`GrowingCard`, `openFromCard`). (5) Rows laid out
+  with their list arrive 35ms apart, at most ten of them; rows come to by scrolling are there at once
+  (`ArrivingList`). (6) The coach's pages, a word's sheet and the Qaida show their shape while they load, not
+  a spinner.
+- 2026-12-23 The makhraj drawing on a weak phone. A long word (المستقيم) ran at 3 to 20 frames a second on a
+  vivo Y85A: a shape of the mouth takes it about a tenth of a second to paint, and a word needed more shapes
+  than were kept. Now 15 steps a second (20 when slow), 88 MB of shapes, and a passing shape at half the size,
+  whose close-up is enlarged from the main image. Shapes are painted ahead while the mouth rests, the rests
+  before the shapes between them. A movement never waits: until its shapes are there, the last one ready turns
+  into the next one ready. Measured there: the middle movement frame at 60 a second from the first round on,
+  about 15 while the mouth rests in that round, and 55 to 60 throughout once a round is painted.
+- 2026-12-23 The first drawing opened held the same phone up for 2.1 seconds, and every one after it for 1.1:
+  each painted the head's fixed parts anew. Those images are shared by all drawings now (36 MB at most) and kept
+  when one closes, and the Qaida's list and lesson paint them beforehand, a layer at a time, while nothing on the
+  page moves (`MakhrajHead.prepare`). Longest halt while the sheet comes up: about 0.3 seconds.
+- 2026-12-23 A card that grows into its page (`GrowingCard`) moves one picture of the page, not the page, and a
+  surah's text is laid out when the growing is over. Meanwhile the page shows its name and an empty frame; the
+  loading ring comes only after 0.9 seconds. Home gets the Quran tab's photo and the Quran text ready after its
+  first frame. Measured there: opening about 42 frames a second (was 20), going back about 50 (was 27). The first
+  opening after the app starts still halts once, for about 0.4 seconds.
 - 2026-12-23 A letter that does not come is built up in the Qaida's order (name, zabar zer pesh, jazm, then the
   Quran word), one step to a page, on the same page as the Ustad's words.

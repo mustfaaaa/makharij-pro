@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../app/cubit/verse_text_size_cubit.dart';
 import '../../../../models/qari.dart';
 import '../../../../services/rattil_request_parser.dart';
+import '../../../../shared/ui/mushaf_text.dart';
 import '../../../../shared/widgets/animated/pressable.dart';
 import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_radii.dart';
@@ -30,7 +31,7 @@ class RattilAyahText extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              arabic,
+              mushaf(arabic),
               textDirection: TextDirection.rtl,
               textAlign: TextAlign.right,
               style: AppTypography.quran(fontSize: 24 * scale, height: 2.0),

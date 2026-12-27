@@ -24,9 +24,11 @@ class NotificationItem {
     this.isRead = false,
   });
 
-  /// [isRead] has no backing store yet -- this is a freshly-derived status
-  /// feed, not a logged/persisted one (see backend's compute_notifications),
-  /// so every notification is honestly reported unread rather than guessing.
+  NotificationItem copyWith({required bool isRead}) =>
+      NotificationItem(id: id, title: title, message: message, type: type, dateTime: dateTime, isRead: isRead);
+
+  /// The server does not know what has been seen (see its compute_notifications):
+  /// this device keeps it, in PreferencesService.seenNotifications.
   factory NotificationItem.fromJson(Map<String, dynamic> json) {
     return NotificationItem(
       id: json['id'] as String,

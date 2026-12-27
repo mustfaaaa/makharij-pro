@@ -8,13 +8,13 @@ List<String> lettersAskedAbout(String text) {
   final words = text
       .toLowerCase()
       .replaceAll(RegExp("[’‘'`ʿʾً-ْ]"), '')
-      .split(RegExp(r'[^a-z\u0621-\u064a\u06a9\u06be\u06c1\u06cc]+'))
+      .split(RegExp(r'[^a-z\u0621-\u064a\u066e-\u06d3]+'))
       .where((w) => w.isNotEmpty)
       .toList();
   if (words.any(_aboutSomethingElse.contains)) return const [];
   final letters = <String>[];
   var others = 0;
-  var asks = false;
+  var asks = words.any(_how.contains) && words.any(_saying.contains);
   for (var i = 0; i < words.length; i++) {
     final w = words[i];
     // "bari hay", "chhoti hay": one name in two words.
@@ -24,7 +24,9 @@ List<String> lettersAskedAbout(String text) {
         ? 'ح'
         : small && _haa.contains(w)
             ? 'ه'
-            : _written[w] ?? _named[w];
+            : _isAnd(words, i)
+                ? null
+                : _written[w] ?? _named[w];
     if (letter != null) {
       if (!letters.contains(letter)) letters.add(letter);
     } else if (_asking.contains(w)) {
@@ -43,9 +45,17 @@ List<String> lettersAskedAbout(String text) {
     }
     others--;
   }
+  // "haa" with nothing beside it: both, side by side.
+  if (letters.isEmpty && asks && words.any(_haa.contains)) return const ['ح', 'ه'];
   if (letters.isEmpty || letters.length > 2) return const [];
   if (asks) return letters;
   return letters.length == 2 && others == 0 ? letters : const [];
+}
+
+/// Between two letters a waw is "and": "الفرق بين ق و ك".
+bool _isAnd(List<String> words, int i) {
+  bool letter(int at) => at >= 0 && at < words.length && (_written[words[at]] ?? _named[words[at]]) != null;
+  return words[i] == 'و' && letter(i - 1) && letter(i + 1);
 }
 
 const _haa = {'haa', 'ha', 'hay', 'hey'};
@@ -55,10 +65,11 @@ const _written = {
   'ب': 'ب', 'ت': 'ت', 'ث': 'ث', 'ج': 'ج', 'ح': 'ح', 'خ': 'خ', 'د': 'د', 'ذ': 'ذ', 'ر': 'ر', 'ز': 'ز', //
   'س': 'س', 'ش': 'ش', 'ص': 'ص', 'ض': 'ض', 'ط': 'ط', 'ظ': 'ظ', 'ع': 'ع', 'غ': 'غ', 'ف': 'ف', 'ق': 'ق',
   'ك': 'ك', 'ک': 'ك', 'ل': 'ل', 'م': 'م', 'ن': 'ن', 'ه': 'ه', 'ہ': 'ه', 'ھ': 'ه', 'ء': 'ء', 'ي': 'ي', 'ی': 'ي',
+  'ا': 'ا', 'و': 'و',
 };
 
 const _named = {
-  'baa': 'ب', 'taa': 'ت', 'thaa': 'ث', 'jeem': 'ج', 'jim': 'ج', 'khaa': 'خ', 'daal': 'د', 'dal': 'د', //
+  'alif': 'ا', 'alef': 'ا', 'baa': 'ب', 'taa': 'ت', 'thaa': 'ث', 'jeem': 'ج', 'jim': 'ج', 'khaa': 'خ', 'daal': 'د', 'dal': 'د', //
   'hhaa': 'ح', 'hha': 'ح', 'dhaal': 'ذ', 'dhal': 'ذ', 'zaal': 'ذ', 'zal': 'ذ', 'raa': 'ر', 'zaay': 'ز', 'zay': 'ز', 'zaa': 'ز',
   'seen': 'س', 'sin': 'س', 'sheen': 'ش', 'shin': 'ش', 'saad': 'ص', 'suad': 'ص', 'swad': 'ص', 'sad': 'ص',
   'daad': 'ض', 'dhaad': 'ض', 'zuad': 'ض', 'zwad': 'ض', 'zaad': 'ض', 'toa': 'ط', 'toay': 'ط', 'tua': 'ط',
@@ -69,7 +80,17 @@ const _named = {
 
 const _asking = {
   'difference', 'differ', 'differs', 'different', 'differentiate', 'farq', 'farak', 'compare', 'vs', 'versus', //
-  'confuse', 'letter', 'letters', 'harf', 'haraf', 'huroof', 'makhraj', 'pronounce', 'فرق', 'حرف', 'مخرج',
+  'confuse', 'letter', 'letters', 'harf', 'haraf', 'huroof', 'makhraj', 'pronounce', 'فرق', 'حرف', 'مخرج', 'الفرق', 'الحرف', 'المخرج',
+};
+
+/// "How do I say", "kaise parhte hain": together they ask for a letter's sound.
+const _how = {'how', 'kaise', 'kese', 'kesay', 'kaisay', 'kaisey', 'کیسے', 'كيف'};
+const _saying = {
+  'say', 'said', 'sound', 'sounds', 'make', 'made', 'pronounced', 'articulate', 'articulated', //
+  'parhte', 'parhtay', 'parhta', 'parhna', 'parhen', 'parhein', 'parhun', 'parhoon', 'parhe', 'parhi', 'padhte', 'padhna',
+  'padhe', 'padhen', 'bolte', 'boltay', 'bolna', 'bolen', 'bolein', 'bolun', 'bola', 'ada', 'nikalte', 'nikaltay',
+  'nikalta', 'nikalti', 'nikalna', 'nikalen', 'nikalein', 'nikale', 'kehte', 'kehna', //
+  'پڑھتے', 'پڑھنا', 'پڑھیں', 'پڑھوں', 'بولتے', 'بولنا', 'بولیں', 'ادا', 'نکالتے', 'نکالنا', 'نکلتا', 'نکلتی', 'ننطق', 'أنطق', 'انطق', 'ينطق',
 };
 
 /// Rules are named after letters (noon sakin), and so are surahs.

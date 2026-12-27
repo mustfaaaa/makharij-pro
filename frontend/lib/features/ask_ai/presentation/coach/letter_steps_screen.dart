@@ -8,8 +8,10 @@ import '../../../../models/coach.dart';
 import '../../../../routes/route_names.dart';
 import '../../../../services/coach_service.dart';
 import '../../../../services/service_locator.dart';
+import '../../../../shared/ui/mushaf_text.dart';
 import '../../../../shared/widgets/buttons/outlined_app_button.dart';
 import '../../../../shared/widgets/buttons/primary_button.dart';
+import '../../../../shared/widgets/loading/shimmer_placeholder.dart';
 import '../../../../shared/widgets/states/error_state_widget.dart';
 import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_spacing.dart';
@@ -122,7 +124,7 @@ class _LetterStepsScreenState extends State<LetterStepsScreen> {
       body: _failure != null
           ? ErrorStateWidget(title: 'The steps could not be opened', message: _failure!, onRetry: _load)
           : steps == null
-              ? const Center(child: CircularProgressIndicator())
+              ? const ShimmerCoachPage()
               : PractisePages(
                   key: ObjectKey(steps),
                   steps: steps,
@@ -168,7 +170,7 @@ class _LetterStepsScreenState extends State<LetterStepsScreen> {
                 const SizedBox(width: 12),
                 Expanded(child: Text(step.caption ?? '', style: textTheme.bodyMedium)),
                 const SizedBox(width: 12),
-                Text(step.text, textDirection: TextDirection.rtl, style: AppTypography.quran(fontSize: 24, height: 1.7)),
+                Text(mushaf(step.text), textDirection: TextDirection.rtl, style: AppTypography.quran(fontSize: 24, height: 1.7)),
               ],
             ),
           ),

@@ -7,6 +7,7 @@ import '../../../../shared/widgets/buttons/frosted_back_button.dart';
 import '../../../../shared/widgets/illustrations/auth_background.dart';
 import '../../../../theme/app_radii.dart';
 import '../../../../theme/app_colors.dart';
+import '../../../../shared/ui/system_bars.dart';
 import '../../../../theme/app_spacing.dart';
 
 enum AuthTab { login, signup }
@@ -39,7 +40,7 @@ class AuthShell extends StatelessWidget {
     final bottomInset = MediaQuery.of(context).padding.bottom;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: SystemBars.photo,
       child: Scaffold(
         body: Stack(
           children: [

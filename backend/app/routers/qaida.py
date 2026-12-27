@@ -9,7 +9,6 @@ import io
 import librosa
 import numpy as np
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
-from fastapi.concurrency import run_in_threadpool
 
 from .. import letter_names, qaida_letters, voice_compare
 from ..audio_quality import assess, decode_audio
@@ -39,7 +38,7 @@ def _qaida_audio(request: Request):
 
 
 @router.get("/qaida/audio")
-async def list_qaida_audio(request: Request):
+def list_qaida_audio(request: Request):
     """Which lesson items have a Qari recording, with a playable URL for each.
 
     Items not listed have no recording yet: the app shows that, and does not
@@ -150,8 +149,10 @@ def get_qaida_sound_times(request: Request, item_id: str):
                             [check.sounds(item_id)])}
 
 
+# Not async: finding the letters takes a second, and on the event loop everyone
+# else's live recitation waited for it.
 @router.post("/qaida/compare")
-async def compare_take(
+def compare_take(
     request: Request,
     audio: UploadFile = File(...),
     item_id: str | None = Form(None),
@@ -183,7 +184,7 @@ async def compare_take(
     #   Agla: 06, qaida.py
     reference = _reference_samples(request, item_id, surah, ayah, word_index, word_count, qari_id)
 
-    body = await audio.read()
+    body = audio.file.read()
     if len(body) > MAX_UPLOAD_BYTES:
         return _not_compared("too_long")
     try:
@@ -215,10 +216,10 @@ async def compare_take(
     #   Agla: 11, qaida.py
     names = letter_names.MUQATTAAT.get(item_id or "")
     recogniser = getattr(request.app.state, "phoneme_analysis_service", None)
-    in_quran = await run_in_threadpool(_heard_letters, recogniser, names, take) if names and recogniser else None
+    in_quran = _heard_letters(recogniser, names, take) if names and recogniser else None
     by_sound = getattr(request.app.state, "qaida_check", None)
     if item_id and by_sound is not None and by_sound.knows(item_id):
-        verdict = await run_in_threadpool(by_sound, item_id, take)
+        verdict = by_sound(item_id, take)
         # Not where the item has an ain: this Qari says its name with an "ee",
         # which that check counts as a letter more.
         if verdict.outcome == "right" and in_quran and in_quran.extra and "ain" not in names:

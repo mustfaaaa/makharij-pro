@@ -220,6 +220,8 @@ def line_up(tokens: list[str], prefix: int, script_words: list[str], basmala: li
                        [" ".join(script_words[j] for j in o) for o in owners]))
     for k, i in enumerate(word_positions):
         out[i] = " ".join(script_words[j] for j in owners[k])
+        if i and out[i - 1] == HIZB:
+            out[i] = out[i].removeprefix(HIZB).lstrip()     # written once, on its own
     return out
 
 

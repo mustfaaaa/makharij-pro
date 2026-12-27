@@ -1,8 +1,8 @@
 import 'dart:typed_data';
 
-import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 
+import '../../../../core/audio/voice_take.dart';
 import '../../../../core/audio/wav_encoder.dart';
 import '../../../../shared/ui/action_styles.dart';
 
@@ -38,7 +38,7 @@ class WordPlaybackButton extends StatefulWidget {
 }
 
 class _WordPlaybackButtonState extends State<WordPlaybackButton> {
-  final AudioPlayer _player = AudioPlayer();
+  final ClipPlayer _player = ClipPlayer();
   bool _playing = false;
 
   @override
@@ -55,8 +55,7 @@ class _WordPlaybackButtonState extends State<WordPlaybackButton> {
 
     setState(() => _playing = true);
     try {
-      await _player.play(BytesSource(pcm16ToWav(louder(slice))));
-      await _player.onPlayerComplete.first;
+      await _player.play(pcm16ToWav(louder(slice)));
     } catch (_) {
       // Playback is a convenience; a device that refuses it must not break the
       // results screen.

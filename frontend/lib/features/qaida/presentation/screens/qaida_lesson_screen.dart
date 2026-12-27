@@ -4,15 +4,17 @@ import 'dart:typed_data';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:go_router/go_router.dart';
-import 'package:record/record.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../../core/audio/voice_take.dart';
 import '../../../../core/errors/app_exception.dart';
 import '../../../../data/makharij.dart';
 import '../../../../dummy/dummy_surahs.dart';
 import '../../../../routes/route_names.dart';
 import '../../../../shared/ui/geometric_pattern.dart';
+import '../../../../shared/ui/smooth_size.dart';
 import '../../../../shared/widgets/feedback/app_snackbar.dart';
 import '../../../../shared/widgets/loading/app_loading_indicator.dart';
 import '../../../../shared/widgets/makhraj/makhraj_head.dart';
@@ -23,9 +25,8 @@ import '../../../../theme/app_spacing.dart';
 import '../../../../theme/app_typography.dart';
 import '../../data/qaida_content.dart';
 import '../../data/qaida_service.dart';
+import '../widgets/lesson_star.dart';
 import '../widgets/qaida_result.dart';
-
-const _sampleRate = 16000;
 
 /// Long enough for the longest item -- Alif Laam Meem Saad, which the Qari takes
 /// fourteen seconds to recite with the full madd -- said a little slower, with a
@@ -62,7 +63,11 @@ const _viewKey = 'qaida.lessonView';
 /// it, hold it to see where it is made.
 class QaidaLessonScreen extends StatefulWidget {
   final String lessonId;
-  const QaidaLessonScreen({super.key, required this.lessonId});
+
+  /// Tests bring their own.
+  final AudioPlayer? player;
+  final VoiceTake? mic;
+  const QaidaLessonScreen({super.key, required this.lessonId, this.player, this.mic});
 
   @override
   State<QaidaLessonScreen> createState() => _QaidaLessonScreenState();
@@ -85,7 +90,7 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
   int _playAllRun = 0;
 
   // Listening.
-  final AudioPlayer _player = AudioPlayer();
+  late final AudioPlayer _player = widget.player ?? AudioPlayer();
   final List<StreamSubscription<Object?>> _playerSubs = [];
   bool _loadingClip = false;
   bool _playing = false;
@@ -94,11 +99,15 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
   Duration _duration = Duration.zero;
 
   // Saying it.
-  final AudioRecorder _recorder = AudioRecorder();
-  final BytesBuilder _pcm = BytesBuilder(copy: false);
-  StreamSubscription<Uint8List>? _micSub;
-  Timer? _limit;
+  late final VoiceTake _mic = widget.mic ?? VoiceTake();
   bool _recording = false;
+
+  /// The microphone is being opened, which takes a moment.
+  bool _opening = false;
+
+  /// Changes with every letter and every take: what was fetched, recorded or
+  /// checked for one is not put under the next.
+  int _turn = 0;
   bool _checking = false;
   final List<double> _levels = [];
   String? _message;
@@ -107,6 +116,7 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
   @override
   void initState() {
     super.initState();
+    readyDrawings(context);
     _service.loadProgress();
     _service.refreshAudio();
     _content.then((c) {
@@ -139,25 +149,18 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
     for (final s in _playerSubs) {
       s.cancel();
     }
+    OneSound.forget(this);
     _player.dispose();
-    _limit?.cancel();
-    _micSub?.cancel();
-    _recorder.dispose();
+    _mic.dispose();
     _pages.dispose();
     super.dispose();
   }
 
   Future<void> _resetForItem() async {
+    _turn++;
     _playAllRun++;
     _playingAll = false;
-    _limit?.cancel();
-    if (_recording) {
-      await _recorder.stop();
-      await _micSub?.cancel();
-      _micSub = null;
-    }
-    await _player.stop();
-    if (!mounted) return;
+    final listening = _recording;
     setState(() {
       _recording = false;
       _checking = false;
@@ -171,6 +174,20 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
       _message = null;
       _result = null;
     });
+    if (listening) await _mic.stop();
+    await _player.stop();
+  }
+
+  /// The Qari (or a take) gives way to what is about to be heard.
+  Future<void> _hush() async {
+    _turn++;
+    _playAllRun++;
+    await _player.stop();
+    if (!mounted) return;
+    setState(() {
+      _playingAll = _playing = _loadingClip = false;
+      _pageItem = null;
+    });
   }
 
   void _goTo(int index) {
@@ -182,7 +199,8 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
   }
 
   Future<void> _play(QaidaItem item) async {
-    if (_playing || _loadingClip) return;
+    if (_playing || _loadingClip || _recording || _opening) return;
+    final turn = _turn;
     setState(() {
       _loadingClip = true;
       _clipMissing = false;
@@ -190,7 +208,7 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
     // FLOW-QAIDA 01 [Frontend]: User ne Play dabaya: Qari ki recording sunna.
     //   Agla: 02, qaida_lesson_screen.dart
     final bytes = await _service.clip(item);
-    if (!mounted) return;
+    if (!mounted || turn != _turn) return;
     if (bytes == null) {
       setState(() {
         _loadingClip = false;
@@ -204,9 +222,17 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
       _position = Duration.zero;
     });
     try {
+      await OneSound.begin(this, _hush);
+      if (!mounted || turn != _turn) return;
       await _player.play(BytesSource(bytes, mimeType: audioMimeType(bytes)));
+      if (mounted && turn != _turn && !_playing) await _player.stop();
     } catch (_) {
-      if (mounted) setState(() => _playing = false);
+      if (mounted && turn == _turn) {
+        setState(() {
+          _playing = false;
+          _clipMissing = true;
+        });
+      }
     }
   }
 
@@ -244,7 +270,9 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
       if (!quiet) {
         AppSnackbar.show(
           context,
-          _service.audioUnreachable
+          _service.audioLoading
+              ? 'The recordings are still being looked for. Try again in a moment.'
+              : _service.audioUnreachable
               ? 'The server could not be reached, so the recording cannot play.'
               : "The Qari's recording of ${item.reading} has not been added yet. Hold it to see where it is made.",
         );
@@ -269,6 +297,8 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
       _position = Duration.zero;
     });
     try {
+      await OneSound.begin(this, _hush);
+      if (!mounted || _pageItem != item.id) return false;
       await _player.play(BytesSource(bytes, mimeType: audioMimeType(bytes)));
       return true;
     } catch (_) {
@@ -303,7 +333,7 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
       }
       if (_player.state == PlayerState.playing) {
         await _player.onPlayerStateChanged
-            .firstWhere((s) => s != PlayerState.playing)
+            .firstWhere((s) => s != PlayerState.playing, orElse: () => PlayerState.stopped)
             .timeout(const Duration(seconds: 20), onTimeout: () => PlayerState.stopped);
       }
       if (!mounted || run != _playAllRun) return;
@@ -399,39 +429,43 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
   }
 
   Future<void> _startTake() async {
-    await _player.stop();
-    if (!await _recorder.hasPermission()) {
-      if (mounted) setState(() => _message = 'The microphone is needed to check your reading.');
+    if (_opening || _recording || _checking) return;
+    _opening = true;
+    final turn = ++_turn;
+    final bool started;
+    try {
+      OneSound.forget(this);                           // stopped here, and not by the microphone
+      await _player.stop();
+      // FLOW-QAIDA 02 [Frontend]: User ki awaz record hona shuru.
+      //   Agla: 03, qaida_lesson_screen.dart
+      started = await _mic.start(limit: _maxTake, onLimit: _finishTake, onSound: _hearLevel);
+    } catch (_) {
+      if (mounted) setState(() => _message = 'The microphone could not be opened. Try again.');
+      return;
+    } finally {
+      _opening = false;
+    }
+    if (!mounted) return;
+    if (turn != _turn) {
+      // Another letter was opened while the microphone was.
+      if (started) await _mic.stop();
       return;
     }
-    _pcm.clear();
-    // FLOW-QAIDA 02 [Frontend]: User ki awaz record hona shuru.
-    //   Agla: 03, qaida_lesson_screen.dart
-    final stream = await _recorder.startStream(const RecordConfig(
-      encoder: AudioEncoder.pcm16bits,
-      sampleRate: _sampleRate,
-      numChannels: 1,
-    ));
-    _micSub = stream.listen((chunk) {
-      _pcm.add(chunk);
-      final level = _rms(chunk);
-      if (mounted) {
-        setState(() {
-          _levels.add(level);
-          if (_levels.length > 48) _levels.removeAt(0);
-        });
-      }
+    setState(() {
+      _recording = started;
+      _playing = _loadingClip = false;
+      _message = started ? null : 'Allow the microphone for this app, then tap again.';
+      _result = null;
+      _levels.clear();
     });
-    _limit = Timer(_maxTake, () => _finishTake());
-    if (mounted) {
-      setState(() {
-        _recording = true;
-        _playing = false;
-        _message = null;
-        _result = null;
-        _levels.clear();
-      });
-    }
+  }
+
+  void _hearLevel(Uint8List chunk) {
+    if (!mounted || !_recording) return;
+    setState(() {
+      _levels.add(_rms(chunk));
+      if (_levels.length > 48) _levels.removeAt(0);
+    });
   }
 
   /// The chunk's loudness, 0..1 on a log scale from -50 dBFS to 0.
@@ -448,54 +482,53 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
     return ((db + 50) / 50).clamp(0.0, 1.0);
   }
 
-  Future<void> _finishTake([QaidaItem? itemArg]) async {
+  Future<void> _finishTake() async {
     if (!_recording) return;
-    _limit?.cancel();
-    await _recorder.stop();
-    await _micSub?.cancel();
-    _micSub = null;
-    final pcm = _pcm.takeBytes();
-    if (!mounted) return;
-    final content = await _content;
-    final lesson = content.lesson(widget.lessonId);
-    if (lesson == null || !mounted) return;
-    final item = itemArg ?? lesson.items[_index];
-    // A third of a second of PCM16 at 16 kHz: below that there is nothing to hear.
-    if (pcm.length < _sampleRate * 2 ~/ 3) {
-      setState(() {
-        _recording = false;
-        _message = 'That was too short to hear. Say it once, then tap when done.';
-      });
-      return;
-    }
+    final turn = _turn, index = _index;
     setState(() {
       _recording = false;
       _checking = true;
     });
+    QaidaComparison? result;
+    String? message;
     try {
-      // FLOW-QAIDA 03 [Frontend]: Recording khatam, ab Qari se comparison mangna.
-      //   Agla: 04, qaida_service.dart
-      final result = await _service.compare(item, pcm);
-      if (!mounted) return;
-      setState(() {
-        _checking = false;
-        _result = result;
-      });
+      final pcm = await _mic.stop();
+      final item = (await _content).lesson(widget.lessonId)!.items[index];
+      // A third of a second of PCM16: below that there is nothing to hear.
+      if (pcm.length < VoiceTake.sampleRate * 2 ~/ 3) {
+        message = 'That was too short to hear. Say it once, then tap when done.';
+      } else {
+        // FLOW-QAIDA 03 [Frontend]: Recording khatam, ab Qari se comparison mangna.
+        //   Agla: 04, qaida_service.dart
+        result = await _service.compare(item, pcm);
+      }
     } on AppException catch (e) {
-      if (mounted) {
-        setState(() {
-          _checking = false;
-          _message = e.message;
-        });
-      }
+      message = e.message;
     } catch (_) {
-      if (mounted) {
-        setState(() {
-          _checking = false;
-          _message = 'That take could not be checked. Check your connection and try again.';
-        });
-      }
+      message = 'That take could not be checked. Check your connection and try again.';
     }
+    if (!mounted || turn != _turn) return;             // it belongs to the letter before
+    setState(() {
+      _checking = false;
+      _result = result;
+      _message = message;
+    });
+  }
+
+  /// Between the Qari, the drawing and saying it. A take that is running ends
+  /// there: its button is no longer on the page.
+  Future<void> _setMode(_Mode mode, QaidaItem item) async {
+    final listening = _recording || _opening;
+    if (listening) await _resetForItem();
+    if (!mounted) return;
+    setState(() => _mode = mode);
+    if (mode == _Mode.listen && _service.hasAudio(item)) await _play(item);
+  }
+
+  /// Asks the server again for the recordings.
+  Future<void> _retryAudio() async {
+    setState(() => _clipMissing = false);
+    await _service.refreshAudio();
   }
 
   @override
@@ -557,7 +590,7 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
             const SizedBox(height: AppSpacing.md),
             _NextLesson(
               next: next,
-              open: next != null && _service.isOpen(content, next),
+              open: next == null ? (_service.accuracy(lesson) ?? 0) >= qaidaLessonPass : _service.isOpen(content, next),
               onOpen: next == null ? null : () => context.pushReplacement(RoutePaths.qaidaLessonPath(next.id)),
             ),
           ] else
@@ -586,8 +619,12 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
               child: Text(
                 anyAudio
                     ? 'Tap to hear the Qari. Hold to see where it is made.'
-                    : "Hold any item to see where it is made. The Qari's recordings for this page have not been added "
-                        'yet, so tapping cannot play them.',
+                    : _service.audioLoading
+                        ? "Hold any item to see where it is made. The Qari's recordings are being looked for."
+                        : _service.audioUnreachable
+                            ? 'Hold any item to see where it is made. The server could not be reached, so the Qari cannot be heard.'
+                            : "Hold any item to see where it is made. The Qari's recordings for this page have not been added "
+                                'yet, so tapping cannot play them.',
                 style: textTheme.bodySmall?.copyWith(color: AppColors.textSecondary),
               ),
             ),
@@ -689,16 +726,10 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
               ButtonSegment(value: _Mode.say, icon: Icon(Icons.mic_none_rounded, size: 18), label: Text('Say it')),
             ],
             selected: {_mode},
-            onSelectionChanged: (v) {
-              setState(() => _mode = v.first);
-              if (v.first == _Mode.listen && _service.hasAudio(item)) _play(item);
-            },
+            onSelectionChanged: (v) => _setMode(v.first, item),
           ),
           const SizedBox(height: AppSpacing.md),
-          AnimatedSize(
-            duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 220),
-            curve: Curves.easeOutCubic,
-            alignment: Alignment.topCenter,
+          SmoothSize(
             child: _Panel(
               key: ValueKey(_mode),
               child: switch (_mode) {
@@ -711,7 +742,7 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
           const SizedBox(height: AppSpacing.md),
           _NextLesson(
             next: next,
-            open: next != null && _service.isOpen(content, next),
+            open: next == null ? (_service.accuracy(lesson) ?? 0) >= qaidaLessonPass : _service.isOpen(content, next),
             onOpen: next == null ? null : () => context.pushReplacement(RoutePaths.qaidaLessonPath(next.id)),
           ),
     ];
@@ -732,7 +763,10 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
         const SizedBox(height: AppSpacing.md),
         if (!has)
           _Unavailable(
-            text: _service.audioUnreachable || _clipMissing && _service.hasAudio(item)
+            onRetry: _service.audioUnreachable || _clipMissing ? _retryAudio : null,
+            text: _service.audioLoading
+                ? "Looking for the Qari's recording."
+                : _service.audioUnreachable || _clipMissing
                 ? 'The recording could not be fetched from the server. Check that it is running, then try again.'
                 : "The Qari's recording of this item has not been added yet. You can still see where it is made.",
           )
@@ -790,7 +824,10 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
         const SizedBox(height: AppSpacing.md),
         if (!has)
           _Unavailable(
-            text: _service.audioUnreachable
+            onRetry: _service.audioUnreachable ? _retryAudio : null,
+            text: _service.audioLoading
+                ? "Looking for the Qari's recording."
+                : _service.audioUnreachable
                 ? 'Checking needs the server, which could not be reached.'
                 : "This item can be checked once the Qari's recording is added. Say it along with the visual for now.",
           )
@@ -801,7 +838,7 @@ class _QaidaLessonScreenState extends State<QaidaLessonScreen> {
             child: _MicButton(
               recording: _recording,
               busy: _checking,
-              onTap: _checking ? null : (_recording ? () => _finishTake(item) : _startTake),
+              onTap: _checking ? null : (_recording ? _finishTake : _startTake),
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
@@ -869,6 +906,18 @@ class _Panel extends StatelessWidget {
   }
 }
 
+/// The widest a lesson's drawing is, and the room round it in its box.
+const double _drawingWidth = 360, _drawingInset = 6;
+
+/// Has the lessons' drawing painted before a letter is opened.
+void readyDrawings(BuildContext context) {
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!context.mounted) return;
+    final room = MediaQuery.sizeOf(context).width - 2 * AppSpacing.screenPadding;
+    MakhrajHead.prepare(context, math.min(_drawingWidth, room) - 2 * _drawingInset);
+  });
+}
+
 /// How an item is said, sound by sound in the head, or where it is made (or
 /// the rule it teaches), the learner switching between the two.
 class _VisualPanel extends StatefulWidget {
@@ -917,10 +966,10 @@ class _VisualPanelState extends State<_VisualPanel> {
           const SizedBox(height: AppSpacing.sm),
           Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 360, maxHeight: 540),
+              constraints: const BoxConstraints(maxWidth: _drawingWidth, maxHeight: 540),
               child: Container(
                 decoration: BoxDecoration(color: AppColors.surfaceAlt, borderRadius: AppRadii.mdRadius),
-                padding: const EdgeInsets.all(6),
+                padding: const EdgeInsets.all(_drawingInset),
                 child: MakhrajHead(
                   scene: MakhrajScene.word,
                   word: item.text,
@@ -933,10 +982,10 @@ class _VisualPanelState extends State<_VisualPanel> {
         ] else ...[
           Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 360, maxHeight: 470),
+              constraints: const BoxConstraints(maxWidth: _drawingWidth, maxHeight: 470),
               child: Container(
                 decoration: BoxDecoration(color: AppColors.surfaceAlt, borderRadius: AppRadii.mdRadius),
-                padding: const EdgeInsets.all(6),
+                padding: const EdgeInsets.all(_drawingInset),
                 child: MakhrajHead(scene: scene, makhraj: item.makhraj, counts: counts, legend: scene == MakhrajScene.areas),
               ),
             ),
@@ -974,7 +1023,8 @@ class _VisualPanelState extends State<_VisualPanel> {
 
 class _Unavailable extends StatelessWidget {
   final String text;
-  const _Unavailable({required this.text});
+  final VoidCallback? onRetry;
+  const _Unavailable({required this.text, this.onRetry});
 
   @override
   Widget build(BuildContext context) {
@@ -983,7 +1033,15 @@ class _Unavailable extends StatelessWidget {
       children: [
         Icon(Icons.info_outline_rounded, size: 20, color: AppColors.textSecondary),
         const SizedBox(width: 10),
-        Expanded(child: Text(text, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.textSecondary))),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(text, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.textSecondary)),
+              if (onRetry != null) TextButton(onPressed: onRetry, child: const Text('Try again')),
+            ],
+          ),
+        ),
       ],
     );
   }
@@ -1029,11 +1087,17 @@ class _AccuracyBar extends StatelessWidget {
                     top: 5,
                     child: ClipRRect(
                       borderRadius: AppRadii.pillRadius,
-                      child: LinearProgressIndicator(
-                        value: a ?? 0,
-                        minHeight: 8,
-                        backgroundColor: AppColors.container,
-                        color: AppColors.emerald,
+                      // From where it stood to where it stands now.
+                      child: TweenAnimationBuilder<double>(
+                        tween: Tween(end: a ?? 0),
+                        duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 600),
+                        curve: Curves.easeOutCubic,
+                        builder: (context, value, _) => LinearProgressIndicator(
+                          value: value,
+                          minHeight: 8,
+                          backgroundColor: AppColors.container,
+                          color: AppColors.emerald,
+                        ),
                       ),
                     ),
                   ),
@@ -1043,11 +1107,11 @@ class _AccuracyBar extends StatelessWidget {
                     child: Container(width: 2.5, height: 18, decoration: BoxDecoration(color: AppColors.gold, borderRadius: BorderRadius.circular(2))),
                   ),
                   Positioned(
-                    left: box.maxWidth * qaidaLessonPass - 14,
+                    left: box.maxWidth * qaidaLessonPass - 24,
                     top: 18,
                     child: SizedBox(
-                      width: 28,
-                      child: Text('80%', textAlign: TextAlign.center, style: textTheme.labelSmall?.copyWith(color: AppColors.goldInk)),
+                      width: 48,
+                      child: Text('80%', maxLines: 1, textAlign: TextAlign.center, style: textTheme.labelSmall?.copyWith(color: AppColors.goldInk)),
                     ),
                   ),
                 ],
@@ -1327,20 +1391,65 @@ class _LevelBars extends StatelessWidget {
   }
 }
 
-class _NextLesson extends StatelessWidget {
+/// The lesson after this one. When this one passes while the page is open, the
+/// card comes into view, its star fills with gold and its lock opens.
+class _NextLesson extends StatefulWidget {
   final QaidaLesson? next;
+
+  /// Whether this lesson is passed, which for all but the last opens [next].
   final bool open;
   final VoidCallback? onOpen;
   const _NextLesson({required this.next, required this.open, required this.onOpen});
 
   @override
+  State<_NextLesson> createState() => _NextLessonState();
+}
+
+class _NextLessonState extends State<_NextLesson> with SingleTickerProviderStateMixin {
+  late final AnimationController _passed =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 1100), value: widget.open ? 1 : 0);
+
+  @override
+  void didUpdateWidget(_NextLesson old) {
+    super.didUpdateWidget(old);
+    if (widget.open == old.open) return;
+    // Another lesson's card, or progress taken back: nothing was just passed.
+    if (!widget.open || widget.next?.id != old.next?.id || MediaQuery.disableAnimationsOf(context)) {
+      _passed.value = widget.open ? 1 : 0;
+      return;
+    }
+    // What was heard has just been put above it, and moves it down.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _celebrate());
+  }
+
+  Future<void> _celebrate() async {
+    if (!mounted) return;
+    await Scrollable.ensureVisible(
+      context,
+      alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      duration: const Duration(milliseconds: 320),
+      curve: Curves.easeOutCubic,
+    );
+    if (!mounted) return;
+    HapticFeedback.mediumImpact();
+    _passed.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _passed.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final n = next;
+    final n = widget.next;
+    final open = widget.open;
     final String title;
     final String subtitle;
     if (n == null) {
-      title = 'The last lesson of the Qaida';
+      title = open ? 'You have finished the Qaida' : 'The last lesson of the Qaida';
       subtitle = 'Next, recite whole surahs from the Quran tab.';
     } else if (open) {
       title = '${n.title} unlocked';
@@ -1349,38 +1458,43 @@ class _NextLesson extends StatelessWidget {
       title = 'Next: ${n.title}';
       subtitle = 'Opens when this lesson reaches 80%';
     }
-    return Material(
-      color: AppColors.surface,
-      shape: RoundedRectangleBorder(borderRadius: AppRadii.lgRadius, side: BorderSide(color: AppColors.border)),
-      child: InkWell(
-        borderRadius: AppRadii.lgRadius,
-        onTap: open ? onOpen : null,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
-          child: Row(
-            children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(color: open ? AppColors.goldWash : AppColors.container, shape: BoxShape.circle),
-                child: Icon(n == null ? Icons.menu_book_rounded : open ? Icons.lock_open_rounded : Icons.lock_outline_rounded,
-                    size: 19, color: open ? AppColors.goldInk : AppColors.textMuted),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: textTheme.titleSmall?.copyWith(color: open ? AppColors.goldInk : null)),
-                    Text(subtitle, style: textTheme.bodySmall?.copyWith(color: AppColors.textSecondary)),
-                  ],
-                ),
-              ),
-              if (open) Icon(Icons.chevron_right_rounded, color: AppColors.textMuted),
-            ],
+    return AnimatedBuilder(
+      animation: _passed,
+      builder: (context, _) {
+        final t = Curves.easeOut.transform(_passed.value);
+        return Material(
+          color: AppColors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: AppRadii.lgRadius,
+            side: BorderSide(color: Color.lerp(AppColors.border, AppColors.gold.withValues(alpha: 0.6), t)!),
           ),
-        ),
-      ),
+          child: InkWell(
+            borderRadius: AppRadii.lgRadius,
+            onTap: open ? widget.onOpen : null,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+              child: Row(
+                children: [
+                  LessonStar(passed: _passed.value, open: n == null ? Icons.menu_book_rounded : Icons.lock_open_rounded),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(title,
+                            style: textTheme.titleSmall
+                                ?.copyWith(color: open ? Color.lerp(AppColors.textPrimary, AppColors.goldInk, t) : null)),
+                        Text(subtitle, style: textTheme.bodySmall?.copyWith(color: AppColors.textSecondary)),
+                      ],
+                    ),
+                  ),
+                  if (open && widget.onOpen != null) Icon(Icons.chevron_right_rounded, color: AppColors.textMuted),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

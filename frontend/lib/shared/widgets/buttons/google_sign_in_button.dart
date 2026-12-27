@@ -6,9 +6,7 @@ import '../../../theme/app_colors.dart';
 import '../../../theme/app_radii.dart';
 import '../../../theme/app_spacing.dart';
 
-/// "Continue with Google" button. UI only for now — [onPressed] currently
-/// runs the dummy flow; the real Firebase/Google auth call gets wired into
-/// the same callback later without touching this widget.
+/// The "Continue with Google" button by itself. [GoogleAccess] signs in with it.
 class GoogleSignInButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final bool isLoading;
@@ -49,9 +47,11 @@ class GoogleSignInButton extends StatelessWidget {
                 else ...[
                   SvgPicture.asset('assets/icons/google_logo.svg', height: 20, width: 20),
                   const SizedBox(width: 12),
-                  Text(
-                    'Continue with Google',
-                    style: Theme.of(context).textTheme.labelLarge,
+                  Flexible(
+                    child: Text(
+                      'Continue with Google',
+                      style: Theme.of(context).textTheme.labelLarge,
+                    ),
                   ),
                 ],
               ],

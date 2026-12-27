@@ -12,10 +12,20 @@ import 'package:frontend/services/coach_service.dart';
 class FakeMic implements VoiceTake {
   bool allowed = true;
   int bytes = 32000;
+  int opened = 0;
+
+  /// Set to keep the microphone opening until the test lets it.
+  Completer<void>? wait;
   void Function()? limit;
   @override
-  Future<bool> start({required Duration limit, required void Function() onLimit}) async {
+  Future<bool> start({
+    required Duration limit,
+    required void Function() onLimit,
+    void Function(Uint8List chunk)? onSound,
+  }) async {
     this.limit = onLimit;
+    opened++;
+    await wait?.future;
     return allowed;
   }
 
@@ -61,6 +71,9 @@ class FakeCoach implements CoachService {
   Future<TeacherLesson> lesson() async => given;
   LessonWord? forLetter;
 
+  /// Set to keep the Qari's sound on its way until the test lets it.
+  Completer<void>? loading;
+
   /// What [part] hands out, by "ayah:first".
   Map<String, RecitedPart> parts = {};
 
@@ -89,6 +102,7 @@ class FakeCoach implements CoachService {
   @override
   Future<Uint8List?> qari(String qariId, int surah, int ayah, int first, {int count = 1, bool shown = false}) async {
     clips.add('$qariId $surah:$ayah:$first+$count');
+    await loading?.future;
     return Uint8List(8);
   }
 }

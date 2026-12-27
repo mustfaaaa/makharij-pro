@@ -36,6 +36,13 @@ class RecitationState extends Equatable {
   final SessionResult? result;
   final String? errorMessage;
 
+  /// The microphone and the connection are being opened: recording begins in a
+  /// moment, and a second tap must not begin another.
+  final bool starting;
+
+  /// Something else took the microphone (a call): nothing more is recorded.
+  final bool interrupted;
+
   /// Whether the live analysis socket is actually connected. False means the
   /// recitation still records and still gets scored at the end, but no words
   /// will light up while reciting -- the page must say so rather than sitting
@@ -82,6 +89,8 @@ class RecitationState extends Equatable {
     this.span,
     this.result,
     this.errorMessage,
+    this.starting = false,
+    this.interrupted = false,
     this.liveConnected = false,
     this.livePosition,
     this.liveVerdicts = const {},
@@ -174,6 +183,8 @@ class RecitationState extends Equatable {
     RecitationSpan? span,
     SessionResult? result,
     String? errorMessage,
+    bool? starting,
+    bool? interrupted,
     bool? liveConnected,
     LivePosition? livePosition,
     Map<(int, int), LiveAyahVerdicts>? liveVerdicts,
@@ -192,6 +203,8 @@ class RecitationState extends Equatable {
       span: span ?? this.span,
       result: result ?? this.result,
       errorMessage: errorMessage,
+      starting: starting ?? this.starting,
+      interrupted: interrupted ?? this.interrupted,
       liveConnected: liveConnected ?? this.liveConnected,
       livePosition: clearLivePosition ? null : (livePosition ?? this.livePosition),
       // Cleared alongside the position: both belong to one recitation, and
@@ -216,12 +229,13 @@ class RecitationState extends Equatable {
         span,
         result,
         errorMessage,
+        starting,
+        interrupted,
         liveConnected,
         livePosition?.globalIndex,
-        // Words, not ayahs: verdicts arrive a few words at a time and merge
-        // into an ayah already present, so counting ayahs would leave the state
-        // looking unchanged and the page would never repaint them.
-        liveVerdicts.values.fold<int>(0, (n, v) => n + v.correctByWord.length),
+        // The verdicts themselves, not how many: a word first marked wrong and
+        // then found right changes none of the counts, and kept its mark.
+        liveVerdicts,
         analysisProgress,
         sendingProgress,
         recordedDuration,

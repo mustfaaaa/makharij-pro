@@ -36,6 +36,26 @@ void main() {
     });
   });
 
+  test('a build made for a server on the internet looks nowhere else, unless told to', () async {
+    await _prefs({'pref.dev.backendLastGoodUrl': 'http://192.168.1.23:8000'});
+    expect(ApiConfig.candidates(buildAddress: 'https://api.example.com'), ['https://api.example.com']);
+    // An address on the home network may have changed since the build.
+    expect(ApiConfig.candidates(buildAddress: 'http://192.168.1.99:8000').take(2),
+        ['http://192.168.1.23:8000', 'http://192.168.1.99:8000']);
+    await _prefs({
+      'pref.dev.backendBaseUrl': 'http://192.168.1.50:8000',
+      'pref.dev.backendBaseUrlSetFor': 'https://api.example.com',
+      'pref.dev.backendLastGoodUrl': 'http://192.168.1.23:8000',
+    });
+    expect(ApiConfig.candidates(buildAddress: 'https://api.example.com'),
+        ['http://192.168.1.50:8000', 'https://api.example.com']);
+
+    // Set weeks before, in a build for the laptop: the phone recited to that instead.
+    await _prefs({'pref.dev.backendBaseUrl': 'http://192.168.1.50:8000'});
+    expect(ApiConfig.candidates(buildAddress: 'https://api.example.com'), ['https://api.example.com']);
+    expect(ApiConfig.candidates(buildAddress: '').first, 'http://192.168.1.50:8000');
+  });
+
   group('reaching a real socket', () {
     // flutter_test answers every HTTP request itself so tests cannot reach the
     // network. These three are about real sockets -- a dropped packet, a

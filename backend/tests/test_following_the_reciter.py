@@ -191,6 +191,52 @@ def test_what_was_said_after_the_last_word_is_not_part_of_it(service):
     assert results[-1].end_sec < results[-1].followed_at_sec
 
 
+# ── A last word said badly ───────────────────────────────────────────────────
+# Reported 2026-12-24: Al-Fatiha read to its end, its last word twice, and neither
+# the cursor nor the result had it.
+
+DAALLEEN = "ضضَااااااللِۦۦۦۦن"
+SAID_FOR_IT = ["ظَاالِۦۦن", "دَاالِۦۦن", "زَاالِن", "دوَااللِۦۦن", "ددَااللِن", "قَااااااللِۦۦن"]
+
+
+@pytest.mark.parametrize("closing", ["", AMEEN])
+@pytest.mark.parametrize("twice", [False, True])
+@pytest.mark.parametrize("sounds", SAID_FOR_IT)
+def test_a_last_word_said_badly_was_said(service, sounds, twice, closing):
+    whole = said(service, 1, 7)
+    assert whole.endswith("وَلَ" + DAALLEEN)
+    text = whole[:-len(DAALLEEN)] + sounds + ("وَلَ" + sounds if twice else "") + closing
+    results = judge(service, text, 1, 7, (1, 7))
+    assert reached(results) == (1, 7, 8)
+    assert flags(results) == [(7, 8)]
+    assert follow(service, [text], surah=1, first=7) == [(1, 7, 8)]
+
+
+@pytest.mark.parametrize("after", ["", TALKING, "ضَ", "ضَاا", "ضَاالِ", "عَلَيهِموَلَ"])
+def test_a_last_word_not_said_is_not_claimed(service, after):
+    text = said(service, 1, 7)[:-len(DAALLEEN)] + after
+    assert reached(judge(service, text, 1, 7, (1, 7))) == (1, 7, 7)
+    assert follow(service, [text], surah=1, first=7)[0] in ((1, 7, 6), (1, 7, 7))
+
+
+@pytest.mark.parametrize("ayah, words, last", [
+    (3, "ءَلهمَانِررَهِۦۦم", 1),                   # the end of ayah 1 too
+    (4, "مَاالِكِيَومِذِۦۦن", 2),                   # two consonants
+    (4, "مَاالِكِيَوبِ", 1), (5, "ءِيَااقَنَءبُدُ", 1)])
+def test_an_ayah_begun_badly_and_stopped_in_is_shown_as_a_mistake(service, ayah, words, last):
+    """It used to come back as if the reciter had stopped at the ayah before, all of it right."""
+    results = judge(service, "".join(said(service, 1, a) for a in range(2, ayah)) + words, 1, 2, (1, 7))
+    assert reached(results) == (1, ayah, last)
+    assert (ayah, last) in flags(results)
+
+
+def test_a_word_half_said_is_not_said(service):
+    words = [sounds for _word, sounds in service._mapper.words(12, 15)]
+    assert words[0] == "فَلَممممَاا"
+    text = said(service, 12, 14) + "فَلَم"
+    assert reached(judge(service, text, 12, 14))[1] == 14
+
+
 # ── In between ───────────────────────────────────────────────────────────────
 
 def test_an_ayah_said_twice_is_no_mistake_and_not_the_next_one(service):

@@ -42,14 +42,22 @@ TajweedErrorType? tajweedErrorTypeFromId(String? id) {
 
 class TajweedError {
   final String word;
+
+  /// The word's surah. Null: the one the session began in.
+  final int? surahNumber;
   final int ayahNumber;
   final TajweedErrorType type;
   final String explanation;
 
+  /// The reciter said that they had said it right.
+  final bool disputed;
+
   const TajweedError({
     required this.word,
+    this.surahNumber,
     required this.ayahNumber,
     required this.type,
     required this.explanation,
+    this.disputed = false,
   });
 }

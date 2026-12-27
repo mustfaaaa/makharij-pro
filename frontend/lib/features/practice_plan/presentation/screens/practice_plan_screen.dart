@@ -8,7 +8,9 @@ import '../../../../models/practice_plan_item.dart';
 import '../../../../models/tajweed_error.dart';
 import '../../../../routes/route_names.dart';
 import '../../../../shared/ui/photo.dart';
+import '../../../../shared/ui/system_bars.dart';
 import '../../../../shared/ui/tajweed_marks.dart';
+import '../../../../shared/widgets/animated/arriving.dart';
 import '../../../../shared/widgets/loading/shimmer_placeholder.dart';
 import '../../../../shared/widgets/states/empty_state_widget.dart';
 import '../../../../shared/widgets/states/error_state_widget.dart';
@@ -39,6 +41,9 @@ class PracticePlanScreen extends StatelessWidget {
               expandedHeight: 180,
               backgroundColor: AppColors.photoScrim,
               foregroundColor: AppColors.textOnPhoto,
+              // The theme's own icon colour would win over the line above.
+              iconTheme: IconThemeData(color: AppColors.textOnPhoto, size: 22),
+              systemOverlayStyle: SystemBars.photo,
               flexibleSpace: FlexibleSpaceBar(
                 titlePadding: const EdgeInsetsDirectional.only(start: 56, bottom: 14),
                 title: Text('Practice plan', style: AppTypography.displayText(fontSize: 20, color: AppColors.textOnPhoto)),
@@ -95,12 +100,14 @@ class PracticePlanScreen extends StatelessWidget {
                 }
                 return SliverPadding(
                   padding: const EdgeInsets.fromLTRB(AppSpacing.screenPadding, AppSpacing.lg, AppSpacing.screenPadding, AppSpacing.xl),
-                  sliver: SliverList.list(children: [
-                    Text('Built from the words flagged in your own recitations, most frequent first.',
-                        style: textTheme.bodyMedium),
-                    const SizedBox(height: AppSpacing.lg),
-                    for (final item in personal) _PlanItem(item: item),
-                  ]),
+                  sliver: ArrivingList(
+                    child: SliverList.list(children: [
+                      Text('Built from the words flagged in your own recitations, most frequent first.',
+                          style: textTheme.bodyMedium),
+                      const SizedBox(height: AppSpacing.lg),
+                      for (final (i, item) in personal.indexed) Arriving(index: i * 3, child: _PlanItem(item: item)),
+                    ]),
+                  ),
                 );
               },
             ),

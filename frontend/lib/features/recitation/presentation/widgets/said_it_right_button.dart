@@ -39,8 +39,15 @@ class SaidItRightButton extends StatefulWidget {
 }
 
 class _SaidItRightButtonState extends State<SaidItRightButton> {
+  /// The words said to be right since the app was opened: closing the word and
+  /// opening it again asked as if nothing had been said.
+  static final Set<(String, int?, int, int)> _said = {};
+
   bool _sending = false;
-  bool _marked = false;
+  late bool _marked = _said.contains(_word);
+
+  (String, int?, int, int) get _word =>
+      (widget.sessionId ?? '', widget.surahNumber, widget.ayahNumber, widget.wordIndex);
 
   Future<void> _mark() async {
     final sessionId = widget.sessionId;
@@ -49,6 +56,7 @@ class _SaidItRightButtonState extends State<SaidItRightButton> {
     // Marked immediately rather than after the round trip. The reciter has
     // already made the judgement; making them wait on the network to see it
     // acknowledged would be the screen arguing again, in a smaller way.
+    _said.add(_word);
     setState(() {
       _marked = true;
       _sending = true;

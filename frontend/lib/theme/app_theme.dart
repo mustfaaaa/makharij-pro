@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 
 import 'app_colors.dart';
+import '../shared/ui/system_bars.dart';
 import 'app_radii.dart';
 import 'app_shadows.dart';
 import 'app_spacing.dart';
@@ -100,6 +101,7 @@ abstract class AppTheme {
         centerTitle: false,
         titleSpacing: AppSpacing.sm,
         titleTextStyle: textTheme.headlineSmall,
+        systemOverlayStyle: SystemBars.page,
         iconTheme: IconThemeData(color: AppColors.textPrimary, size: 22),
         actionsIconTheme: IconThemeData(color: AppColors.textPrimary, size: 22),
         shape: Border(bottom: BorderSide(color: AppColors.divider.withValues(alpha: 0))),

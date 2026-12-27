@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -25,10 +26,11 @@ import '../../../../services/quran_script_repository.dart';
 import '../../../../services/quran_text_repository.dart';
 import '../../../../services/service_locator.dart';
 import '../../../../services/session_service.dart' show resultAfterReattempt;
+import '../../../../shared/ui/mixed_text.dart';
 import '../../../../shared/ui/ornaments.dart';
 import '../../../../shared/ui/tajweed_marks.dart';
 import '../../../../shared/widgets/hasanah/hasanah_earned_banner.dart';
-import '../../../../shared/widgets/loading/app_loading_indicator.dart';
+import '../../../../shared/widgets/loading/shimmer_placeholder.dart';
 import '../../../../shared/widgets/section_header.dart';
 import '../../../../shared/widgets/states/empty_state_widget.dart';
 import '../../../../theme/app_colors.dart';
@@ -43,6 +45,7 @@ import '../widgets/reference_playback_button.dart';
 import '../widgets/said_it_right_button.dart';
 import '../widgets/try_word_again_button.dart';
 import '../widgets/word_playback_button.dart';
+import '../widgets/verdicts_reveal.dart';
 
 /// The results of a recitation, laid out like a patient teacher going over it
 /// with you: what matched, what went well, what to look at, where it is in the
@@ -94,19 +97,27 @@ class _ResultScreenState extends State<ResultScreen> {
     final span = _span;
     final surah = span?.start.surah ?? widget.surahNumber;
     final from = span?.start.ayah ?? result.fromAyah;
-    final to = span == null ? result.toAyahInOwnSurah : span.end?.ayah;
+    final to = span == null ? result.practiceEnd : span.end?.ayah;
+    final marked = result.wordVerdicts?.any((v) => v.recited && v.flagged) ?? result.errors.isNotEmpty;
     context.pushReplacement(RoutePaths.surahDetailsPath(
       surah,
       from: from,
       to: to,
-      reattemptSessionId: result.id,
+      // With nothing to put right it is a new recitation: the server has no
+      // word of this one to change, and refused it.
+      reattemptSessionId: marked ? result.id : null,
     ));
   }
 
-  void _applyReattempt(ReattemptOutcome outcome) {
+  /// The result with [outcome] in it, which "Try again" then starts from too.
+  SessionResult? _applyReattempt(ReattemptOutcome outcome) {
     final current = _result;
-    if (current == null || !mounted) return;
-    setState(() => _result = resultAfterReattempt(current, outcome));
+    if (current == null || !mounted) return null;
+    final updated = resultAfterReattempt(current, outcome);
+    _adoptedCubitResult = updated;
+    context.read<RecitationCubit>().replaceResult(updated);
+    setState(() => _result = updated);
+    return updated;
   }
 
   static Future<_Recited> _load(SessionResult result, RecitationSpan? span) async {
@@ -200,7 +211,7 @@ class _ResultScreenState extends State<ResultScreen> {
       future: _recited,
       builder: (context, snap) {
         final recited = snap.data;
-        if (recited == null) return const Scaffold(body: AppLoadingIndicator());
+        if (recited == null) return const Scaffold(body: SafeArea(child: ShimmerListPlaceholder(itemCount: 4, itemHeight: 96)));
 
         final verdicts = result.wordVerdicts;
         final next = _continuePoint(result, recited);
@@ -357,7 +368,7 @@ class _VerdictResults extends StatelessWidget {
   /// The passage recited, surah by surah.
   final List<PassageSurah> sections;
   final List<WordVerdict> verdicts;
-  final ValueChanged<ReattemptOutcome> onReattempt;
+  final SessionResult? Function(ReattemptOutcome) onReattempt;
 
   const _VerdictResults({
     required this.result,
@@ -367,6 +378,15 @@ class _VerdictResults extends StatelessWidget {
   });
 
   int _surahOf(WordVerdict v) => v.surahNumber ?? result.surahNumber;
+
+  int _numberOf(WordVerdict v) {
+    final ayah = sections
+        .where((s) => s.surah == _surahOf(v))
+        .expand((s) => s.ayahs)
+        .where((a) => a.number == v.ayahNumber)
+        .firstOrNull;
+    return ayah == null ? v.wordIndex + 1 : wordNumber(_surahOf(v), ayah, v.wordIndex);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -428,10 +448,101 @@ class _VerdictResults extends StatelessWidget {
           context,
           verdict: v,
           surahNumber: _surahOf(v),
+          wordNumber: _numberOf(v),
           sessionId: result.id,
           audioPcm: result.audioPcm,
-          onCompleted: onReattempt,
+          onCompleted: (outcome) => onReattempt(outcome)
+              ?.wordVerdicts
+              ?.where((w) => _surahOf(w) == _surahOf(v) && w.ayahNumber == v.ayahNumber && w.wordIndex == v.wordIndex)
+              .firstOrNull,
         );
+
+    // The verdicts are shown arriving in the first paragraph that has any; the
+    // ones after it, further down, are there when they are reached.
+    final revealed = items.indexWhere((it) => it.$2?.any((a) => markFor.containsKey((it.$1, a.number))) ?? false);
+    // A few lines are the result itself and stand first. A long passage would
+    // push the words to review off the page, and comes after them.
+    final short = items.length == 1 &&
+        (items.first.$2?.fold<int>(0, (n, a) => n + a.arabicText.split(' ').length) ?? 0) <= 40;
+    final passage = <Widget>[
+      SliverPadding(
+        padding: EdgeInsets.fromLTRB(
+            AppSpacing.screenPadding, short ? 0 : AppSpacing.xl, AppSpacing.screenPadding, AppSpacing.md),
+        sliver: SliverToBoxAdapter(
+          child: SectionHeader(
+            title: 'Your recitation',
+            subtitle: flagged.isEmpty ? null : 'Hold a marked word to review it',
+          ),
+        ),
+      ),
+      // The passage, built lazily: a long surah used to build every ayah at
+      // once here.
+      SliverPadding(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.screenPadding),
+        sliver: DecoratedSliver(
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: AppRadii.lgRadius,
+            border: Border.all(color: AppColors.border),
+          ),
+          sliver: SliverPadding(
+            padding: const EdgeInsets.fromLTRB(18, 18, 18, 10),
+            sliver: SliverList.builder(
+              itemCount: items.length + 1,
+              itemBuilder: (context, i) {
+                if (i == items.length) {
+                  final rulesPresent = counts.keys.toSet();
+                  if (rulesPresent.isEmpty && !stoppedEarly) return const SizedBox.shrink();
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: MistakeLegend(rules: rulesPresent, showNotRecited: stoppedEarly),
+                  );
+                }
+                final (surah, group) = items[i];
+                if (group == null) {
+                  return Padding(
+                    padding: const EdgeInsets.only(top: AppSpacing.sm, bottom: AppSpacing.md),
+                    child: Text(
+                      _ResultScreenState._surahName(surah),
+                      textAlign: TextAlign.center,
+                      style: textTheme.titleSmall?.copyWith(color: AppColors.goldInk),
+                    ),
+                  );
+                }
+                final shown = repo.isLoaded ? script : QuranScript.uthmani;
+                MushafParagraph paragraph([ValueListenable<VerdictsShown>? come]) => MushafParagraph(
+                  shown: come,
+                  script: shown,
+                  fontSize: 25 * verseScale,
+                  ayahs: [
+                    for (final ayah in group)
+                      ParagraphAyah(
+                        ayah: ayah,
+                        text: repo.ayah(surah, ayah.number, shown) ??
+                            ScriptedAyah(words: ayah.arabicText.split(' '), end: arabicNumber(ayah.number)),
+                        placement: repo.placement(surah, ayah.number),
+                        leadingCenteredWords: basmalaWordsIn(surah, ayah),
+                        marks: markFor[(surah, ayah.number)] ?? const {},
+                      ),
+                  ],
+                  onWordLongPress: (number, index) {
+                    final v = verdictAt[(surah, number)]?[index];
+                    if (v != null && v.recited && v.flagged) review(v);
+                  },
+                );
+                if (i != revealed) return paragraph();
+                final marks = [for (final ayah in group) ...?markFor[(surah, ayah.number)]?.values];
+                return VerdictsReveal(
+                  words: marks.length,
+                  marked: marks.where((m) => m.tone == WordTone.flagged).length,
+                  builder: paragraph,
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    ];
 
     return CustomScrollView(
       slivers: [
@@ -446,6 +557,12 @@ class _VerdictResults extends StatelessWidget {
             const SizedBox(height: AppSpacing.md),
             if (result.hasanahEarned > 0) HasanahEarnedBanner(amount: result.hasanahEarned),
             const OrnamentDivider(verticalPadding: 20),
+          ]),
+        ),
+        if (short) ...passage,
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(AppSpacing.screenPadding, short ? AppSpacing.lg : 0, AppSpacing.screenPadding, 0),
+          sliver: SliverList.list(children: [
             if (flagged.isNotEmpty) ...[
               Text('Needs attention', style: textTheme.titleSmall),
               const SizedBox(height: 10),
@@ -459,7 +576,7 @@ class _VerdictResults extends StatelessWidget {
               ),
               const SizedBox(height: 14),
             ],
-            if (clean.isNotEmpty)
+            if (recited.isNotEmpty && clean.isNotEmpty)
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -497,82 +614,17 @@ class _VerdictResults extends StatelessWidget {
               itemCount: flagged.length,
               itemBuilder: (context, i) => _ReviewRow(
                 verdict: flagged[i],
+                wordNumber: _numberOf(flagged[i]),
                 // Named only when the recitation ran on past its first surah.
                 surahName: _surahOf(flagged[i]) == result.surahNumber
                     ? null
                     : _ResultScreenState._surahName(_surahOf(flagged[i])),
+                drawAfter: markDelay(i),
                 onTap: () => review(flagged[i]),
               ),
             ),
           ),
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(AppSpacing.screenPadding, AppSpacing.xl, AppSpacing.screenPadding, AppSpacing.md),
-          sliver: SliverToBoxAdapter(
-            child: SectionHeader(
-              title: 'Your recitation',
-              subtitle: flagged.isEmpty ? null : 'Hold a marked word to review it',
-            ),
-          ),
-        ),
-        // The passage, built lazily: a long surah used to build every ayah at
-        // once here.
-        SliverPadding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.screenPadding),
-          sliver: DecoratedSliver(
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: AppRadii.lgRadius,
-              border: Border.all(color: AppColors.border),
-            ),
-            sliver: SliverPadding(
-              padding: const EdgeInsets.fromLTRB(18, 18, 18, 10),
-              sliver: SliverList.builder(
-                itemCount: items.length + 1,
-                itemBuilder: (context, i) {
-                  if (i == items.length) {
-                    final rulesPresent = counts.keys.toSet();
-                    if (rulesPresent.isEmpty && !stoppedEarly) return const SizedBox.shrink();
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: MistakeLegend(rules: rulesPresent, showNotRecited: stoppedEarly),
-                    );
-                  }
-                  final (surah, group) = items[i];
-                  if (group == null) {
-                    return Padding(
-                      padding: const EdgeInsets.only(top: AppSpacing.sm, bottom: AppSpacing.md),
-                      child: Text(
-                        _ResultScreenState._surahName(surah),
-                        textAlign: TextAlign.center,
-                        style: textTheme.titleSmall?.copyWith(color: AppColors.goldInk),
-                      ),
-                    );
-                  }
-                  final shown = repo.isLoaded ? script : QuranScript.uthmani;
-                  return MushafParagraph(
-                    script: shown,
-                    fontSize: 25 * verseScale,
-                    ayahs: [
-                      for (final ayah in group)
-                        ParagraphAyah(
-                          ayah: ayah,
-                          text: repo.ayah(surah, ayah.number, shown) ??
-                              ScriptedAyah(words: ayah.arabicText.split(' '), end: arabicNumber(ayah.number)),
-                          placement: repo.placement(surah, ayah.number),
-                          leadingCenteredWords: basmalaWordsIn(surah, ayah),
-                          marks: markFor[(surah, ayah.number)] ?? const {},
-                        ),
-                    ],
-                    onWordLongPress: (number, index) {
-                      final v = verdictAt[(surah, number)]?[index];
-                      if (v != null && v.recited && v.flagged) review(v);
-                    },
-                  );
-                },
-              ),
-            ),
-          ),
-        ),
+        if (!short) ...passage,
         const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.xl)),
       ],
     );
@@ -596,8 +648,10 @@ class _Summary extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final reduce = MediaQuery.disableAnimationsOf(context);
     return Semantics(
-      label: '$matched of $recited words matched the expected recitation. '
-          '${flagged == 0 ? 'Nothing to review.' : '$flagged to review.'}',
+      label: recited == 0
+          ? 'No words were heard.'
+          : '$matched of $recited words matched the expected recitation. '
+              '${flagged == 0 ? 'Nothing to review.' : '$flagged to review.'}',
       excludeSemantics: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -621,7 +675,9 @@ class _Summary extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            flagged == 0
+            recited == 0
+                ? 'No words of this passage were heard. Recite a little closer to the phone and try again.'
+                : flagged == 0
                 ? 'Every word you recited matched the expected recitation.'
                 : '$flagged word${flagged == 1 ? '' : 's'} worth reviewing. Feedback can be wrong, so listen and judge.',
             style: textTheme.bodyMedium,
@@ -634,11 +690,19 @@ class _Summary extends StatelessWidget {
 
 class _ReviewRow extends StatelessWidget {
   final WordVerdict verdict;
+  final int wordNumber;
 
   /// The word's surah, when it is not the one the recitation began in.
   final String? surahName;
+  final Duration drawAfter;
   final VoidCallback onTap;
-  const _ReviewRow({required this.verdict, this.surahName, required this.onTap});
+  const _ReviewRow({
+    required this.verdict,
+    required this.wordNumber,
+    this.surahName,
+    required this.drawAfter,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -647,7 +711,7 @@ class _ReviewRow extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     return Semantics(
       button: true,
-      label: '${TajweedCopy.headline(rule)}. ${surahName ?? 'Ayah'} ${verdict.ayahNumber}, word ${verdict.wordIndex + 1}.',
+      label: '${TajweedCopy.headline(rule, verdict.explanation)}. ${surahName ?? 'Ayah'} ${verdict.ayahNumber}, word $wordNumber.',
       excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
@@ -658,16 +722,11 @@ class _ReviewRow extends StatelessWidget {
             children: [
               ConstrainedBox(
                 constraints: const BoxConstraints(minWidth: 76),
-                child: Text(
-                  verdict.word,
-                  textDirection: TextDirection.rtl,
-                  textAlign: TextAlign.center,
-                  style: AppTypography.quran(fontSize: 26, color: color, height: 1.8).copyWith(
-                    decoration: rule == null ? null : TajweedRuleStyle.decoration(rule),
-                    decorationStyle: rule == null ? null : TajweedRuleStyle.decorationStyle(rule),
-                    decorationColor: color,
-                    decorationThickness: 2,
-                  ),
+                // Alone in the box it would be stretched to it.
+                child: Center(
+                  widthFactor: 1,
+                  heightFactor: 1,
+                  child: MarkedWord(word: verdict.word, rule: rule, color: color, drawAfter: drawAfter),
                 ),
               ),
               const SizedBox(width: 14),
@@ -675,9 +734,9 @@ class _ReviewRow extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(TajweedCopy.headline(rule), style: textTheme.titleSmall),
+                    Text(TajweedCopy.headline(rule, verdict.explanation), style: textTheme.titleSmall),
                     const SizedBox(height: 2),
-                    Text('${surahName ?? 'Ayah'} ${verdict.ayahNumber} · word ${verdict.wordIndex + 1}', style: textTheme.bodySmall),
+                    Text('${surahName ?? 'Ayah'} ${verdict.ayahNumber} · word $wordNumber', style: textTheme.bodySmall),
                   ],
                 ),
               ),
@@ -693,17 +752,23 @@ class _ReviewRow extends StatelessWidget {
 /// One flagged word, reviewed properly: the word, which rule, the backend's
 /// explanation, your own recording beside a Qari's, a retake, a way to
 /// disagree, and what the word *is* from the Tajweed reference.
-class WordReviewSheet extends StatelessWidget {
+class WordReviewSheet extends StatefulWidget {
   final WordVerdict verdict;
   final int surahNumber;
+
+  /// Which word of its ayah it is, counted as a reader does.
+  final int wordNumber;
   final String? sessionId;
   final Uint8List? audioPcm;
-  final ValueChanged<ReattemptOutcome>? onCompleted;
+
+  /// Takes in what a retake came to, and gives the word as it now stands.
+  final WordVerdict? Function(ReattemptOutcome)? onCompleted;
 
   const WordReviewSheet({
     super.key,
     required this.verdict,
     required this.surahNumber,
+    required this.wordNumber,
     this.sessionId,
     this.audioPcm,
     this.onCompleted,
@@ -713,9 +778,10 @@ class WordReviewSheet extends StatelessWidget {
     BuildContext context, {
     required WordVerdict verdict,
     required int surahNumber,
+    required int wordNumber,
     String? sessionId,
     Uint8List? audioPcm,
-    ValueChanged<ReattemptOutcome>? onCompleted,
+    WordVerdict? Function(ReattemptOutcome)? onCompleted,
   }) {
     return showModalBottomSheet<void>(
       context: context,
@@ -723,6 +789,7 @@ class WordReviewSheet extends StatelessWidget {
       builder: (_) => WordReviewSheet(
         verdict: verdict,
         surahNumber: surahNumber,
+        wordNumber: wordNumber,
         sessionId: sessionId,
         audioPcm: audioPcm,
         onCompleted: onCompleted,
@@ -731,16 +798,36 @@ class WordReviewSheet extends StatelessWidget {
   }
 
   @override
+  State<WordReviewSheet> createState() => _WordReviewSheetState();
+}
+
+class _WordReviewSheetState extends State<WordReviewSheet> {
+  /// The word as its latest take left it. The sheet used to go on showing the
+  /// first mistake after the word had been said again.
+  late WordVerdict verdict = widget.verdict;
+
+  late final Future<TajweedWordInfo?> lookup = Services.tajweedReference.word(
+    surah: widget.surahNumber,
+    ayah: verdict.ayahNumber,
+    displayWordIndex: verdict.wordIndex,
+  );
+
+  void _completed(ReattemptOutcome outcome) {
+    final now = widget.onCompleted?.call(outcome);
+    if (now != null && mounted) setState(() => verdict = now);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final surahNumber = widget.surahNumber;
+    final sessionId = widget.sessionId;
+    final right = !verdict.flagged;
     final rule = verdict.errorType;
-    final color = rule == null ? AppColors.errorHighlight : TajweedRuleStyle.color(rule);
+    final color = right
+        ? AppColors.success
+        : (rule == null ? AppColors.errorHighlight : TajweedRuleStyle.color(rule));
     final textTheme = Theme.of(context).textTheme;
-    final pcm = audioPcm;
-    final lookup = Services.tajweedReference.word(
-      surah: surahNumber,
-      ayah: verdict.ayahNumber,
-      displayWordIndex: verdict.wordIndex,
-    );
+    final pcm = verdict.take ?? widget.audioPcm;
 
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.88),
@@ -758,7 +845,7 @@ class WordReviewSheet extends StatelessWidget {
                   final tr = snap.data?.wordTransliteration ?? '';
                   return Center(
                     child: Text(
-                      [if (tr.isNotEmpty) tr, 'Ayah ${verdict.ayahNumber} · word ${verdict.wordIndex + 1}'].join(' · '),
+                      [if (tr.isNotEmpty) tr, 'Ayah ${verdict.ayahNumber} · word ${widget.wordNumber}'].join(' · '),
                       style: textTheme.bodySmall?.copyWith(fontStyle: tr.isEmpty ? null : FontStyle.italic),
                     ),
                   );
@@ -766,10 +853,12 @@ class WordReviewSheet extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.md),
               if (rule != null) ...[RuleChip(rule: rule, compact: true), const SizedBox(height: 10)],
-              Text(TajweedCopy.headline(rule), style: textTheme.headlineSmall),
+              Text(right ? 'Put right' : TajweedCopy.headline(rule, verdict.explanation), style: textTheme.headlineSmall),
               const SizedBox(height: 6),
               Text(
-                (verdict.explanation?.trim().isNotEmpty ?? false) ? verdict.explanation! : TajweedCopy.fallbackBody(rule),
+                right
+                    ? 'That sounded right, so this word is no longer marked.'
+                    : (verdict.explanation?.trim().isNotEmpty ?? false) ? inWrittenOrder(verdict.explanation!) : TajweedCopy.fallbackBody(rule),
                 style: textTheme.bodyLarge?.copyWith(height: 1.55),
               ),
               const SizedBox(height: AppSpacing.md),
@@ -790,13 +879,16 @@ class WordReviewSheet extends StatelessWidget {
               // Trying again can only lower the mistake count, never raise it,
               // so it is safe to press.
               TryWordAgainButton(
+                key: const ValueKey('try'),
                 sessionId: sessionId,
                 surahNumber: surahNumber,
                 ayahNumber: verdict.ayahNumber,
                 wordIndex: verdict.wordIndex,
-                onCompleted: onCompleted,
+                onCompleted: _completed,
               ),
-              SaidItRightButton(
+              if (!right)
+                SaidItRightButton(
+                key: const ValueKey('right'),
                 sessionId: sessionId,
                 surahNumber: verdict.surahNumber,
                 ayahNumber: verdict.ayahNumber,
@@ -887,7 +979,8 @@ class _ErrorListResults extends StatelessWidget {
         if (result.errors.isEmpty)
           Text('Nothing was flagged in this recitation.', style: Theme.of(context).textTheme.bodyLarge)
         else
-          for (final e in result.errors) FlaggedWordRow(error: e, surahNumber: surahNumber),
+          for (final (i, e) in result.errors.indexed)
+            FlaggedWordRow(error: e, surahNumber: result.surahNumber, drawAfter: markDelay(i)),
       ],
     );
   }
@@ -897,12 +990,16 @@ class _ErrorListResults extends StatelessWidget {
 /// stored explanation, and a way back to that ayah to practise it.
 class FlaggedWordRow extends StatelessWidget {
   final TajweedError error;
+
+  /// The surah the recitation began in: the word's own, unless it says another.
   final int surahNumber;
-  const FlaggedWordRow({super.key, required this.error, required this.surahNumber});
+  final Duration? drawAfter;
+  const FlaggedWordRow({super.key, required this.error, required this.surahNumber, this.drawAfter});
 
   @override
   Widget build(BuildContext context) {
-    final color = TajweedRuleStyle.color(error.type);
+    final surah = error.surahNumber ?? surahNumber;
+    final color = error.disputed ? AppColors.textSecondary : TajweedRuleStyle.color(error.type);
     final textTheme = Theme.of(context).textTheme;
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 14),
@@ -912,16 +1009,10 @@ class FlaggedWordRow extends StatelessWidget {
         children: [
           ConstrainedBox(
             constraints: const BoxConstraints(minWidth: 76),
-            child: Text(
-              error.word,
-              textDirection: TextDirection.rtl,
-              textAlign: TextAlign.center,
-              style: AppTypography.quran(fontSize: 26, color: color, height: 1.8).copyWith(
-                decoration: TajweedRuleStyle.decoration(error.type),
-                decorationStyle: TajweedRuleStyle.decorationStyle(error.type),
-                decorationColor: color,
-                decorationThickness: 2,
-              ),
+            child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: MarkedWord(word: error.word, rule: error.type, color: color, drawAfter: drawAfter),
             ),
           ),
           const SizedBox(width: 14),
@@ -929,19 +1020,23 @@ class FlaggedWordRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(TajweedCopy.headline(error.type), style: textTheme.titleSmall),
+                Text(TajweedCopy.headline(error.type, error.explanation), style: textTheme.titleSmall),
                 const SizedBox(height: 2),
                 Text(
-                  error.explanation.trim().isEmpty ? TajweedCopy.fallbackBody(error.type) : error.explanation,
+                  error.disputed
+                      ? 'You said you had this one right, so it is not counted.'
+                      : (error.explanation.trim().isEmpty ? TajweedCopy.fallbackBody(error.type) : inWrittenOrder(error.explanation)),
                   style: textTheme.bodySmall?.copyWith(color: AppColors.textSecondary),
                 ),
                 const SizedBox(height: 4),
                 TextButton.icon(
                   style: TextButton.styleFrom(padding: EdgeInsets.zero, alignment: Alignment.centerLeft),
-                  onPressed: () => context.push(RoutePaths.surahDetailsPath(surahNumber,
+                  onPressed: () => context.push(RoutePaths.surahDetailsPath(surah,
                       from: error.ayahNumber, to: error.ayahNumber, ayah: error.ayahNumber)),
                   icon: const Icon(Icons.mic_rounded, size: 18),
-                  label: Text('Practise ayah ${error.ayahNumber}'),
+                  label: Text(surah == surahNumber
+                      ? 'Practise ayah ${error.ayahNumber}'
+                      : 'Practise ${_ResultScreenState._surahName(surah)} ${error.ayahNumber}'),
                 ),
               ],
             ),

@@ -11,7 +11,10 @@ abstract class UserService {
   Stream<UserProfile> watchCurrentUser();
 
   Future<void> updateName(String name);
-  Future<void> updateTargetSurahs(List<String> surahs);
+
+  /// Adds [name] to the surahs worked towards, or takes it out. By itself: a
+  /// whole list written back lost the others when they had not loaded yet.
+  Future<void> setTargetSurah(String name, bool wanted);
 
   /// Real, persisted running total -- ten hasanah per Arabic letter recited
   /// (Tirmidhi 2910), accumulated across every real session rather than
@@ -70,8 +73,10 @@ class FirebaseUserService implements UserService {
   }
 
   @override
-  Future<void> updateTargetSurahs(List<String> surahs) async {
-    await _doc.set({'targetSurahs': surahs}, SetOptions(merge: true));
+  Future<void> setTargetSurah(String name, bool wanted) async {
+    await _doc.set({
+      'targetSurahs': wanted ? FieldValue.arrayUnion([name]) : FieldValue.arrayRemove([name]),
+    }, SetOptions(merge: true));
   }
 
   @override

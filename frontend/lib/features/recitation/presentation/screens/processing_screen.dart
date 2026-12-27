@@ -95,9 +95,21 @@ class _ProcessingScreenState extends State<ProcessingScreen> with SingleTickerPr
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PopScope(
+        // Back is Cancel. It used to close only the page: the checking went on
+        // behind it, and its result was never seen, or came during the next
+        // recitation.
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _cancel();
+        },
+        child: _page(context),
+      );
+
+  Widget _page(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     return BlocConsumer<RecitationCubit, RecitationState>(
+      listenWhen: (before, now) => before.status != now.status,
       listener: (context, state) {
         if (state.status == RecitationStatus.result) {
           // FLOW-RECITE 20 [Frontend]: Result screen kholna. Flow khatam.

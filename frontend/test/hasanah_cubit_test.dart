@@ -48,11 +48,11 @@ void main() {
       currentUid = 'new-user';
       authChanges.add(currentUid);
       await _flushAsync();
-      expect(cubit.state, 0);
+      expect(cubit.state, isNull);
 
       oldTotal.complete(999);
       await _flushAsync();
-      expect(cubit.state, 0);
+      expect(cubit.state, isNull);
 
       newTotal.complete(7);
       await _flushAsync();
@@ -79,14 +79,37 @@ void main() {
       currentUid = null;
       authChanges.add(null);
       await _flushAsync();
-      expect(cubit.state, 0);
+      expect(cubit.state, isNull);
 
       cubit.addHasanah(10);
-      expect(cubit.state, 0);
+      expect(cubit.state, isNull);
       expect(writeCount, 0);
 
       await cubit.close();
       await authChanges.close();
+    });
+
+    test('a total that could not be read is unknown, not 0, and is asked for again', () async {
+      var online = false;
+      final written = <int>[];
+      final cubit = HasanahCubit(
+        authUids: const Stream.empty(),
+        currentUid: () => 'user',
+        loadTotal: (_) async => online ? 300 + written.fold(0, (a, b) => a + b) : throw Exception('offline'),
+        writeIncrement: (_, amount) async => written.add(amount),
+      );
+      await _flushAsync();
+      expect(cubit.state, isNull);
+
+      online = true;
+      cubit.addHasanah(20);
+      await _flushAsync();
+      await _flushAsync();
+      expect(cubit.state, 320);
+      cubit.retry();
+      await _flushAsync();
+      expect(cubit.state, 320);
+      await cubit.close();
     });
   });
 }

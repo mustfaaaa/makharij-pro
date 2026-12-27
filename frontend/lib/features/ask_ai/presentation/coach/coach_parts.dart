@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../dummy/dummy_surahs.dart';
 import '../../../../models/qari.dart';
 import '../../../../shared/ui/action_styles.dart';
+import '../../../../shared/ui/mixed_text.dart';
 import '../../../../shared/ui/photo.dart';
 import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_radii.dart';
@@ -10,6 +11,9 @@ import '../../../../theme/app_spacing.dart';
 import '../../../../theme/app_typography.dart';
 
 String surahName(int number) => dummySurahs[number - 1].nameEnglish;
+
+/// Said when a take could not be judged for a reason nobody can act on.
+const couldNotCheck = 'That could not be checked just now. Say it once more.';
 
 enum TakePhase { idle, recording, checking }
 
@@ -90,7 +94,7 @@ class CoachLine extends StatelessWidget {
           children: [
             if (icon != null) ...[Icon(icon, size: 20, color: ink), const SizedBox(width: 10)],
             Expanded(
-              child: Text(text, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: ink, height: 1.45)),
+              child: Text(inWrittenOrder(text), style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: ink, height: 1.45)),
             ),
           ],
         ),

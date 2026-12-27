@@ -467,9 +467,9 @@ class FirestoreAssistantData:
         from . import firestore_service
 
         out: list[dict] = []
-        for session in firestore_service._fetch_all_sessions(uid):
-            surah = session.get("surahNumber")
-            for m in session.get("mistakes", []):
+        for session in firestore_service.fetch_sessions(uid):
+            for m in firestore_service.mistakes_of(session, sure=True):
+                surah = m["surahNumber"]
                 out.append({
                     "surah": surah,
                     "surah_name": SURAH_NAMES.get(surah, {}).get("english"),

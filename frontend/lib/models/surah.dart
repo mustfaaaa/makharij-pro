@@ -8,6 +8,10 @@ class Surah {
   final double? lastScore;
   final bool isBookmarked;
 
+  /// Recited at least once. [lastScore] is null for one of which no word could
+  /// be judged.
+  final bool practised;
+
   const Surah({
     required this.number,
     required this.nameArabic,
@@ -17,9 +21,10 @@ class Surah {
     required this.revelationPlace,
     this.lastScore,
     this.isBookmarked = false,
+    this.practised = false,
   });
 
-  Surah copyWith({double? lastScore, bool? isBookmarked}) {
+  Surah copyWith({double? lastScore, bool? isBookmarked, bool? practised}) {
     return Surah(
       number: number,
       nameArabic: nameArabic,
@@ -29,6 +34,7 @@ class Surah {
       revelationPlace: revelationPlace,
       lastScore: lastScore ?? this.lastScore,
       isBookmarked: isBookmarked ?? this.isBookmarked,
+      practised: practised ?? this.practised,
     );
   }
 }

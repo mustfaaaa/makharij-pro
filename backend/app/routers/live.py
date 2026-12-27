@@ -65,10 +65,10 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from ..firebase_admin_setup import verify_id_token
 from ..phoneme_analysis_service import SpanWords
-from ..audio_quality import StreamingQualityTracker
+from ..audio_quality import StreamingQualityTracker, UnusableAudioError
 from ..second_listener import Remembering
 from .. import second_opinion
-from .sessions import record_session, second_pass
+from .sessions import COULD_NOT_CHECK, record_session, second_pass
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -99,13 +99,6 @@ RECEIPT_WHILE_JUDGING_SEC = 4.0
 # spoken its verdict reached the client: 4.2s at two seconds apart, 3.7s with
 # no gap at all, against 7.4s when the check still blocked the cursor.
 MIN_SECONDS_BETWEEN_CHECKS = 2.0
-
-# A ceiling on how deep into a long surah live feedback keeps running. Each pass
-# is a bounded cost now (see LIVE_CONTEXT_AYAHS), so this is no longer about the
-# work growing -- it is a floor under the streaming recogniser's share of the
-# CPU on a recitation of Al-Baqarah's length. Past it the preview stops and the
-# results screen still judges the whole recording at the end.
-MAX_LIVE_ANALYSIS_AYAHS = 30
 
 # How often, in seconds of recitation, the second recogniser listens to the ayat
 # finished since it last did. It has to hear nearly every ayah before the result
@@ -402,6 +395,11 @@ async def _finish(websocket, service, stream, uid: str, span: tuple, qari_id: st
         #   Agla: 14, phoneme_analysis_service.py
         tokens, timestamps = service.finish_stream(stream)
         results = service.analyze_decoded_span(tokens, timestamps, *span, on_progress=report)
+        # A word the reciter said and the result does not have can only be looked
+        # into with what was heard; the recording itself is not kept.
+        last = next((r for r in reversed(results) if r.recited), None)
+        logger.info("Live recitation of %s: ended at %s, heard last ...%s", span,
+                    last and (last.surah_number, last.ayah_number, last.word_index), "".join(tokens)[-80:])
         if recording:
             samples = np.concatenate(recording)
             if quality is not None and quality.needs_second_pass:
@@ -421,9 +419,9 @@ async def _finish(websocket, service, stream, uid: str, span: tuple, qari_id: st
             await websocket.send_text(json.dumps({"type": "analysis_progress", "fraction": round(fraction, 3)}))
     try:
         results = await task
-    except Exception as exc:
+    except Exception:
         logger.exception("Final analysis of a live recitation failed")
-        await websocket.send_text(json.dumps({"type": "error", "detail": f"Could not analyze audio: {exc}"}))
+        await websocket.send_text(json.dumps({"type": "error", "detail": COULD_NOT_CHECK}))
         return
 
     # Is anyone still waiting? A client that gave up has sent the recording the
@@ -437,9 +435,13 @@ async def _finish(websocket, service, stream, uid: str, span: tuple, qari_id: st
         response = await asyncio.to_thread(
             record_session, uid, results, surah_number=span[0], from_ayah=span[1],
             qari_id=qari_id, audio_quality=quality.to_dict() if quality else None, enhancement=enhancement)
-    except Exception as exc:
+    except UnusableAudioError as exc:
+        # Uploading the same recording would only be told the same again.
+        await websocket.send_text(json.dumps({"type": "error", "detail": str(exc), "final": True}))
+        return
+    except Exception:
         logger.exception("Storing a live recitation failed")
-        await websocket.send_text(json.dumps({"type": "error", "detail": f"Could not store the recitation: {exc}"}))
+        await websocket.send_text(json.dumps({"type": "error", "detail": "The recitation could not be saved."}))
         return
     await websocket.send_text(json.dumps({"type": "result", **response}, ensure_ascii=False))
 
@@ -485,7 +487,9 @@ async def stream_recitation(websocket: WebSocket):
         #   yahin check hota hai.
         #   Agla: 04, recitation_cubit.dart
         hello = json.loads(await websocket.receive_text())
-        uid = verify_id_token(hello["token"])  # raises on invalid/expired
+        # Off the event loop: it may ask Google for its keys, and every other
+        # recitation on this server waits meanwhile. Raises on invalid/expired.
+        uid = await asyncio.to_thread(verify_id_token, hello["token"])
         surah = int(hello["surah_number"])
         from_ayah = int(hello.get("from_ayah", 1))
         end_surah = int(hello["end_surah"]) if hello.get("end_surah") is not None else surah
@@ -678,8 +682,10 @@ async def stream_recitation(websocket: WebSocket):
             #
             # Which words are ready is decided by how much audio has followed
             # each one, not by counting words back -- see SETTLE_MARGIN_SEC.
-            if (checking is None and samples_seen >= next_check_at
-                    and len(ayah_first_sample) - 1 <= MAX_LIVE_ANALYSIS_AYAHS):
+            # Each check costs the same however long the recitation has run
+            # (LIVE_CONTEXT_AYAHS), so they go on to its end. They used to stop
+            # after thirty ayat, with nothing on the page to say so.
+            if checking is None and samples_seen >= next_check_at:
                 next_check_at = samples_seen + int(MIN_SECONDS_BETWEEN_CHECKS * SAMPLE_RATE)
                 # Snapshots: the check reads these while the loop keeps adding
                 # to the live ones.

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -15,8 +17,10 @@ import '../../../../shared/ui/geometric_pattern.dart';
 import '../../../../shared/ui/list_row.dart';
 import '../../../../shared/ui/ornaments.dart';
 import '../../../../shared/widgets/feedback/app_dialogs.dart';
+import '../../../../shared/widgets/feedback/app_snackbar.dart';
 import '../../../../shared/widgets/section_header.dart';
 import '../../../../theme/app_colors.dart';
+import '../../../../shared/ui/system_bars.dart';
 import '../../../../theme/app_radii.dart';
 import '../../../../theme/app_spacing.dart';
 import '../../../../theme/app_typography.dart';
@@ -56,7 +60,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       cancelLabel: 'Stay signed in',
       isDestructive: true,
     );
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true) return;
     try {
       await Services.auth.signOut();
     } catch (_) {
@@ -66,7 +70,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _addTargetSurah(UserProfile? profile) async {
-    final surahs = await Services.surah.getSurahs();
+    final surahs = Services.surah.surahs;
     final current = profile?.targetSurahs ?? const [];
     final choices = surahs.where((s) => !current.contains(s.nameEnglish)).toList();
     if (!mounted) return;
@@ -105,11 +109,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
       ),
     );
-    if (chosen != null) await Services.user.updateTargetSurahs([...current, chosen.nameEnglish]);
+    if (chosen != null) await _setTarget(chosen.nameEnglish, true);
   }
 
-  Future<void> _removeTargetSurah(String name, List<String> current) async {
-    await Services.user.updateTargetSurahs(current.where((s) => s != name).toList());
+  Future<void> _setTarget(String name, bool wanted) async {
+    try {
+      await Services.user.setTargetSurah(name, wanted).timeout(const Duration(seconds: 8));
+    } on TimeoutException {
+      // Offline: it is on the page already, and is sent when there is a connection.
+    } catch (_) {
+      if (!mounted) return;
+      AppSnackbar.show(
+        context,
+        wanted ? '$name could not be added. Check your connection.' : '$name could not be removed. Check your connection.',
+        isError: true,
+      );
+    }
   }
 
   @override
@@ -124,148 +139,154 @@ class _ProfileScreenState extends State<ProfileScreen> {
           final failed = snapshot.hasError;
           final targetSurahs = profile?.targetSurahs ?? const <String>[];
 
-          return ListView(
-            padding: const EdgeInsets.only(bottom: AppSpacing.bottomNavClearance),
-            children: [
-              _Header(profile: profile, onSettings: () => context.push(RoutePaths.settings)),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(AppSpacing.screenPadding, AppSpacing.md, AppSpacing.screenPadding, 0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (failed)
-                      Container(
-                        margin: const EdgeInsets.only(bottom: AppSpacing.md),
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: AppColors.surfaceAlt,
-                          borderRadius: AppRadii.mdRadius,
-                          border: Border.all(color: AppColors.border),
+          return StatusBarShade(
+            headerExtent: 170,
+            headerColor: AppColors.primarySurface,
+            child: ListView(
+              padding: const EdgeInsets.only(bottom: AppSpacing.bottomNavClearance),
+              children: [
+                _Header(profile: profile, loading: !failed, onSettings: () => context.push(RoutePaths.settings)),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(AppSpacing.screenPadding, AppSpacing.md, AppSpacing.screenPadding, 0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (failed)
+                        Container(
+                          margin: const EdgeInsets.only(bottom: AppSpacing.md),
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceAlt,
+                            borderRadius: AppRadii.mdRadius,
+                            border: Border.all(color: AppColors.border),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(Icons.cloud_off_rounded, color: AppColors.textSecondary),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text('Your profile details could not load.',
+                                    style: textTheme.bodyMedium?.copyWith(color: AppColors.textPrimary)),
+                              ),
+                              TextButton(onPressed: () => setState(() => _profile = _watch()), child: const Text('Retry')),
+                            ],
+                          ),
                         ),
-                        child: Row(
+                      BlocBuilder<HasanahCubit, int?>(
+                        builder: (context, hasanah) => Row(
                           children: [
-                            Icon(Icons.cloud_off_rounded, color: AppColors.textSecondary),
+                            RosetteBadge(
+                              size: 44,
+                              fill: AppColors.goldWash,
+                              child: Icon(Icons.star_rounded, size: 18, color: AppColors.goldInk),
+                            ),
                             const SizedBox(width: 12),
                             Expanded(
-                              child: Text('Your profile details could not load.',
-                                  style: textTheme.bodyMedium?.copyWith(color: AppColors.textPrimary)),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(hasanah == null ? 'Your hasanah' : '${formatWithCommas(hasanah)} hasanah',
+                                      style: AppTypography.numeric(fontSize: 20, color: AppColors.goldInk)),
+                                  Text(hasanah == null
+                                          ? 'Your total could not be read yet. It is safe in your account.'
+                                          : 'Ten for every letter you have recited in the app',
+                                      style: textTheme.bodySmall?.copyWith(color: AppColors.textSecondary)),
+                                ],
+                              ),
                             ),
-                            TextButton(onPressed: () => setState(() => _profile = _watch()), child: const Text('Retry')),
                           ],
                         ),
                       ),
-                    BlocBuilder<HasanahCubit, int>(
-                      builder: (context, hasanah) => Row(
-                        children: [
-                          RosetteBadge(
-                            size: 44,
-                            fill: AppColors.goldWash,
-                            child: Icon(Icons.star_rounded, size: 18, color: AppColors.goldInk),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text('${formatWithCommas(hasanah)} hasanah',
-                                    style: AppTypography.numeric(fontSize: 20, color: AppColors.goldInk)),
-                                Text('Ten for every letter you have recited in the app',
-                                    style: textTheme.bodySmall?.copyWith(color: AppColors.textSecondary)),
-                              ],
-                            ),
-                          ),
-                        ],
+                      const SizedBox(height: AppSpacing.xl),
+                      SectionHeader(
+                        title: 'Surahs you are working towards',
+                        actionLabel: 'Add',
+                        onActionTap: failed ? null : () => _addTargetSurah(profile),
                       ),
-                    ),
-                    const SizedBox(height: AppSpacing.xl),
-                    SectionHeader(
-                      title: 'Surahs you are working towards',
-                      actionLabel: 'Add',
-                      onActionTap: failed ? null : () => _addTargetSurah(profile),
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    if (targetSurahs.isEmpty)
-                      Text('Add the surahs you want to recite well. They stay here as a reminder.',
-                          style: textTheme.bodyMedium)
-                    else
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          for (final name in targetSurahs)
-                            InputChip(
-                              label: Text(name),
-                              onPressed: () {
-                                final number = _numberFor(name);
-                                if (number != null) context.push(RoutePaths.surahDetailsPath(number));
-                              },
-                              onDeleted: () => _removeTargetSurah(name, targetSurahs),
-                              deleteButtonTooltipMessage: 'Remove $name',
-                            ),
-                        ],
+                      const SizedBox(height: AppSpacing.sm),
+                      if (targetSurahs.isEmpty)
+                        Text('Add the surahs you want to recite well. They stay here as a reminder.',
+                            style: textTheme.bodyMedium)
+                      else
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (final name in targetSurahs)
+                              InputChip(
+                                label: Text(name),
+                                onPressed: () {
+                                  final number = _numberFor(name);
+                                  if (number != null) context.push(RoutePaths.surahDetailsPath(number));
+                                },
+                                onDeleted: () => _setTarget(name, false),
+                                deleteButtonTooltipMessage: 'Remove $name',
+                              ),
+                          ],
+                        ),
+                      const SizedBox(height: AppSpacing.xl),
+                      const SectionHeader(title: 'Practice and library'),
+                      const SizedBox(height: AppSpacing.xs),
+                      ListRow(
+                        icon: Icons.checklist_rounded,
+                        title: 'Practice plan',
+                        subtitle: 'Built from the words you recite',
+                        onTap: () => context.push(RoutePaths.practicePlan),
                       ),
-                    const SizedBox(height: AppSpacing.xl),
-                    const SectionHeader(title: 'Practice and library'),
-                    const SizedBox(height: AppSpacing.xs),
-                    ListRow(
-                      icon: Icons.checklist_rounded,
-                      title: 'Practice plan',
-                      subtitle: 'Built from the words you recite',
-                      onTap: () => context.push(RoutePaths.practicePlan),
-                    ),
-                    ListRow(
-                      icon: Icons.menu_book_rounded,
-                      title: 'Tajweed rules',
-                      subtitle: 'What each rule is, with examples from the Quran',
-                      onTap: () => context.push(RoutePaths.tajweedRules),
-                    ),
-                    ListRow(
-                      icon: Icons.bookmark_outline_rounded,
-                      title: 'Saved',
-                      subtitle: 'Surahs and rules you bookmarked',
-                      onTap: () => context.push(RoutePaths.bookmarks),
-                    ),
-                    ListRow(
-                      icon: Icons.emoji_events_outlined,
-                      title: 'Milestones',
-                      onTap: () => context.push(RoutePaths.achievements),
-                      showDivider: false,
-                    ),
-                    const SizedBox(height: AppSpacing.xl),
-                    const SectionHeader(title: 'Account and app'),
-                    const SizedBox(height: AppSpacing.xs),
-                    ListRow(
-                      icon: Icons.person_outline_rounded,
-                      title: 'Edit profile',
-                      onTap: () => context.push(RoutePaths.editProfile),
-                    ),
-                    ListRow(
-                      icon: Icons.tune_rounded,
-                      title: 'Settings',
-                      subtitle: 'Appearance, reading, notifications',
-                      onTap: () => context.push(RoutePaths.settings),
-                    ),
-                    ListRow(
-                      icon: Icons.help_outline_rounded,
-                      title: 'Help and questions',
-                      onTap: () => context.push(RoutePaths.helpFaq),
-                    ),
-                    ListRow(
-                      icon: Icons.info_outline_rounded,
-                      title: 'About MakharijPro',
-                      onTap: () => context.push(RoutePaths.about),
-                    ),
-                    ListRow(
-                      icon: Icons.logout_rounded,
-                      title: 'Sign out',
-                      destructive: true,
-                      onTap: _signOut,
-                      showDivider: false,
-                    ),
-                  ],
+                      ListRow(
+                        icon: Icons.menu_book_rounded,
+                        title: 'Tajweed rules',
+                        subtitle: 'What each rule is, with examples from the Quran',
+                        onTap: () => context.push(RoutePaths.tajweedRules),
+                      ),
+                      ListRow(
+                        icon: Icons.bookmark_outline_rounded,
+                        title: 'Saved',
+                        subtitle: 'Surahs and rules you bookmarked',
+                        onTap: () => context.push(RoutePaths.bookmarks),
+                      ),
+                      ListRow(
+                        icon: Icons.emoji_events_outlined,
+                        title: 'Milestones',
+                        onTap: () => context.push(RoutePaths.achievements),
+                        showDivider: false,
+                      ),
+                      const SizedBox(height: AppSpacing.xl),
+                      const SectionHeader(title: 'Account and app'),
+                      const SizedBox(height: AppSpacing.xs),
+                      ListRow(
+                        icon: Icons.person_outline_rounded,
+                        title: 'Edit profile',
+                        onTap: () => context.push(RoutePaths.editProfile),
+                      ),
+                      ListRow(
+                        icon: Icons.tune_rounded,
+                        title: 'Settings',
+                        subtitle: 'Appearance, reading, notifications',
+                        onTap: () => context.push(RoutePaths.settings),
+                      ),
+                      ListRow(
+                        icon: Icons.help_outline_rounded,
+                        title: 'Help and questions',
+                        onTap: () => context.push(RoutePaths.helpFaq),
+                      ),
+                      ListRow(
+                        icon: Icons.info_outline_rounded,
+                        title: 'About MakharijPro',
+                        onTap: () => context.push(RoutePaths.about),
+                      ),
+                      ListRow(
+                        icon: Icons.logout_rounded,
+                        title: 'Sign out',
+                        destructive: true,
+                        onTap: _signOut,
+                        showDivider: false,
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           );
         },
       ),
@@ -277,14 +298,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
 class _Header extends StatelessWidget {
   final UserProfile? profile;
+  final bool loading;
   final VoidCallback onSettings;
-  const _Header({required this.profile, required this.onSettings});
+  const _Header({required this.profile, required this.loading, required this.onSettings});
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final top = MediaQuery.paddingOf(context).top;
-    final name = profile == null ? greetingName(null) : _fullName(profile!);
+    final name = profile == null ? greetingName(null, loading: loading) : _fullName(profile!);
     final email = profile?.email ?? currentUserEmail();
     final since = profile == null ? null : DateFormat('MMMM yyyy').format(profile!.joinedAt);
 

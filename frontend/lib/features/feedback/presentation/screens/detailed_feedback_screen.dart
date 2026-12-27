@@ -15,6 +15,7 @@ import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_spacing.dart';
 import '../../../../theme/app_typography.dart';
 import '../../../recitation/presentation/screens/result_screen.dart';
+import '../../../recitation/presentation/widgets/verdicts_reveal.dart';
 
 /// A past recitation, reviewed the same way as a fresh one: what matched, which
 /// rules to look at, and each flagged word with a way back to its ayah.
@@ -43,13 +44,12 @@ class _DetailedFeedbackScreenState extends State<DetailedFeedbackScreen> {
         future: _sessionFuture,
         loading: const AppLoadingIndicator(message: 'Loading your recitation'),
         errorMessage: 'This recitation could not be loaded. Check your connection.',
-        onRetry: () => setState(() => _sessionFuture = Services.session.getSessionById(widget.sessionId)),
+        onRetry: () => setState(() { _sessionFuture = Services.session.getSessionById(widget.sessionId); }),
         builder: (context, session) {
           final surah = dummySurahs.where((s) => s.number == session.surahNumber).firstOrNull;
           final from = session.fromAyah;
-          // An end in a later surah is not an ayah of this one.
-          final to = session.toAyahInOwnSurah;
-          final range = from == null ? null : (to == null ? 'From ayah $from' : (to == from ? 'Ayah $from' : 'Ayahs $from–$to'));
+          final to = session.practiceEnd;
+          final range = session.passageLabel;
           final counts = <TajweedErrorType, int>{};
           for (final e in session.errors) {
             counts[e.type] = (counts[e.type] ?? 0) + 1;
@@ -107,7 +107,8 @@ class _DetailedFeedbackScreenState extends State<DetailedFeedbackScreen> {
               else ...[
                 Text('Words to review', style: textTheme.headlineSmall),
                 const SizedBox(height: AppSpacing.xs),
-                for (final e in session.errors) FlaggedWordRow(error: e, surahNumber: session.surahNumber),
+                for (final (i, e) in session.errors.indexed)
+                  FlaggedWordRow(error: e, surahNumber: session.surahNumber, drawAfter: markDelay(i)),
               ],
               const SizedBox(height: AppSpacing.xl),
               FilledButton.icon(

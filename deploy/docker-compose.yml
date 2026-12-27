@@ -1,0 +1,31 @@
+# The backend, and Caddy in front of it for HTTPS. Only Caddy can be reached from outside.
+name: makharij
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    volumes:
+      - ./secrets/backend.env:/srv/backend/.env:ro
+      - ./secrets/serviceAccountKey.json:/srv/backend/serviceAccountKey.json:ro
+      - recitations:/srv/backend/reference_cache
+    logging: &small_logs
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [api]
+    ports: ["80:80", "443:443"]
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set it in deploy/.env, setup-server.sh does}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+    logging: *small_logs
+
+volumes:
+  recitations:
+  certificates:

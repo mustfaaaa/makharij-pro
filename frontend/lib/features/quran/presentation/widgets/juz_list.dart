@@ -2,10 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../models/juz_name.dart';
-import '../../../../models/quran_script.dart';
 import '../../../../routes/route_names.dart';
 import '../../../../services/juz_division.dart';
+import '../../../../shared/ui/mushaf_text.dart';
 import '../../../../shared/ui/ornaments.dart';
+import '../../../../shared/widgets/animated/arriving.dart';
 import '../../../../shared/widgets/loading/shimmer_placeholder.dart';
 import '../../../../shared/widgets/states/error_state_widget.dart';
 import '../../../../theme/app_colors.dart';
@@ -35,7 +36,7 @@ class _JuzSliverListState extends State<JuzSliverList> {
             child: ErrorStateWidget(
               title: 'The juz could not be listed',
               message: 'The Quran text bundled with the app did not load.',
-              onRetry: () => setState(() => _division = JuzDivision.load()),
+              onRetry: () => setState(() { _division = JuzDivision.load(); }),
             ),
           );
         }
@@ -58,9 +59,11 @@ class _JuzSliverListState extends State<JuzSliverList> {
             AppSpacing.screenPadding,
             AppSpacing.bottomNavClearance,
           ),
-          sliver: SliverList.builder(
-            itemCount: division.all.length,
-            itemBuilder: (context, i) => _JuzRow(juz: division.all[i]),
+          sliver: ArrivingList(
+            child: SliverList.builder(
+              itemCount: division.all.length,
+              itemBuilder: (context, i) => Arriving(index: i, child: _JuzRow(juz: division.all[i])),
+            ),
           ),
         );
       },
@@ -105,26 +108,19 @@ class _JuzRow extends StatelessWidget {
               Expanded(
                 child: Text(
                   name.transliteration,
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: textTheme.titleMedium,
                 ),
               ),
               const SizedBox(width: 10),
-              Flexible(
-                child: Text(
-                  name.arabic,
-                  textDirection: TextDirection.rtl,
-                  maxLines: 1,
-                  overflow: TextOverflow.fade,
-                  softWrap: false,
-                  style: AppTypography.quranScript(
-                    QuranScript.uthmani,
-                    fontSize: 19,
-                    color: AppColors.textPrimary,
-                    height: 1.6,
-                  ),
-                ),
+              // Its own width, against the edge like the surahs' names.
+              Text(
+                mushaf(name.arabic),
+                textDirection: TextDirection.rtl,
+                maxLines: 1,
+                softWrap: false,
+                style: AppTypography.quran(fontSize: 19, height: 1.6),
               ),
             ],
           ),

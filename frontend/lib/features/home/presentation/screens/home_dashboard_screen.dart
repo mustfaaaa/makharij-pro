@@ -10,19 +10,24 @@ import '../../../../core/utils/relative_time.dart';
 import '../../../../dummy/dummy_surahs.dart';
 import '../../../../features/qaida/presentation/widgets/qaida_home_card.dart';
 import '../../../../models/ayah.dart';
+import '../../../../models/notification_item.dart';
 import '../../../../models/practice_plan_item.dart';
 import '../../../../models/progress_summary.dart';
 import '../../../../models/session_result.dart';
 import '../../../../models/surah.dart';
 import '../../../../models/tajweed_error.dart';
 import '../../../../models/user_profile.dart';
+import '../../../../routes/growing_card.dart';
 import '../../../../routes/route_names.dart';
 import '../../../../services/preferences_service.dart';
 import '../../../../services/quran_text_repository.dart';
+import '../../../../services/server_cache.dart';
 import '../../../../services/service_locator.dart';
 import '../../../../shared/ui/geometric_pattern.dart';
+import '../../../../shared/ui/mushaf_text.dart';
 import '../../../../shared/ui/ornaments.dart';
 import '../../../../shared/ui/photo.dart';
+import '../../../../shared/ui/system_bars.dart';
 import '../../../../shared/ui/tajweed_marks.dart';
 import '../../../../shared/widgets/loading/shimmer_placeholder.dart';
 import '../../../../shared/widgets/navigation/app_drawer.dart';
@@ -73,11 +78,45 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
   late Future<List<PracticePlanItem>> _plan;
   late Future<ProgressSummary> _summary;
   late Future<UserProfile?> _profile;
+  late Future<bool> _news;
 
   @override
   void initState() {
     super.initState();
     _load();
+    // Home stays open behind the other pages, and showed what it had when the
+    // app was opened: a recitation just finished was not on it.
+    ServerCache.changes.addListener(_reload);
+    Services.prefs.lastReadChanges.addListener(_show);
+    Services.prefs.notificationChanges.addListener(_reloadNews);
+  }
+
+  @override
+  void dispose() {
+    ServerCache.changes.removeListener(_reload);
+    Services.prefs.lastReadChanges.removeListener(_show);
+    Services.prefs.notificationChanges.removeListener(_reloadNews);
+    super.dispose();
+  }
+
+  void _show() => setState(() {});
+  void _reload() => setState(_load);
+  void _reloadNews() {
+    setState(() {
+      _news = _anythingNew();
+    });
+  }
+
+  /// Whether the bell has something that has not been seen.
+  Future<bool> _anythingNew() async {
+    if (!Services.prefs.notificationsEnabled) return false;
+    try {
+      final items = await Services.notification.getNotifications();
+      final seen = Services.prefs.seenNotifications(Services.auth.currentUser?.uid);
+      return items.any((NotificationItem n) => !seen.contains(n.id));
+    } catch (_) {
+      return false;
+    }
   }
 
   void _load() {
@@ -85,6 +124,8 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
     _plan = Services.practicePlan.getPlan();
     _summary = Services.progress.getSummary();
     _profile = _fetchProfile();
+    _news = _anythingNew();
+    context.read<HasanahCubit>().retry();
   }
 
   Future<UserProfile?> _fetchProfile() async {
@@ -109,33 +150,39 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       drawer: const AppDrawer(),
-      body: RefreshIndicator(
-        onRefresh: _refresh,
-        color: AppColors.primary,
-        edgeOffset: MediaQuery.paddingOf(context).top,
-        child: CustomScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          slivers: [
-            SliverToBoxAdapter(
-              child: _HeaderWithContinue(profile: _profile, sessions: _sessions),
-            ),
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.screenPadding, AppSpacing.xl, AppSpacing.screenPadding, AppSpacing.bottomNavClearance),
-              sliver: SliverList.list(children: [
-                _PractiseSection(plan: _plan),
-                const SizedBox(height: AppSpacing.xl),
-                const QaidaHomeCard(),
-                const SizedBox(height: AppSpacing.xl),
-                _ReadSection(lastRead: lastRead),
-                const SizedBox(height: AppSpacing.xl),
-                const _RattilPanel(),
-                const SizedBox(height: AppSpacing.xl),
-                _ProgressGlance(summary: _summary),
-                const _ReflectAyah(),
-              ]),
-            ),
-          ],
+      body: StatusBarShade(
+        // Until the block that overlaps the photograph reaches the clock.
+        headerExtent: _HeaderWithContinue.photo - _HeaderWithContinue._overlap,
+        headerColor: AppColors.photoScrim,
+        darkHeader: true,
+        child: RefreshIndicator(
+          onRefresh: _refresh,
+          color: AppColors.primary,
+          edgeOffset: MediaQuery.paddingOf(context).top,
+          child: CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              SliverToBoxAdapter(
+                child: _HeaderWithContinue(profile: _profile, sessions: _sessions, news: _news, onRetry: _reload),
+              ),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.screenPadding, AppSpacing.xl, AppSpacing.screenPadding, AppSpacing.bottomNavClearance),
+                sliver: SliverList.list(children: [
+                  _PractiseSection(plan: _plan),
+                  const SizedBox(height: AppSpacing.xl),
+                  const QaidaHomeCard(),
+                  const SizedBox(height: AppSpacing.xl),
+                  _ReadSection(lastRead: lastRead),
+                  const SizedBox(height: AppSpacing.xl),
+                  const _RattilPanel(),
+                  const SizedBox(height: AppSpacing.xl),
+                  _ProgressGlance(summary: _summary),
+                  const _ReflectAyah(),
+                ]),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -147,14 +194,19 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
 class _HeaderWithContinue extends StatelessWidget {
   final Future<UserProfile?> profile;
   final Future<List<SessionResult>> sessions;
-  const _HeaderWithContinue({required this.profile, required this.sessions});
+  final Future<bool> news;
+  final VoidCallback onRetry;
+  const _HeaderWithContinue({required this.profile, required this.sessions, required this.news, required this.onRetry});
 
   static const _overlap = 64.0;
+
+  /// The photograph below the status bar.
+  static const photo = 290.0;
 
   @override
   Widget build(BuildContext context) {
     final top = MediaQuery.paddingOf(context).top;
-    final headerHeight = 290.0 + top;
+    final headerHeight = photo + top;
     final scrim = AppColors.photoScrim;
     final now = DateTime.now();
 
@@ -212,10 +264,14 @@ class _HeaderWithContinue extends StatelessWidget {
                       ),
                     ),
                     const Spacer(),
-                    _GlassButton(
-                      icon: Icons.notifications_none_rounded,
-                      label: 'Notifications',
-                      onTap: () => context.push(RoutePaths.notifications),
+                    FutureBuilder<bool>(
+                      future: news,
+                      builder: (context, snap) => _GlassButton(
+                        icon: Icons.notifications_none_rounded,
+                        label: snap.data == true ? 'Notifications, something new' : 'Notifications',
+                        dot: snap.data == true,
+                        onTap: () => context.push(RoutePaths.notifications),
+                      ),
                     ),
                     const SizedBox(width: 4),
                     _AvatarButton(profile: profile),
@@ -229,7 +285,7 @@ class _HeaderWithContinue extends StatelessWidget {
                 child: FutureBuilder<UserProfile?>(
                   future: profile,
                   builder: (context, snap) {
-                    final name = greetingName(snap.data);
+                    final name = greetingName(snap.data, loading: snap.connectionState != ConnectionState.done);
                     return Semantics(
                       header: true,
                       child: Column(
@@ -264,7 +320,7 @@ class _HeaderWithContinue extends StatelessWidget {
         Padding(
           padding: EdgeInsets.fromLTRB(
               AppSpacing.screenPadding, headerHeight - _overlap, AppSpacing.screenPadding, 0),
-          child: _ContinueBlock(sessions: sessions),
+          child: _ContinueBlock(sessions: sessions, onRetry: onRetry),
         ),
       ],
     );
@@ -275,7 +331,10 @@ class _GlassButton extends StatelessWidget {
   final IconData icon;
   final String label;
   final VoidCallback onTap;
-  const _GlassButton({required this.icon, required this.label, required this.onTap});
+
+  /// A gold dot: there is something new behind it.
+  final bool dot;
+  const _GlassButton({required this.icon, required this.label, required this.onTap, this.dot = false});
 
   @override
   Widget build(BuildContext context) {
@@ -288,7 +347,7 @@ class _GlassButton extends StatelessWidget {
         side: BorderSide(color: AppColors.textOnPhoto.withValues(alpha: 0.18)),
         fixedSize: const Size(44, 44),
       ),
-      icon: Icon(icon, size: 22),
+      icon: Badge(isLabelVisible: dot, backgroundColor: AppColors.gold, smallSize: 9, child: Icon(icon, size: 22)),
     );
   }
 }
@@ -302,7 +361,7 @@ class _AvatarButton extends StatelessWidget {
     return FutureBuilder<UserProfile?>(
       future: profile,
       builder: (context, snap) {
-        final name = greetingName(snap.data);
+        final name = greetingName(snap.data, loading: snap.connectionState != ConnectionState.done);
         return Semantics(
           button: true,
           label: 'Your profile',
@@ -335,39 +394,42 @@ class _AvatarButton extends StatelessWidget {
 
 class _ContinueBlock extends StatelessWidget {
   final Future<List<SessionResult>> sessions;
-  const _ContinueBlock({required this.sessions});
+  final VoidCallback onRetry;
+  const _ContinueBlock({required this.sessions, required this.onRetry});
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
-      decoration: BoxDecoration(
-        color: AppColors.raised,
-        borderRadius: AppRadii.lgRadius,
-        border: Border.all(color: AppColors.border),
-        boxShadow: AppShadows.lg,
-      ),
-      child: FutureBuilder<List<SessionResult>>(
-        future: sessions,
-        builder: (context, snap) {
-          final Widget child;
-          if (snap.connectionState != ConnectionState.done) {
-            child = const _ContinueSkeleton();
-          } else if (snap.hasError) {
-            child = const _ContinueFresh(
-              note: 'Your recent recitations could not be loaded. You can still start one.',
+    return GrowingCard(
+      builder: (_) => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+        decoration: BoxDecoration(
+          color: AppColors.raised,
+          borderRadius: AppRadii.lgRadius,
+          border: Border.all(color: AppColors.border),
+          boxShadow: AppShadows.lg,
+        ),
+        child: FutureBuilder<List<SessionResult>>(
+          future: sessions,
+          builder: (context, snap) {
+            final Widget child;
+            // Asking again, what was shown stays until the answer is here.
+            final loading = snap.connectionState != ConnectionState.done && !snap.hasData;
+            if (loading) {
+              child = const _ContinueSkeleton();
+            } else if (snap.hasError) {
+              child = _ContinueFresh(onRetry: onRetry);
+            } else if ((snap.data ?? const []).isEmpty) {
+              child = const _ContinueFresh();
+            } else {
+              child = _ContinueLast(session: snap.data!.first);
+            }
+            return AnimatedSwitcher(
+              duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 220),
+              child: KeyedSubtree(key: ValueKey(loading), child: child),
             );
-          } else if ((snap.data ?? const []).isEmpty) {
-            child = const _ContinueFresh();
-          } else {
-            child = _ContinueLast(session: snap.data!.first);
-          }
-          return AnimatedSwitcher(
-            duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 220),
-            child: KeyedSubtree(key: ValueKey(snap.connectionState == ConnectionState.done), child: child),
-          );
-        },
+          },
+        ),
       ),
     );
   }
@@ -402,13 +464,8 @@ class _ContinueLast extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final surah = _surah(session.surahNumber);
     final from = session.fromAyah;
-    // An end in a later surah is not an ayah of this one.
-    final to = session.toAyahInOwnSurah;
-    final range = from == null
-        ? null
-        : to == null
-            ? 'From ayah $from'
-            : (to == from ? 'Ayah $from' : 'Ayahs $from–$to');
+    final to = session.practiceEnd;
+    final range = session.passageLabel;
     final matched = session.totalWords > 0
         ? '${(session.wordsRecited - session.errors.length).clamp(0, session.wordsRecited)} of ${session.wordsRecited} words matched'
         : null;
@@ -443,7 +500,7 @@ class _ContinueLast extends StatelessWidget {
           children: [
             Expanded(
               child: FilledButton.icon(
-                onPressed: () => context.push(RoutePaths.surahDetailsPath(session.surahNumber, from: from, to: to)),
+                onPressed: () => context.openFromCard(RoutePaths.surahDetailsPath(session.surahNumber, from: from, to: to)),
                 icon: const Icon(Icons.mic_rounded, size: 20),
                 label: const Text('Recite again'),
               ),
@@ -451,7 +508,7 @@ class _ContinueLast extends StatelessWidget {
             if (session.errors.isNotEmpty) ...[
               const SizedBox(width: 10),
               OutlinedButton(
-                onPressed: () => context.push(RoutePaths.detailedFeedbackPath(session.id)),
+                onPressed: () => context.openFromCard(RoutePaths.detailedFeedbackPath(session.id)),
                 child: Text('Review ${session.errors.length}'),
               ),
             ],
@@ -463,8 +520,10 @@ class _ContinueLast extends StatelessWidget {
 }
 
 class _ContinueFresh extends StatelessWidget {
-  final String? note;
-  const _ContinueFresh({this.note});
+  /// Given when the history could not be loaded. Whether this is their first
+  /// recitation is then not known, and it is not said to be.
+  final VoidCallback? onRetry;
+  const _ContinueFresh({this.onRetry});
 
   @override
   Widget build(BuildContext context) {
@@ -472,7 +531,7 @@ class _ContinueFresh extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Begin your first recitation', style: textTheme.labelMedium?.copyWith(color: AppColors.goldInk)),
+        Text(onRetry == null ? 'Begin your first recitation' : 'Start a recitation', style: textTheme.labelMedium?.copyWith(color: AppColors.goldInk)),
         const SizedBox(height: 6),
         Row(
           children: [
@@ -484,14 +543,22 @@ class _ContinueFresh extends StatelessWidget {
         ),
         const SizedBox(height: 4),
         Text(
-          note ?? 'Recite and watch each word fill in as it is heard. When you stop, you see what to review.',
+          onRetry == null
+              ? 'Recite and watch each word fill in as it is heard. When you stop, you see what to review.'
+              : 'Your recent recitations could not be loaded. You can still start one.',
           style: textTheme.bodySmall?.copyWith(color: AppColors.textSecondary),
         ),
+        if (onRetry != null)
+          TextButton(
+            onPressed: onRetry,
+            style: TextButton.styleFrom(padding: EdgeInsets.zero),
+            child: const Text('Try again'),
+          ),
         const SizedBox(height: 18),
         SizedBox(
           width: double.infinity,
           child: FilledButton.icon(
-            onPressed: () => context.push(RoutePaths.surahDetailsPath(1)),
+            onPressed: () => context.openFromCard(RoutePaths.surahDetailsPath(1)),
             icon: const Icon(Icons.mic_rounded, size: 20),
             label: const Text('Start reciting'),
           ),
@@ -518,7 +585,7 @@ class _PractiseSection extends StatelessWidget {
         final items = (snap.data ?? const <PracticePlanItem>[])
             .where((i) => (i.errorCount ?? 0) > 0 && i.rule.isNotEmpty)
             .toList();
-        if (snap.connectionState != ConnectionState.done || items.isEmpty) return const SizedBox.shrink();
+        if (items.isEmpty) return const SizedBox.shrink();
         final item = items.first;
         final rule = tajweedErrorTypeFromId(item.rule);
         final example = item.examples.where((e) => e.surahNumber != null && e.ayahNumber != null).firstOrNull;
@@ -535,69 +602,71 @@ class _PractiseSection extends StatelessWidget {
               onActionTap: () => context.push(RoutePaths.practicePlan),
             ),
             const SizedBox(height: AppSpacing.md),
-            Material(
-              color: Colors.transparent,
-              child: InkWell(
-                borderRadius: AppRadii.lgRadius,
-                onTap: example == null
-                    ? () => context.push(RoutePaths.practicePlan)
-                    : () => context.push(RoutePaths.surahDetailsPath(example.surahNumber!,
-                        from: example.ayahNumber, to: example.ayahNumber, ayah: example.ayahNumber)),
-                child: Ink(
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    color: AppColors.surface,
-                    borderRadius: AppRadii.lgRadius,
-                    border: Border.all(color: AppColors.border),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                if (rule != null) ...[
-                                  RuleShapeSwatch(rule: rule),
-                                  const SizedBox(width: 10),
+            GrowingCard(
+              builder: (context) => Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  borderRadius: AppRadii.lgRadius,
+                  onTap: example == null
+                      ? () => context.openFromCard(RoutePaths.practicePlan)
+                      : () => context.openFromCard(RoutePaths.surahDetailsPath(example.surahNumber!,
+                          from: example.ayahNumber, to: example.ayahNumber, ayah: example.ayahNumber)),
+                  child: Ink(
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: AppRadii.lgRadius,
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  if (rule != null) ...[
+                                    RuleShapeSwatch(rule: rule),
+                                    const SizedBox(width: 10),
+                                  ],
+                                  Flexible(
+                                    child: Text(rule?.label ?? item.tajweedRule,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: textTheme.titleMedium?.copyWith(color: color)),
+                                  ),
                                 ],
-                                Flexible(
-                                  child: Text(rule?.label ?? item.tajweedRule,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: textTheme.titleMedium?.copyWith(color: color)),
-                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                  'Flagged on ${item.errorCount} word${item.errorCount == 1 ? '' : 's'} in your recent recitations',
+                                  maxLines: 3,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: textTheme.bodySmall?.copyWith(color: AppColors.textSecondary)),
+                              if (example != null) ...[
+                                const SizedBox(height: 10),
+                                Text('Practise it in ${_surah(example.surahNumber!)?.nameEnglish ?? 'Surah ${example.surahNumber}'} ${example.surahNumber}:${example.ayahNumber}',
+                                    style: textTheme.labelMedium?.copyWith(color: AppColors.primaryDark)),
                               ],
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                                'Flagged on ${item.errorCount} word${item.errorCount == 1 ? '' : 's'} in your recent recitations',
-                                maxLines: 3,
-                                overflow: TextOverflow.ellipsis,
-                                style: textTheme.bodySmall?.copyWith(color: AppColors.textSecondary)),
-                            if (example != null) ...[
-                              const SizedBox(height: 10),
-                              Text('Practise it in ${_surah(example.surahNumber!)?.nameEnglish ?? 'Surah ${example.surahNumber}'} ${example.surahNumber}:${example.ayahNumber}',
-                                  style: textTheme.labelMedium?.copyWith(color: AppColors.primaryDark)),
                             ],
-                          ],
-                        ),
-                      ),
-                      if (example != null) ...[
-                        const SizedBox(width: 14),
-                        Text(
-                          example.word,
-                          textDirection: TextDirection.rtl,
-                          style: AppTypography.quran(fontSize: 30, color: color, height: 1.7).copyWith(
-                            decoration: rule == null ? null : TajweedRuleStyle.decoration(rule),
-                            decorationStyle: rule == null ? null : TajweedRuleStyle.decorationStyle(rule),
-                            decorationColor: color,
-                            decorationThickness: 2,
                           ),
                         ),
+                        if (example != null) ...[
+                          const SizedBox(width: 14),
+                          Text(
+                            mushaf(example.word),
+                            textDirection: TextDirection.rtl,
+                            style: AppTypography.quran(fontSize: 30, color: color, height: 1.7).copyWith(
+                              decoration: rule == null ? null : TajweedRuleStyle.decoration(rule),
+                              decorationStyle: rule == null ? null : TajweedRuleStyle.decorationStyle(rule),
+                              decorationColor: color,
+                              decorationThickness: 2,
+                            ),
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -744,8 +813,10 @@ class _RattilPanel extends StatelessWidget {
                               children: [
                                 Icon(Icons.graphic_eq_rounded, size: 18, color: AppColors.gold),
                                 const SizedBox(width: 6),
-                                Text('Open Rattil',
-                                    style: textTheme.labelLarge?.copyWith(color: AppColors.textOnBrandCard)),
+                                Flexible(
+                                  child: Text('Open Rattil',
+                                      style: textTheme.labelLarge?.copyWith(color: AppColors.textOnBrandCard)),
+                                ),
                               ],
                             ),
                           ],
@@ -807,8 +878,9 @@ class _ProgressGlance extends StatelessWidget {
                       Expanded(child: _Stat(value: '${s.totalSessions}', label: s.totalSessions == 1 ? 'session' : 'sessions')),
                       VerticalDivider(color: AppColors.divider, width: 1),
                       Expanded(
-                        child: BlocBuilder<HasanahCubit, int>(
-                          builder: (context, h) => _Stat(value: formatWithCommas(h), label: 'hasanah', gold: true),
+                        child: BlocBuilder<HasanahCubit, int?>(
+                          builder: (context, h) =>
+                              _Stat(value: h == null ? '–' : formatWithCommas(h), label: 'hasanah', gold: true),
                         ),
                       ),
                     ],
@@ -896,7 +968,7 @@ class _ReflectAyahState extends State<_ReflectAyah> {
                 Text('An ayah to reflect on', style: textTheme.labelMedium?.copyWith(color: AppColors.goldInk)),
                 const SizedBox(height: 10),
                 Text(
-                  ayah.arabicText,
+                  mushaf(ayah.arabicText),
                   textAlign: TextAlign.center,
                   textDirection: TextDirection.rtl,
                   style: AppTypography.quran(fontSize: 25, height: 2.0),

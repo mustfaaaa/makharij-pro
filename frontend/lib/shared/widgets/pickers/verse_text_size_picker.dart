@@ -6,6 +6,7 @@ import '../../../theme/app_radii.dart';
 import '../../../theme/app_colors.dart';
 import '../../../theme/app_spacing.dart';
 import '../../../theme/app_typography.dart';
+import '../../ui/mushaf_text.dart';
 import '../feedback/app_bottom_sheet.dart';
 
 class VerseTextSizePicker {
@@ -56,7 +57,7 @@ class _SizeOption extends StatelessWidget {
             ),
             const SizedBox(width: AppSpacing.md),
             Expanded(child: Text(size.label, style: Theme.of(context).textTheme.bodyLarge)),
-            Text('بِسْمِ اللَّهِ',
+            Text(mushaf('بِسْمِ اللَّهِ'),
                 textDirection: TextDirection.rtl,
                 style: AppTypography.quran(fontSize: 18 * size.scale, color: AppColors.textSecondary, height: 1.6)),
           ],

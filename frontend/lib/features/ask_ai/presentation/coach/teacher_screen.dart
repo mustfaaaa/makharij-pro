@@ -10,8 +10,10 @@ import '../../../../models/tajweed_error.dart';
 import '../../../../routes/route_names.dart';
 import '../../../../services/coach_service.dart';
 import '../../../../services/service_locator.dart';
+import '../../../../shared/ui/mushaf_text.dart';
 import '../../../../shared/widgets/buttons/outlined_app_button.dart';
 import '../../../../shared/widgets/buttons/primary_button.dart';
+import '../../../../shared/widgets/loading/shimmer_placeholder.dart';
 import '../../../../shared/widgets/states/error_state_widget.dart';
 import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_spacing.dart';
@@ -94,7 +96,7 @@ class _TeacherScreenState extends State<TeacherScreen> {
       body: _failure != null
           ? ErrorStateWidget(title: 'The lesson could not be opened', message: _failure!, onRetry: _load)
           : lesson == null
-              ? const Center(child: CircularProgressIndicator())
+              ? const ShimmerCoachPage()
               : PractisePages(
                   key: ObjectKey(lesson),
                   steps: [
@@ -141,7 +143,7 @@ class _TeacherScreenState extends State<TeacherScreen> {
                 ),
                 const SizedBox(width: 12),
                 Expanded(child: Text('${surahName(w.surah)} ${w.surah}:${w.ayah}', style: textTheme.bodyMedium)),
-                Text(w.word, textDirection: TextDirection.rtl, style: AppTypography.quran(fontSize: 24, height: 1.7)),
+                Text(mushaf(w.word), textDirection: TextDirection.rtl, style: AppTypography.quran(fontSize: 24, height: 1.7)),
               ],
             ),
           ),

@@ -4,6 +4,35 @@ import 'dart:typed_data';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:record/record.dart';
 
+/// One thing sounds at a time, and nothing while the microphone listens: two
+/// clips over each other cannot be made out, and a Qari still playing as a take
+/// begins is recorded with it.
+class OneSound {
+  OneSound._();
+
+  static Object? _owner;
+  static Future<void> Function()? _stop;
+
+  /// [owner] is about to be heard: whatever else is, stops. [stop] ends [owner].
+  static Future<void> begin(Object owner, Future<void> Function() stop) async {
+    final before = identical(_owner, owner) ? null : _stop;
+    _owner = owner;
+    _stop = stop;
+    await before?.call();
+  }
+
+  static Future<void> silence() async {
+    final stop = _stop;
+    _owner = _stop = null;
+    await stop?.call();
+  }
+
+  /// [owner] is no longer there to be stopped.
+  static void forget(Object owner) {
+    if (identical(_owner, owner)) _owner = _stop = null;
+  }
+}
+
 /// One short recording at a time, kept in memory: 16 kHz mono PCM16, which is
 /// what the server's models hear.
 class VoiceTake {
@@ -13,17 +42,33 @@ class VoiceTake {
   final BytesBuilder _pcm = BytesBuilder(copy: false);
   StreamSubscription<Uint8List>? _subscription;
   Timer? _limit;
+  bool _gone = false;
 
   /// Starts listening; false when the microphone is not allowed. After [limit]
   /// it calls [onLimit], so a take left running does not go on for minutes.
-  Future<bool> start({required Duration limit, required void Function() onLimit}) async {
+  /// What was playing is stopped first. [onSound] is given each piece as it
+  /// comes, for a page that shows how loud it is.
+  Future<bool> start({
+    required Duration limit,
+    required void Function() onLimit,
+    void Function(Uint8List chunk)? onSound,
+  }) async {
+    await OneSound.silence();
     final recorder = _recorder ??= AudioRecorder();
-    if (!await recorder.hasPermission()) return false;
+    if (!await recorder.hasPermission() || _gone) return false;
     _pcm.clear();
     final stream = await recorder.startStream(
       const RecordConfig(encoder: AudioEncoder.pcm16bits, sampleRate: sampleRate, numChannels: 1),
     );
-    _subscription = stream.listen(_pcm.add);
+    if (_gone) {
+      // The page closed while the microphone was opening.
+      await recorder.dispose();
+      return false;
+    }
+    _subscription = stream.listen((chunk) {
+      _pcm.add(chunk);
+      onSound?.call(chunk);
+    });
     _limit = Timer(limit, onLimit);
     return true;
   }
@@ -38,6 +83,7 @@ class VoiceTake {
   }
 
   Future<void> dispose() async {
+    _gone = true;
     _limit?.cancel();
     await _subscription?.cancel();
     await _recorder?.dispose();
@@ -74,13 +120,17 @@ class ClipPlayer {
     await stop();
     _rate = rate;
     final ended = _ended = Completer<void>();
+    await OneSound.begin(this, stop);
     final done = player.onPlayerComplete.listen((_) => _finish(ended));
     final places = player.onPositionChanged.listen(_at);
     try {
       await player.setPlaybackRate(rate);
+      if (ended.isCompleted) return;                 // stopped before it began
       await player.play(BytesSource(clip));
+      if (ended.isCompleted && _ended == null) await player.stop();
       await ended.future;
     } finally {
+      _finish(ended);                                // also when it could not be played
       await done.cancel();
       await places.cancel();
     }
@@ -103,6 +153,7 @@ class ClipPlayer {
   }
 
   Future<void> dispose() async {
+    OneSound.forget(this);
     await stop();
     await _player?.dispose();
   }

@@ -49,6 +49,7 @@ class RattilRequestParser {
     final letters = lettersAskedAbout(text);
     if (letters.isNotEmpty) return RattilRequest(letters: letters);
     final tokens = _latinTokens(text);
+    final notWanted = _notWanted.hasMatch(' ${_fold(text)} ');
     final qariMatch = _matchQari(text, tokens);
     final ruleHit = _matchRule(text, tokens);
     // Words spent on a reciter or a rule are never read as a surah's name.
@@ -101,6 +102,16 @@ class RattilRequestParser {
       }
     }
 
+    // "Don't play Al-Fatihah" is not a request for it.
+    if (surah != null && notWanted && commands.contains(RattilCommand.pause)) {
+      return const RattilRequest(courtesy: 'All right, I will not play it.');
+    }
+    // "What does Surah Kahf teach", "Fajr ki namaz ka waqt": it names a surah and
+    // asks for something else.
+    if (surah != null && ruleHit == null && _asksOtherThanToHear(text, surah, usedByQari, named: passageName != null)) {
+      return RattilRequest(surah: surah, qari: qariMatch?.qari, question: true);
+    }
+
     String? problem;
     if (surah != null && span != null) {
       problem = span.problemFor(surah);
@@ -136,9 +147,49 @@ class RattilRequestParser {
       passage: passageName,
       problem: problem,
       commands: commands,
+      times: _times(text),
       commandOnly: commands.isNotEmpty && _isCommandOnly(text),
     );
   }
+
+  /// Whether a message that names [surah] is about it, or about something of the
+  /// same name, and not a request to hear it. [named]: by a passage's own name
+  /// ("Ayat al-Kursi"), whose words are not the surah's.
+  bool _asksOtherThanToHear(String text, Surah surah, Set<int> usedByQari, {required bool named}) {
+    final folded = ' ${_fold(text)} ';
+    if (RegExp(r'\b(?:play|playing|recite|recited|recites|reciting|recitation|listen|hear|sunao|sunaye|sunaen|sunna|'
+            r'suna|sunaiye|sunado|suno|chalao|chala|lagao|laga|tilawat|qirat|parho|parhao|loop|repeat)\b')
+        .hasMatch(folded)) {
+      return false;
+    }
+    final asks = text.contains('?') || text.contains('؟') || _questionWords.hasMatch(folded);
+    if (named) return asks;
+    final name = _SurahKeys.of(surah);
+    final meaning = ' ${name.meaning} '.split(' ').toSet();
+    final tokens = _latinTokens(text);
+    bool ofTheName(int i) {
+      for (var from = i < 2 ? 0 : i - 2; from <= i; from++) {
+        for (var to = i + 1; to <= tokens.length && to <= from + 3; to++) {
+          for (final key in _keys(tokens.sublist(from, to).join())) {
+            if (name.latin.any((l) => _distance(key, l) <= _tolerance(l, key))) return true;
+          }
+        }
+      }
+      return meaning.contains(tokens[i]);
+    }
+
+    var others = 0;
+    for (var i = 0; i < tokens.length; i++) {
+      final t = tokens[i];
+      if (usedByQari.contains(i) || _stopwords.contains(t) || _articles.contains(t) || ofTheName(i)) continue;
+      others++;
+    }
+    return asks ? others > 0 || RegExp(r'\b(?:meaning|means|mean|matlab|explain|about|why|kyun|kyu|kiun|teach)\b').hasMatch(folded) : others > 1;
+  }
+
+  static final _questionWords = RegExp(r'\b(?:what|whats|why|when|which|who|whom|whose|where|how|does|did|explain|meaning|means|'
+      r'mean|define|tell|about|kya|kia|kyun|kyu|kiun|kab|kaun|kon|konsi|kaunsi|kahan|kitni|kitne|kitna|kaise|kese|matlab|'
+      r'batao|bataen|bataye|samjhao|samjhaen|virtue|virtues|benefit|benefits|fazilat|tafsir|tafseer|revealed)\b');
 
   /// Turns a parsed request into what Rattil should do: play something, or say
   /// why it can't. Never silently swaps the reciter someone asked for.
@@ -172,14 +223,17 @@ class RattilRequestParser {
     // Something for the player, not a new recitation: "repeat", "slower".
     // Only when that is all the message says -- see [_isCommandOnly].
     if (surah == null && request.commands.isNotEmpty && request.commandOnly) {
-      return RattilReply.control(request.commands);
+      return RattilReply.control(request.commands, times: request.times);
+    }
+    if (surah != null && request.question) {
+      return RattilReply.unread('I can recite ${surah.nameEnglish} for you, but I could not answer that. '
+          'To hear it, send "${surah.nameEnglish}".');
     }
     if (surah == null) {
       // Nothing here the rules could read. The screen hands exactly these to
       // Rattil's assistant, and shows this text only if it is unavailable.
-      return RattilReply.unread(
-          "I couldn't find a surah in that. Try a name like \"Al-Kahf\" or \"Yaseen\", "
-          'or a number like "surah 112".');
+      return RattilReply.unread('I could not read that one. I can recite a surah or ayat ("Al-Kahf", "surah 112"), '
+          'and explain a Tajweed rule or a letter ("what is ghunnah?").');
     }
     if (request.unknownReciter != null) {
       return RattilReply.say(
@@ -194,6 +248,7 @@ class RattilRequestParser {
         ayahEnd: request.ayahEnd,
         passage: request.passage,
         note: note,
+        times: request.times,
         commands: startWith);
     // What to call this request in a suggestion. It must read back as the same
     // request, so it is written the way the parser reads it.
@@ -392,6 +447,8 @@ class RattilRequestParser {
   /// surah in that".
   static String? _courtesy(String text) {
     final t = _fold(text);
+    // "Hello, which surah ...?" is the question.
+    if (text.contains('?') || text.contains('؟') || _questionWords.hasMatch(' $t ')) return null;
     if (RegExp(r'\b(?:thanks|thank you|thankyou|shukriya|shukria|jazakallah|jazak allah|jazakallahu)\b')
         .hasMatch(t)) {
       return "You're welcome. Ask for another surah or ayat whenever you like.";
@@ -423,26 +480,55 @@ class RattilRequestParser {
       r'stop|pause|ruko|ruk jao|ruk|band karo|band kro|bas karo|bas|'
       r'play|resume|start|chalao|shuru karo|shuru';
 
+  /// "don't play", "chalao mat": the word after it (or before "mat") is what is
+  /// not wanted.
+  static final _notWanted = RegExp(r'\b(?:dont|do not|don t|never|mat|na|nahi|nahin|nai)\s+(' '$_commandPhrases' r')\b'
+      r'|\b(chalao|chalana|shuru karo|repeat karo|repeat|loop|ruko|dobara)\s+(?:mat|na|nahi|nahin|nai)\b');
+
+  /// "3 times", "do baar", "twice"; null for once, or when nothing is said.
+  static int? _times(String text) {
+    final t = _lowerKeep(text);
+    if (RegExp(r'\btwice\b').hasMatch(t)) return 2;
+    if (RegExp(r'\bthrice\b').hasMatch(t)) return 3;
+    final m = RegExp(r'\b(\d{1,3}|' + _numberWords + r')\s*' + _timesWord).firstMatch(t);
+    final n = m == null ? 1 : _number(m.group(1)!);
+    return n > 1 ? n : null;
+  }
+
   /// Whether the message is a command and nothing more. "Which surah should I
   /// learn next" contains "next" and is a question, not an instruction to skip
   /// an ayah: once command words, stopwords and articles are taken out, a
   /// command leaves at most one word behind ("go back", "thoda aahista").
   static bool _isCommandOnly(String text) {
-    final rest = ' ${_fold(text)} '.replaceAll(RegExp(r'\b(?:' + _commandPhrases + r')\b'), ' ');
+    final rest = ' ${_fold(text)} '
+        .replaceAll(_notWanted, ' ')
+        .replaceAll(RegExp(r'\b(?:twice|thrice|(?:\d{1,3}|' + _numberWords + r')\s*' + _timesWord + r')'), ' ')
+        .replaceAll(RegExp(r'\b(?:' + _commandPhrases + r')\b'), ' ');
     final left = _latinTokens(rest).where((t) => !_stopwords.contains(t) && !_articles.contains(t));
     return left.length <= 1;
   }
 
   /// The player commands in a message, in English and in Roman Urdu.
   static Set<RattilCommand> _matchCommands(String text) {
-    final t = ' ${_fold(text)} ';
+    final found = <RattilCommand>{};
+    final t = ' ${_fold(text)} '.replaceAllMapped(_notWanted, (m) {
+      final unwanted = (m[1] ?? m[2])!;
+      found.add(RegExp(r'^(?:play|resume|start|chala|shuru)').hasMatch(unwanted)
+          ? RattilCommand.pause
+          : RegExp(r'^(?:stop|pause|ruk|band|bas)').hasMatch(unwanted)
+              ? RattilCommand.resume
+              : RattilCommand.once);
+      return ' ';
+    });
+    if (found.isNotEmpty) return found;
     bool has(String pattern) => RegExp(r'\b(?:' + pattern + r')\b').hasMatch(t);
 
-    final found = <RattilCommand>{};
     // Checked before "repeat", so "on repeat" means keep going, not once more.
     if (has(r'loop|on repeat|keep repeating|bar bar|baar baar|barbar|baarbaar')) {
       found.add(RattilCommand.loop);
     } else if (has(r'repeat|again|replay|once more|one more time|phir se|phirse|dobara|dubara|dubaara')) {
+      found.add(RattilCommand.replay);
+    } else if (_times(text) != null) {
       found.add(RattilCommand.replay);
     }
     if (has(r'continue|play on|keep playing|play all|play through|aage chalao|chalte raho|chalta rahe')) {
@@ -502,7 +588,7 @@ class RattilRequestParser {
     var lower = _lowerKeep(text);
     if (consumed != null) lower = lower.replaceFirst(consumed, ' ');
     // "3 times", "2 baar": how often, not which ayah.
-    lower = lower.replaceAll(RegExp(r'\b\d{1,3}\s*(?:times|x|baar|bar|dafa|dafaa|martaba)\b'), ' ');
+    lower = lower.replaceAll(RegExp(r'\b(?:\d{1,3}|' + _numberWords + r')\s*' + _timesWord), ' ');
     const n = r'(\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|'
         r'ek|do|teen|char|chaar|paanch|panch|chay|chhe|saat|aath|nau|das)';
     const upTo = r'(?:-|–|to|se|till|until|through|tak)';
@@ -603,6 +689,43 @@ class RattilRequestParser {
   }
 }
 
+/// The surahs that [query] could mean, by name in any of its spellings, by
+/// meaning, in Arabic or by number.
+///
+/// The Quran tab looked for the letters exactly as typed: "al baqarah" and
+/// "yasin" found nothing, because the names are written "Al-Baqarah", "Ya-Sin".
+List<Surah> searchSurahs(List<Surah> surahs, String query) {
+  final typed = query.trim().replaceAllMapped(RegExp('[٠-٩۰-۹]'), (m) => '${m[0]!.codeUnitAt(0) & 0xf}');
+  if (typed.isEmpty) return surahs;
+  final number = int.tryParse(typed);
+  if (number != null) return surahs.where((s) => s.number == number).toList();
+
+  final arabic = _arabicWords(typed).join(' ');
+  if (arabic.isNotEmpty) {
+    return surahs.where((s) => _arabicWords(s.nameArabic).join(' ').contains(arabic)).toList();
+  }
+  final words = _latinTokens(typed)..removeWhere((w) => w == 'surah' || w == 'sura' || w == 'surat');
+  if (words.isEmpty) return const [];
+  final plain = words.join();
+  final name = words.length > 1 && _articles.contains(words.first) ? words.skip(1).join() : plain;
+  final keys = _keys(name);
+  final meaning = words.join(' ').replaceFirst(RegExp(r'^the '), '');
+  final all = [for (final s in surahs) _SurahKeys.of(s)];
+  final found = [
+    for (final k in all)
+      if (_latinTokens(k.surah.nameEnglish).join().contains(plain) ||
+          keys.any((key) => key.length > 1 && k.latin.any((l) => l.startsWith(key))) ||
+          k.meaning.contains(meaning))
+        k.surah,
+  ];
+  if (found.isNotEmpty) return found;
+  // Nothing by its letters: the nearest spelling ("rehman").
+  return [
+    for (final k in all)
+      if (keys.any((key) => k.latin.any((l) => _distance(key, l) <= _tolerance(key, l)))) k.surah,
+  ];
+}
+
 /// A parsed message.
 class RattilRequest {
   final Surah? surah;
@@ -627,6 +750,12 @@ class RattilRequest {
   /// Instructions for the player in the message: on their own ("slower"),
   /// or shaping a new recitation ("Ayat al-Kursi on loop").
   final Set<RattilCommand> commands;
+
+  /// How often to play it, when that is said: "3 times".
+  final int? times;
+
+  /// It names a surah but asks something else than to hear it.
+  final bool question;
 
   /// A Tajweed rule the message asks about, from the library.
   final TajweedRule? rule;
@@ -654,6 +783,8 @@ class RattilRequest {
     this.passage,
     this.problem,
     this.commands = const {},
+    this.times,
+    this.question = false,
     this.rule,
     this.unknownRule,
     this.courtesy,
@@ -671,6 +802,7 @@ class RattilRequest {
         passage: passage,
         problem: problem,
         commands: commands,
+        times: times,
       );
 
   /// Whether this is something that could be played again by another reciter.
@@ -693,6 +825,9 @@ enum RattilCommand {
   normalSpeed,
   pause,
   resume,
+
+  /// No more repeating.
+  once,
 }
 
 /// Commands that can shape a recitation as it starts, rather than act on one
@@ -716,6 +851,9 @@ class RattilReply {
   /// to the one already playing.
   final Set<RattilCommand> commands;
 
+  /// How often it is to be heard, when that was asked for.
+  final int? times;
+
   /// The rule being explained, so the screen can open it in the library.
   final TajweedRule? rule;
 
@@ -727,7 +865,7 @@ class RattilReply {
   final bool unread;
 
   const RattilReply.play(Qari this.qari, Surah this.surah,
-      {this.ayahStart, this.ayahEnd, this.passage, this.note, this.commands = const {}})
+      {this.ayahStart, this.ayahEnd, this.passage, this.note, this.times, this.commands = const {}})
       : message = null,
         rule = null,
         letters = const [],
@@ -739,6 +877,7 @@ class RattilReply {
         ayahEnd = null,
         passage = null,
         note = null,
+        times = null,
         commands = const {},
         rule = null,
         letters = const [],
@@ -750,11 +889,12 @@ class RattilReply {
         ayahEnd = null,
         passage = null,
         note = null,
+        times = null,
         commands = const {},
         rule = null,
         letters = const [],
         unread = true;
-  const RattilReply.control(this.commands)
+  const RattilReply.control(this.commands, {this.times})
       : qari = null,
         surah = null,
         ayahStart = null,
@@ -772,6 +912,7 @@ class RattilReply {
         ayahEnd = null,
         passage = null,
         note = null,
+        times = null,
         commands = const {},
         rule = null,
         unread = false;
@@ -782,6 +923,7 @@ class RattilReply {
         ayahEnd = null,
         passage = null,
         note = null,
+        times = null,
         commands = const {},
         letters = const [],
         unread = false;
@@ -939,6 +1081,13 @@ String _lowerKeep(String s) => s
     .toLowerCase()
     .replaceAll(RegExp("[’‘'`ʿʾ]"), '')
     .replaceAll(RegExp(r'\s+'), ' ');
+
+/// Numbers as they are said, for [_number].
+const _numberWords = r'one|two|three|four|five|six|seven|eight|nine|ten|'
+    r'ek|do|teen|char|chaar|paanch|panch|chay|chhe|saat|aath|nau|das';
+
+/// "3 times", "3x", "teen baar".
+const _timesWord = r'(?:times|time|x|baar|bar|dafa|dafaa|martaba)\b';
 
 /// "255" or "1-10": the form the parser itself reads back.
 String _spanText(int a, int b, {String dash = '-'}) => a == b ? '$a' : '$a$dash$b';

@@ -31,13 +31,49 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late TranslationMode _translation = Services.prefs.translationMode;
   late bool _transliteration = Services.prefs.showTransliteration;
   List<Qari> _qaris = const [];
+  Future<void>? _loadingQaris;
 
   @override
   void initState() {
     super.initState();
-    Services.rattil.getQaris().then((q) {
-      if (mounted) setState(() => _qaris = q);
-    }).catchError((_) {});
+    _loadQaris();
+  }
+
+  /// The reciters, asked for again when they did not come the last time.
+  Future<void> _loadQaris() => _loadingQaris ??= () async {
+        try {
+          final qaris = await Services.rattil.getQaris();
+          if (mounted) setState(() => _qaris = qaris);
+        } catch (_) {
+          // Told when the row is tapped.
+        } finally {
+          _loadingQaris = null;
+        }
+      }();
+
+  Future<void> _chooseQari() async {
+    if (_qaris.isEmpty) {
+      final loading = _loadQaris();
+      AppSnackbar.show(context, 'Loading the reciters.');
+      await loading;
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      if (_qaris.isEmpty) {
+        AppSnackbar.show(context, 'Reciters could not be loaded. Check your connection.', isError: true);
+        return;
+      }
+    }
+    final picked = await _choose<String>(
+      title: 'Reciter in the reader',
+      current: _qaris.where((q) => q.qariId == Services.prefs.preferredQariId).firstOrNull?.qariId ?? '',
+      options: [
+        for (final q in _qaris)
+          (q.qariId, q.nameEnglish, q.availableSurahs.length >= 114 ? 'Whole Quran' : '${q.availableSurahs.length} surahs'),
+      ],
+    );
+    if (picked == null || picked.isEmpty) return;
+    await Services.prefs.setPreferredQariId(picked);
+    if (mounted) setState(() {});
   }
 
   static String _themeLabel(ThemeMode mode) => switch (mode) {
@@ -247,28 +283,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
             title: 'Reciter in the reader',
             subtitle: preferred?.nameEnglish ?? 'The reciter with the most surahs',
             showDivider: false,
-            onTap: _qaris.isEmpty
-                ? () => AppSnackbar.show(context, 'Reciters could not be loaded. Check your connection.', isError: true)
-                : () async {
-                    final picked = await _choose<String>(
-                      title: 'Reciter in the reader',
-                      current: preferred?.qariId ?? '',
-                      options: [
-                        for (final q in _qaris)
-                          (q.qariId, q.nameEnglish, q.availableSurahs.length >= 114 ? 'Whole Quran' : '${q.availableSurahs.length} surahs'),
-                      ],
-                    );
-                    if (picked == null || picked.isEmpty) return;
-                    await Services.prefs.setPreferredQariId(picked);
-                    setState(() {});
-                  },
+            onTap: _chooseQari,
           ),
           const SizedBox(height: AppSpacing.lg),
           const SectionHeader(title: 'Notifications'),
           ListRow(
             icon: Icons.notifications_none_rounded,
             title: 'Notifications',
-            subtitle: 'Milestones and updates in the app',
+            subtitle: _notifications ? 'Milestones and updates, and a dot on the bell when there is a new one' : 'Off',
             showDivider: false,
             trailing: Switch.adaptive(
               value: _notifications,

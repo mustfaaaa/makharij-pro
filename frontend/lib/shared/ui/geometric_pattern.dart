@@ -47,6 +47,9 @@ class _LatticePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    // The lattice is drawn in whole cells, so its last row and column run over
+    // the edge.
+    canvas.clipRect(Offset.zero & size);
     final paint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke

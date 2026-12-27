@@ -12,7 +12,7 @@ import random
 from collections import Counter
 from datetime import datetime, timezone
 
-from . import tajweed_diff, verdict_policy
+from . import firestore_service, tajweed_diff, verdict_policy
 from .letter_evidence import CONSONANTS
 
 WORDS_IN_A_LESSON = 5
@@ -55,17 +55,24 @@ def _when(session: dict) -> datetime:
 def flagged(sessions: list[dict], put_right: dict[str, datetime]) -> list[dict]:
     """Each word flagged in `sessions` (newest first) and not put right since,
     the ones that went wrong most often first. The same word at two places in the
-    Quran is one word here."""
+    Quran is one word here, and so is put right at both by saying it at one."""
     words: dict[str, dict] = {}
-    for session in sessions[:HISTORY]:
+    sessions = sessions[:HISTORY]
+    said_right: dict[str, datetime] = {}
+    for session in sessions:
+        for m in session.get("mistakes", []):
+            at = put_right.get(key(m.get("surahNumber", session.get("surahNumber")), m.get("ayahNumber"), m.get("wordIndex")))
+            if at and m.get("word"):
+                said_right[m["word"]] = max(at, said_right.get(m["word"], at))
+    for session in sessions:
         records = {(w.get("surahNumber", session.get("surahNumber")), w.get("ayahNumber"), w.get("wordIndex")): w
                    for w in session.get("words", [])}
-        for m in session.get("mistakes", []):
-            place = (m.get("surahNumber", session.get("surahNumber")), m.get("ayahNumber"), m.get("wordIndex"))
+        for m in firestore_service.mistakes_of(session):
+            place = (m["surahNumber"], m.get("ayahNumber"), m.get("wordIndex"))
             rule = m.get("errorType") or tajweed_diff.MAKHRAJ
             if None in place or not m.get("word") or rule == tajweed_diff.SKIPPED:
                 continue
-            if key(*place) in put_right and put_right[key(*place)] >= _when(session):
+            if m["word"] in said_right and said_right[m["word"]] >= _when(session):
                 continue
             sure = m.get("reviewStatus", verdict_policy.CONFIRMED_ERROR) == verdict_policy.CONFIRMED_ERROR
             entry = words.get(m["word"])

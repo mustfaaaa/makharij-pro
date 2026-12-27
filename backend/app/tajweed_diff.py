@@ -423,8 +423,8 @@ def classify(display_word: str, expected: str, predicted: str, *,
                 findings.append(Finding(
                     IDGHAM if merged else GHUNNAH,
                     _not_merged(display_word, e_ch) if merged else
-                    f"The nasal hum (ghunnah) on “{e_ch}” in “{display_word}” sounded shorter "
-                    f"than the two counts expected — listen back.",
+                    f"The nasal hum (ghunnah) on “{e_ch}” in “{display_word}” sounded "
+                    f"{'longer' if p_n > e_n else 'shorter'} than the two counts expected — listen back.",
                     needs_duration_confirmation=not confirmed_by_count,
                 ))
         elif kind == SHADDAH and p_n < e_n and not (e_n >= 3 and p_n >= 2):

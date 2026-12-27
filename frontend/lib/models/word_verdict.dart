@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'tajweed_error.dart';
 
 /// Real, evidence-based per-word result from POST /api/v1/sessions/analyze_word_level
@@ -18,6 +20,10 @@ class WordVerdict {
   final String word;
   final double startSec;
   final double endSec;
+
+  /// The recording [startSec] and [endSec] are in, once the word has been said
+  /// again. Null: the session's own.
+  final Uint8List? take;
   final double distance;
   final double confidence;
 
@@ -46,6 +52,7 @@ class WordVerdict {
     required this.word,
     required this.startSec,
     required this.endSec,
+    this.take,
     required this.distance,
     required this.confidence,
     required this.recited,

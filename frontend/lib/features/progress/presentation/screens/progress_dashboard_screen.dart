@@ -13,6 +13,7 @@ import '../../../../models/progress_point.dart';
 import '../../../../models/progress_summary.dart';
 import '../../../../models/session_result.dart';
 import '../../../../routes/route_names.dart';
+import '../../../../services/server_cache.dart';
 import '../../../../services/service_locator.dart';
 import '../../../../shared/ui/ornaments.dart';
 import '../../../../shared/widgets/loading/shimmer_placeholder.dart';
@@ -54,7 +55,17 @@ class _ProgressDashboardScreenState extends State<ProgressDashboardScreen> {
   void initState() {
     super.initState();
     _load();
+    // The tab stays open behind the others.
+    ServerCache.changes.addListener(_reload);
   }
+
+  @override
+  void dispose() {
+    ServerCache.changes.removeListener(_reload);
+    super.dispose();
+  }
+
+  void _reload() => setState(_load);
 
   void _load() {
     _summary = Services.progress.getSummary();
@@ -88,7 +99,8 @@ class _ProgressDashboardScreenState extends State<ProgressDashboardScreen> {
                 const SizedBox(height: AppSpacing.lg),
               ];
               final List<Widget> body;
-              if (snap.hasError) {
+              final loading = snap.connectionState != ConnectionState.done && !snap.hasData;
+              if (!loading && snap.hasError) {
                 body = [
                   const SizedBox(height: AppSpacing.xl),
                   ErrorStateWidget(
@@ -97,7 +109,7 @@ class _ProgressDashboardScreenState extends State<ProgressDashboardScreen> {
                     onRetry: () => setState(_load),
                   ),
                 ];
-              } else if (snap.connectionState != ConnectionState.done) {
+              } else if (loading) {
                 body = const [
                   ShimmerBox(height: 110, borderRadius: BorderRadius.all(Radius.circular(20))),
                   SizedBox(height: AppSpacing.md),
@@ -124,7 +136,7 @@ class _ProgressDashboardScreenState extends State<ProgressDashboardScreen> {
                   const SizedBox(height: AppSpacing.lg),
                   PerformanceHero(overallAccuracy: s.overallAccuracy, totalSessions: s.totalSessions),
                   const SizedBox(height: AppSpacing.xl),
-                  _QuranMap(sessions: _sessions),
+                  _QuranMap(recited: s.surahs.keys.toSet()),
                   const SizedBox(height: AppSpacing.xl),
                   SectionHeader(title: 'Over time', subtitle: 'Words matched on each day you recited'),
                   const SizedBox(height: AppSpacing.md),
@@ -189,23 +201,28 @@ class _StreakSection extends StatelessWidget {
         Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            Semantics(
-              label: '$streak day streak',
-              excludeSemantics: true,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                children: [
-                  Text('$streak', style: AppTypography.numeric(fontSize: 52)),
-                  const SizedBox(width: 8),
-                  Text(streak == 1 ? 'day in a row' : 'days in a row',
-                      style: textTheme.titleMedium?.copyWith(color: AppColors.textSecondary, fontWeight: FontWeight.w500)),
-                ],
+            Expanded(
+              child: Semantics(
+                label: '$streak day streak',
+                excludeSemantics: true,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Text('$streak', style: AppTypography.numeric(fontSize: 52)),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(streak == 1 ? 'day in a row' : 'days in a row',
+                          style:
+                              textTheme.titleMedium?.copyWith(color: AppColors.textSecondary, fontWeight: FontWeight.w500)),
+                    ),
+                  ],
+                ),
               ),
             ),
-            const Spacer(),
-            BlocBuilder<HasanahCubit, int>(
-              builder: (context, h) => h <= 0
+            const SizedBox(width: 12),
+            BlocBuilder<HasanahCubit, int?>(
+              builder: (context, h) => h == null || h <= 0
                   ? const SizedBox.shrink()
                   : Column(
                       crossAxisAlignment: CrossAxisAlignment.end,
@@ -259,64 +276,58 @@ class _StreakSection extends StatelessWidget {
 /// "surah completion": it records that a surah has been recited, not that it
 /// has been mastered.
 class _QuranMap extends StatelessWidget {
-  final Future<List<SessionResult>> sessions;
-  const _QuranMap({required this.sessions});
+  final Set<int> recited;
+  const _QuranMap({required this.recited});
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<List<SessionResult>>(
-      future: sessions,
-      builder: (context, snap) {
-        final recited = {for (final s in snap.data ?? const <SessionResult>[]) s.surahNumber};
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SectionHeader(
-              title: 'Your Quran map',
-              subtitle: '${recited.length} of 114 surahs recited · tap one to open it',
-            ),
-            const SizedBox(height: AppSpacing.md),
-            LayoutBuilder(builder: (context, constraints) {
-              const perRow = 19;
-              const gap = 4.0;
-              final cell = (constraints.maxWidth - gap * (perRow - 1)) / perRow;
-              return Semantics(
-                label: '${recited.length} of 114 surahs recited',
-                child: Wrap(
-                  spacing: gap,
-                  runSpacing: gap,
-                  children: [
-                    for (var n = 1; n <= 114; n++)
-                      Tooltip(
-                        message: dummySurahs.where((s) => s.number == n).firstOrNull?.nameEnglish ?? 'Surah $n',
-                        child: InkWell(
-                          onTap: () => context.push(RoutePaths.surahDetailsPath(n)),
-                          borderRadius: BorderRadius.circular(4),
-                          child: Container(
-                            width: cell,
-                            height: cell,
-                            decoration: BoxDecoration(
-                              color: recited.contains(n) ? AppColors.emerald : AppColors.container,
-                              borderRadius: BorderRadius.circular(cell * 0.28),
-                            ),
-                          ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SectionHeader(
+          title: 'Your Quran map',
+          subtitle: '${recited.length} of 114 surahs recited · tap one to open it',
+        ),
+        const SizedBox(height: AppSpacing.md),
+        LayoutBuilder(builder: (context, constraints) {
+          const perRow = 19;
+          const gap = 4.0;
+          final cell = (constraints.maxWidth - gap * (perRow - 1)) / perRow;
+          return Semantics(
+            label: '${recited.length} of 114 surahs recited',
+            child: Wrap(
+              spacing: gap,
+              runSpacing: gap,
+              children: [
+                for (var n = 1; n <= 114; n++)
+                  Tooltip(
+                    message: dummySurahs.where((s) => s.number == n).firstOrNull?.nameEnglish ?? 'Surah $n',
+                    child: InkWell(
+                      onTap: () => context.push(RoutePaths.surahDetailsPath(n)),
+                      borderRadius: BorderRadius.circular(4),
+                      child: Container(
+                        width: cell,
+                        height: cell,
+                        decoration: BoxDecoration(
+                          color: recited.contains(n) ? AppColors.emerald : AppColors.container,
+                          borderRadius: BorderRadius.circular(cell * 0.28),
                         ),
                       ),
-                  ],
-                ),
-              );
-            }),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Text('Al-Fatihah', style: Theme.of(context).textTheme.labelSmall),
-                const Spacer(),
-                Text('An-Nas', style: Theme.of(context).textTheme.labelSmall),
+                    ),
+                  ),
               ],
             ),
+          );
+        }),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Text('Al-Fatihah', style: Theme.of(context).textTheme.labelSmall),
+            const Spacer(),
+            Text('An-Nas', style: Theme.of(context).textTheme.labelSmall),
           ],
-        );
-      },
+        ),
+      ],
     );
   }
 }
@@ -657,8 +668,7 @@ class _RecentRecitations extends StatelessWidget {
                             Text(
                               [
                                 dummySurahs.where((x) => x.number == s.surahNumber).firstOrNull?.nameEnglish ?? s.surahName,
-                                if (s.fromAyah != null)
-                                  (s.toAyah == null || s.toAyah == s.fromAyah) ? 'ayah ${s.fromAyah}' : 'ayahs ${s.fromAyah}–${s.toAyah}',
+                                ?s.passageLabel,
                               ].join(' · '),
                               style: textTheme.titleSmall,
                             ),

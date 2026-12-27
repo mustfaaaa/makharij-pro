@@ -53,6 +53,7 @@ class CinematicPhoto extends StatelessWidget {
       child: ClipRect(
         child: Stack(
           fit: StackFit.expand,
+          clipBehavior: Clip.none,
           children: [
             AnimatedBuilder(
               animation: ambient,
@@ -63,17 +64,22 @@ class CinematicPhoto extends StatelessWidget {
               ),
               child: AppPhoto(asset, alignment: alignment),
             ),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: const [0, 0.55, 1],
-                  colors: [
-                    Cinema.deep.withValues(alpha: 0.25 + 0.2 * shade),
-                    Cinema.deep.withValues(alpha: 0.35 + 0.35 * shade),
-                    Cinema.deep,
-                  ],
+            // Over the edge by a hair: a photograph that ends between two
+            // pixels left a thin line under it.
+            Positioned.fill(
+              bottom: -1,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: const [0, 0.55, 0.99],
+                    colors: [
+                      Cinema.deep.withValues(alpha: 0.25 + 0.2 * shade),
+                      Cinema.deep.withValues(alpha: 0.35 + 0.35 * shade),
+                      Cinema.deep,
+                    ],
+                  ),
                 ),
               ),
             ),

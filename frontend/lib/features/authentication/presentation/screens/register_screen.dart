@@ -5,7 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/utils/validators.dart';
 import '../../../../routes/route_names.dart';
 import '../../../../services/service_locator.dart';
-import '../../../../shared/widgets/buttons/google_sign_in_button.dart';
+import '../../../../shared/widgets/buttons/google_access.dart';
 import '../../../../shared/widgets/feedback/app_snackbar.dart';
 import '../../../../theme/app_radii.dart';
 import '../../../../theme/app_colors.dart';
@@ -27,8 +27,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _passwordController = TextEditingController();
   bool _obscure = true;
   bool _loading = false;
-  bool _googleLoading = false;
-  bool _agreedToTerms = true;
+
+  /// Theirs to tick: it used to be ticked for them.
+  bool _agreedToTerms = false;
+  static const _agreeFirst = 'Please agree to the Terms of Service and Privacy Policy to continue.';
 
   late final _openTerms = TapGestureRecognizer()..onTap = () => context.push(RoutePaths.terms);
   late final _openPrivacy = TapGestureRecognizer()..onTap = () => context.push(RoutePaths.privacy);
@@ -72,7 +74,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   void _submit() async {
     if (!_validate()) return;
     if (!_agreedToTerms) {
-      AppSnackbar.show(context, 'Please agree to the Terms of Service and Privacy Policy to continue.', isError: true);
+      AppSnackbar.show(context, _agreeFirst, isError: true);
       return;
     }
     setState(() => _loading = true);
@@ -92,21 +94,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
     }
   }
 
-  void _googleSignIn() async {
-    setState(() => _googleLoading = true);
-    try {
-      await Services.auth.signInWithGoogle();
-      if (!mounted) return;
-      context.go(RoutePaths.home);
-    } catch (e) {
-      if (!mounted) return;
-      final message = Services.auth.errorMessageFor(e);
-      if (message.isNotEmpty) AppSnackbar.show(context, message, isError: true);
-    } finally {
-      if (mounted) setState(() => _googleLoading = false);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     return ArchAuthShell(
@@ -115,7 +102,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          GoogleSignInButton(onPressed: _googleSignIn, isLoading: _googleLoading),
+          GoogleAccess(notYet: _agreedToTerms ? null : _agreeFirst),
           const SizedBox(height: 20),
           const AuthOrDivider(label: 'or use your email'),
           const SizedBox(height: 20),

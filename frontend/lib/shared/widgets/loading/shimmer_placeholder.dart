@@ -14,6 +14,17 @@ class ShimmerBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Without animations the shape alone says that something is coming.
+    if (MediaQuery.disableAnimationsOf(context)) {
+      return Container(
+        width: width,
+        height: height,
+        decoration: BoxDecoration(
+          color: AppColors.container.withValues(alpha: 0.7),
+          borderRadius: borderRadius ?? AppRadii.smRadius,
+        ),
+      );
+    }
     return Shimmer.fromColors(
       baseColor: AppColors.container.withValues(alpha: 0.7),
       highlightColor: AppColors.surface,
@@ -97,6 +108,94 @@ class ShimmerSurahList extends StatelessWidget {
       itemCount: itemCount,
       separatorBuilder: (_, _) => const SizedBox.shrink(),
       itemBuilder: (_, _) => const SurahCardSkeleton(),
+    );
+  }
+}
+
+/// The shape of a coach's page while its lesson is fetched: where it stands,
+/// what is said first, the word, the Qari's buttons and the one to answer with.
+class ShimmerCoachPage extends StatelessWidget {
+  const ShimmerCoachPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    const pill = BorderRadius.all(Radius.circular(24));
+    return _Filling(
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.screenPadding),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const ShimmerBox(height: 4),
+              const SizedBox(height: AppSpacing.lg),
+              const ShimmerBox(height: 14),
+              const SizedBox(height: 10),
+              const ShimmerBox(width: 200, height: 14),
+              const Spacer(),
+              Center(child: ShimmerBox(width: 170, height: 64, borderRadius: AppRadii.mdRadius)),
+              const SizedBox(height: AppSpacing.lg),
+              const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  ShimmerBox(width: 130, height: 44, borderRadius: pill),
+                  SizedBox(width: 10),
+                  ShimmerBox(width: 90, height: 44, borderRadius: pill),
+                ],
+              ),
+              const Spacer(flex: 2),
+              const ShimmerBox(height: 52, borderRadius: BorderRadius.all(Radius.circular(AppRadii.md))),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The words of an ayah while its recording is fetched.
+class ShimmerWords extends StatelessWidget {
+  const ShimmerWords({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return _Filling(
+      child: Center(
+        child: Wrap(
+          alignment: WrapAlignment.center,
+          textDirection: TextDirection.rtl,
+          spacing: 14,
+          runSpacing: 26,
+          children: [
+            for (final width in const [92.0, 64.0, 108.0, 76.0, 120.0, 58.0])
+              ShimmerBox(width: width, height: 34, borderRadius: AppRadii.smRadius),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Fills the room there is. In less than it needs -- a narrow phone, large
+/// text round it -- its foot is cut off, which a mere shape can bear.
+class _Filling extends StatelessWidget {
+  final Widget child;
+  const _Filling({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Loading',
+      child: LayoutBuilder(
+        builder: (context, room) => SingleChildScrollView(
+          physics: const NeverScrollableScrollPhysics(),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: room.maxHeight, minWidth: room.maxWidth),
+            child: IntrinsicHeight(child: child),
+          ),
+        ),
+      ),
     );
   }
 }

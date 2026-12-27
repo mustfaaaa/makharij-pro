@@ -12,16 +12,18 @@ true regardless of how well any detector performs on a given recording.
 
 Source: extracted by ml/tools/extract_tajweed_reference.py from the
 makharij_dataset project, itself derived from Quran-Lab's phone sequences and
-Quran-MD's word forms. 77,429 word positions, all 114 surahs, all 6,236 ayahs.
+Quran-MD's word forms, then put right by ml/tools/correct_tajweed_reference.py.
+77,430 word positions, all 114 surahs, all 6,236 ayahs.
 
 Word indexing
 -------------
 The asset indexes words 1-based within an ayah and EXCLUDES the Basmala. This
 app displays words 0-based and PREPENDS the Basmala to every surah's ayah 1
-(bar Al-Fatihah, where it is ayah 1, and the surahs that carry none). The
-conversion lives here and nowhere else:
-
-    reference_index = app_word_index - basmala_prefix_len(surah, ayah) + 1
+(bar Al-Fatihah, where it is ayah 1, and the surahs that carry none). Its text
+also writes the pause signs (ۚ ۖ) and ۞ as words of their own, and the asset has
+none: past a sign, counting them alike gives a word its neighbour's rules, which
+once was so for 36% of the Quran. The conversion lives here and nowhere else:
+`display_indices()`.
 
 Callers that already hold a reference-style index use `word()`; callers holding
 an index from the reading page or a WordPhonemeResult use `word_for_display()`
@@ -29,12 +31,18 @@ and let this module do the arithmetic.
 """
 from __future__ import annotations
 
+import json
 import sqlite3
+import unicodedata
 from dataclasses import dataclass
-from functools import lru_cache
+from functools import cached_property, lru_cache
 from pathlib import Path
 
 DB_PATH = Path(__file__).resolve().parent / "data" / "tajweed_reference.sqlite3"
+# The text the app shows, for where its words and signs stand.
+QURAN_JSON_PATH = (
+    Path(__file__).resolve().parent.parent.parent / "frontend" / "assets" / "quran" / "quran_full.json"
+)
 
 # The Basmala is four words, and it prefixes every surah's ayah 1 except two:
 # Al-Fatihah, where it *is* ayah 1, and At-Tawbah, which carries none. Mirrors
@@ -51,23 +59,30 @@ def basmala_prefix_len(surah: int, ayah: int) -> int:
         return 0
     return BASMALA_WORD_COUNT
 
+
+def is_sign(token: str) -> bool:
+    """A pause sign, a ۞ or a ۩: written between the words, and not one of them."""
+    return not any(unicodedata.category(ch).startswith("L") for ch in token)
+
+
 # The 15 consonant articulation points, with the letters each covers, so a
-# caller can render "ash_shafatain" as something a learner can read.
+# caller can render "ash_shafatain" as something a learner can read. The words are
+# those of the makhraj drawing (frontend/lib/data/makharij.dart).
 MAKHRAJ_LABELS: dict[str, dict[str, str]] = {
     "aqsal_halq": {"letters": "ء ه", "en": "Deepest throat"},
     "wasat_al_halq": {"letters": "ع ح", "en": "Middle of the throat"},
     "adnal_halq": {"letters": "غ خ", "en": "Nearest part of the throat"},
-    "aqsal_lisan_qaf": {"letters": "ق", "en": "Deepest part of the tongue"},
-    "aqsal_lisan_kaf": {"letters": "ك", "en": "Deepest tongue, further forward"},
-    "wasat_al_lisan": {"letters": "ج ش ي", "en": "Middle of the tongue"},
-    "janib_al_lisan": {"letters": "ض", "en": "Side of the tongue"},
-    "taraf_al_lisan_lam": {"letters": "ل", "en": "Tongue tip against the gums"},
-    "taraf_al_lisan_noon": {"letters": "ن", "en": "Tongue tip (nun)"},
-    "taraf_al_lisan_reh": {"letters": "ر", "en": "Tongue tip (ra)"},
-    "taraf_al_lisan_tdt": {"letters": "ط د ت", "en": "Tongue tip and incisor roots"},
-    "taraf_al_lisan_szs": {"letters": "ص ز س", "en": "Tongue tip between the incisors"},
-    "taraf_al_lisan_thdhz": {"letters": "ظ ذ ث", "en": "Tongue tip and incisor tips"},
-    "batn_ush_shafah": {"letters": "ف", "en": "Inside of the lower lip"},
+    "aqsal_lisan_qaf": {"letters": "ق", "en": "Back of the tongue on the soft palate"},
+    "aqsal_lisan_kaf": {"letters": "ك", "en": "Back of the tongue, a little forward"},
+    "wasat_al_lisan": {"letters": "ج ش ي", "en": "Middle of the tongue on the hard palate"},
+    "janib_al_lisan": {"letters": "ض", "en": "Side of the tongue on the upper back teeth"},
+    "taraf_al_lisan_lam": {"letters": "ل", "en": "Edge of the tongue tip on the gums"},
+    "taraf_al_lisan_noon": {"letters": "ن", "en": "Tongue tip on the gums, nearer the teeth"},
+    "taraf_al_lisan_reh": {"letters": "ر", "en": "Top of the tongue tip on the gums"},
+    "taraf_al_lisan_tdt": {"letters": "ط د ت", "en": "Tongue tip on the roots of the upper front teeth"},
+    "taraf_al_lisan_szs": {"letters": "ص ز س", "en": "Tongue tip by the lower front teeth"},
+    "taraf_al_lisan_thdhz": {"letters": "ظ ذ ث", "en": "Tongue tip on the tips of the upper front teeth"},
+    "batn_ush_shafah": {"letters": "ف", "en": "Inside of the lower lip on the upper front teeth"},
     "ash_shafatain": {"letters": "ب م و", "en": "Both lips"},
 }
 
@@ -165,19 +180,30 @@ class TajweedReference:
             n_phones=row["n_phones"],
         )
 
-    def word_for_display(self, surah: int, ayah: int, display_index: int,
-                         prefix_len: int | None = None) -> TajweedWord | None:
-        """One word by the index the *app* uses (0-based, Basmala included).
+    @cached_property
+    def _texts(self) -> dict[tuple[int, int], str]:
+        with open(QURAN_JSON_PATH, encoding="utf-8") as f:
+            data = json.load(f)
+        return {(s["number"], a["number"]): a["arabicText"] for s in data["surahs"] for a in s["ayahs"]}
+
+    @lru_cache(maxsize=8192)
+    def display_indices(self, surah: int, ayah: int) -> tuple[int, ...]:
+        """Where the app shows this ayah's words: its index of word 1, of word 2..."""
+        words = self._texts.get((surah, ayah), "").split()
+        prefix = basmala_prefix_len(surah, ayah)
+        return tuple(i for i, word in enumerate(words) if i >= prefix and not is_sign(word))
+
+    def word_for_display(self, surah: int, ayah: int, display_index: int) -> TajweedWord | None:
+        """One word by the index the *app* uses (0-based, Basmala and signs included).
 
         Returns None for a Basmala word: those belong to no ayah of this surah
         in the reference, and quietly mapping them onto word 1 would attach the
-        wrong Tajweed to the wrong word.
+        wrong Tajweed to the wrong word. None too for a pause sign.
         """
-        prefix = basmala_prefix_len(surah, ayah) if prefix_len is None else prefix_len
-        reference_index = display_index - prefix + 1
-        if reference_index < 1:
+        indices = self.display_indices(surah, ayah)
+        if display_index not in indices:
             return None
-        return self.word(surah, ayah, reference_index)
+        return self.word(surah, ayah, indices.index(display_index) + 1)
 
     def ayah(self, surah: int, ayah: int) -> list[TajweedWord]:
         """Every word of one ayah, in order."""

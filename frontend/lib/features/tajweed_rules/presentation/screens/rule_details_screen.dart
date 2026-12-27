@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../data/tajweed_rules.dart';
 import '../../../../dummy/dummy_surahs.dart';
 import '../../../../models/tajweed_rule.dart';
 import '../../../../models/tajweed_word_info.dart';
 import '../../../../routes/route_names.dart';
 import '../../../../services/service_locator.dart';
 import '../../../../shared/ui/geometric_pattern.dart';
+import '../../../../shared/ui/mushaf_text.dart';
 import '../../../../shared/ui/ornaments.dart';
 import '../../../../shared/widgets/feedback/app_snackbar.dart';
 import '../../../../shared/widgets/loading/app_loading_indicator.dart';
@@ -50,33 +52,48 @@ class RuleDetailsScreen extends StatefulWidget {
 }
 
 class _RuleDetailsScreenState extends State<RuleDetailsScreen> {
-  TajweedRule? _rule;
+  /// In the app itself, so it is shown at once; whether it is saved follows.
+  late TajweedRule _rule =
+      tajweedRules.firstWhere((r) => r.id == widget.ruleId, orElse: () => tajweedRules.first);
   Future<List<TajweedWordInfo>>? _examples;
 
   @override
   void initState() {
     super.initState();
-    Services.tajweedRule.getRuleById(widget.ruleId).then((r) {
-      if (!mounted) return;
-      final key = _referenceKey(r);
-      setState(() {
-        _rule = r;
-        if (key != null) _examples = Services.tajweedReference.examples(key, limit: 12);
-      });
-    });
+    final key = _referenceKey(_rule);
+    if (key != null) _examples = Services.tajweedReference.examples(key, limit: 12);
+    final shown = _rule;
+    Services.tajweedRule.getRuleById(_rule.id).then((r) {
+      if (mounted && identical(_rule, shown)) setState(() => _rule = r);
+    }, onError: (Object _) {});
+    _markRead();
+  }
+
+  Future<void> _markRead() async {
+    try {
+      await Services.tajweedRule.markRead(_rule.id);
+    } catch (_) {
+      // Only a badge counts it.
+    }
   }
 
   Future<void> _toggleBookmark() async {
-    final updated = await Services.tajweedRule.toggleBookmark(widget.ruleId);
-    if (!mounted) return;
-    setState(() => _rule = updated);
-    AppSnackbar.show(context, updated.isBookmarked ? 'Saved to your bookmarks' : 'Removed from your bookmarks');
+    final before = _rule;
+    final saved = !before.isBookmarked;
+    setState(() => _rule = before.copyWith(isBookmarked: saved));
+    AppSnackbar.show(context, saved ? 'Saved to your bookmarks' : 'Removed from your bookmarks');
+    try {
+      await Services.tajweedRule.setBookmark(before.id, saved);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _rule = before);
+      AppSnackbar.show(context, 'The bookmark could not be changed. Check your connection.', isError: true);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final rule = _rule;
-    if (rule == null) return const Scaffold(body: AppLoadingIndicator());
     final textTheme = Theme.of(context).textTheme;
     final name = rule.title.split(' (').first;
 
@@ -114,7 +131,7 @@ class _RuleDetailsScreenState extends State<RuleDetailsScreen> {
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl, horizontal: AppSpacing.md),
                   child: Center(
-                    child: Text(rule.arabicExample,
+                    child: Text(mushaf(rule.arabicExample),
                         textAlign: TextAlign.center,
                         textDirection: TextDirection.rtl,
                         style: AppTypography.quran(fontSize: 40, color: AppColors.textPrimary, height: 1.9)),
@@ -199,7 +216,7 @@ class _RuleDetailsScreenState extends State<RuleDetailsScreen> {
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Text(w.wordAr, textDirection: TextDirection.rtl, style: AppTypography.quran(fontSize: 24, height: 1.8)),
+                                Text(mushaf(w.wordAr), textDirection: TextDirection.rtl, style: AppTypography.quran(fontSize: 24, height: 1.8)),
                                 Text(
                                   '${dummySurahs.where((s) => s.number == w.surah).firstOrNull?.nameEnglish ?? 'Surah ${w.surah}'} ${w.surah}:${w.ayah}',
                                   style: textTheme.labelSmall,

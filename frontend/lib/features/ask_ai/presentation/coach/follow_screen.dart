@@ -10,7 +10,9 @@ import '../../../../models/coach.dart';
 import '../../../../services/coach_service.dart';
 import '../../../../services/service_locator.dart';
 import '../../../../shared/ui/action_styles.dart';
+import '../../../../shared/ui/mushaf_text.dart';
 import '../../../../shared/ui/photo.dart';
+import '../../../../shared/widgets/loading/shimmer_placeholder.dart';
 import '../../../../shared/widgets/states/error_state_widget.dart';
 import '../../../../shared/widgets/voice_wave.dart';
 import '../../../../theme/app_colors.dart';
@@ -116,6 +118,9 @@ class _FollowScreenState extends State<FollowScreen> {
       got = await (ready ?? _fetch(ayah, first));
     } on AppException catch (e) {
       if (mounted && turn == _turn) _fail(e.message);
+      return;
+    } catch (_) {
+      if (mounted && turn == _turn) _fail('The recitation could not be loaded. Try again in a moment.');
       return;
     }
     if (!mounted || turn != _turn) return;
@@ -268,7 +273,7 @@ class _FollowScreenState extends State<FollowScreen> {
                     onRetry: () => _open(part?.ayah ?? 1, part?.first ?? 0),
                   )
                 : part == null
-                ? const Center(child: CircularProgressIndicator())
+                ? const ShimmerWords()
                 : LayoutBuilder(
                     builder: (context, page) => SingleChildScrollView(
                       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.screenPadding),
@@ -415,7 +420,7 @@ class _Words extends StatelessWidget {
                   borderRadius: AppRadii.smRadius,
                 ),
                 child: Text(
-                  w,
+                  mushaf(w),
                   textDirection: TextDirection.rtl,
                   style: AppTypography.quran(
                     fontSize: 34,

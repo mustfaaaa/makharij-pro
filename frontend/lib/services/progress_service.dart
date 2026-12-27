@@ -68,6 +68,10 @@ class ApiProgressService implements ProgressService {
       overallAccuracy: (json['avg_score'] as num).toDouble() * 100,
       activityHeatmap: heatmapJson.map((week) => (week as List).cast<int>()).toList(),
       ruleMastery: masteryJson.map((k, v) => MapEntry(k, (v as num).toDouble())),
+      surahs: {
+        for (final e in ((json['surahs'] as Map<String, dynamic>?) ?? const {}).entries)
+          int.parse(e.key): (e.value as num).toInt(),
+      },
     );
   }
 

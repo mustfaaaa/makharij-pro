@@ -4,6 +4,8 @@ import '../../../../models/quran_script.dart';
 import '../../../../models/tajweed_error.dart';
 import '../../../../models/tajweed_word_info.dart';
 import '../../../../services/service_locator.dart';
+import '../../../../shared/ui/mushaf_text.dart';
+import '../../../../shared/widgets/loading/shimmer_placeholder.dart';
 import '../../../../shared/widgets/makhraj/makhraj_head.dart';
 import '../../../../shared/widgets/makhraj/spoken_word.dart';
 import '../../../../theme/app_colors.dart';
@@ -77,11 +79,13 @@ class WordTajweedSheet extends StatefulWidget {
 }
 
 class _WordTajweedSheetState extends State<WordTajweedSheet> {
-  late final Future<TajweedWordInfo?> _lookup = Services.tajweedReference.word(
-    surah: widget.surah,
-    ayah: widget.ayah,
-    displayWordIndex: widget.displayWordIndex,
-  );
+  late Future<TajweedWordInfo?> _lookup = _ask();
+
+  Future<TajweedWordInfo?> _ask() => Services.tajweedReference.word(
+        surah: widget.surah,
+        ayah: widget.ayah,
+        displayWordIndex: widget.displayWordIndex,
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -95,7 +99,7 @@ class _WordTajweedSheetState extends State<WordTajweedSheet> {
           children: [
             Center(
               child: Text(
-                widget.displayWord,
+                widget.script == null ? mushaf(widget.displayWord) : widget.displayWord,
                 textDirection: TextDirection.rtl,
                 style: widget.script == null
                     ? AppTypography.quran(fontSize: 40, height: 1.9)
@@ -107,9 +111,19 @@ class _WordTajweedSheetState extends State<WordTajweedSheet> {
               future: _lookup,
               builder: (context, snapshot) {
                 if (snapshot.connectionState != ConnectionState.done) {
-                  return const Padding(
-                    padding: EdgeInsets.symmetric(vertical: AppSpacing.lg),
-                    child: Center(child: CircularProgressIndicator(strokeWidth: 2.4)),
+                  return const Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Center(child: ShimmerBox(width: 150, height: 14)),
+                      SizedBox(height: AppSpacing.lg),
+                      ShimmerBox(width: 110, height: 14),
+                      SizedBox(height: 10),
+                      ShimmerBox(height: 12),
+                      SizedBox(height: 8),
+                      ShimmerBox(width: 220, height: 12),
+                      SizedBox(height: AppSpacing.md),
+                    ],
                   );
                 }
                 final info = snapshot.data;
@@ -121,7 +135,10 @@ class _WordTajweedSheetState extends State<WordTajweedSheet> {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     mainAxisSize: MainAxisSize.min,
-                    children: [?how, const _NoReference()],
+                    children: [
+                      ?how,
+                      _NoReference(onRetry: snapshot.hasError ? () => setState(() { _lookup = _ask(); }) : null),
+                    ],
                   );
                 }
                 return _Detail(info: info, how: how);
@@ -134,19 +151,25 @@ class _WordTajweedSheetState extends State<WordTajweedSheet> {
   }
 }
 
-/// Shown for a Basmala word, or on a server without the reference table.
-/// Neither is an error the reciter caused, so neither is phrased as one.
+/// Shown for a Basmala word, or, with [onRetry], when the server could not be
+/// asked.
 class _NoReference extends StatelessWidget {
-  const _NoReference();
+  final VoidCallback? onRetry;
+  const _NoReference({this.onRetry});
 
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-      child: Text(
-        'No Tajweed reference for this word.',
-        textAlign: TextAlign.center,
-        style: Theme.of(context).textTheme.bodyMedium,
+      child: Column(
+        children: [
+          Text(
+            onRetry == null ? 'No Tajweed reference for this word.' : 'Could not load the Tajweed of this word.',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+          if (onRetry != null) TextButton(onPressed: onRetry, child: const Text('Try again')),
+        ],
       ),
     );
   }
@@ -314,10 +337,16 @@ class _RuleChip extends StatelessWidget {
     'tafkheem': 'Tafkheem',
   };
 
-  String? get _detail => switch (rule) {
-        'ghunnah' => info.ghunnahType,
-        'qalqalah' => info.qalqalahClass,
-        'tafkheem' => info.tafkheemClass,
+  /// The kind of the rule, in the words a teacher uses. Null when the rule's
+  /// own name says it all.
+  String? get _detail => switch ((rule, info.ghunnahType, info.qalqalahClass, info.tafkheemClass)) {
+        ('ghunnah', 'mushaddadah', _, _) => 'held, with shaddah',
+        ('ghunnah', 'ikhfa', _, _) => 'Ikhfa',
+        ('ghunnah', 'iqlab', _, _) => 'Iqlab',
+        ('ghunnah', 'idgham', _, _) => 'Idgham',
+        ('qalqalah', _, 'sughra', _) => 'light (Sughra)',
+        ('qalqalah', _, 'kubra' || 'akbar', _) => 'strong (Kubra)',
+        ('tafkheem', _, _, 'low_mofakham') => 'lighter',
         _ => null,
       };
 

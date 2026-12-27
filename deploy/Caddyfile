@@ -1,0 +1,12 @@
+{$SITE_ADDRESS} {
+	# A whole surah recited at once is the largest thing the app sends.
+	request_body {
+		max_size 50MB
+	}
+
+	# The list of every endpoint is for developers, not for the internet.
+	@docs path /docs /docs/* /redoc /openapi.json
+	respond @docs 404
+
+	reverse_proxy api:8000
+}

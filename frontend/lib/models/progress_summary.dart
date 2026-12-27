@@ -8,10 +8,13 @@ class ProgressSummary {
   final List<List<int>> activityHeatmap;
 
   /// Rolling correct-rate (0-100) per Tajweed rule, keyed by display label
-  /// (e.g. "Ghunnah (via An-Noon Al-Mushaddadah)"). Only covers the 3 rules
-  /// the model actually detects -- absent entirely if there's no session
-  /// history yet for a rule.
+  /// (e.g. "Ghunnah (nasalization)"), for the rules the server checks. Empty
+  /// while there are no recitations.
   final Map<String, double> ruleMastery;
+
+  /// How often each surah was recited, by number, over the whole history. One
+  /// recitation can run through several.
+  final Map<int, int> surahs;
 
   const ProgressSummary({
     required this.totalSessions,
@@ -19,5 +22,6 @@ class ProgressSummary {
     required this.overallAccuracy,
     this.activityHeatmap = const [],
     this.ruleMastery = const {},
+    this.surahs = const {},
   });
 }

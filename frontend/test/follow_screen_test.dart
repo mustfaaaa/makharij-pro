@@ -9,6 +9,7 @@ import 'package:frontend/models/coach.dart';
 import 'package:frontend/models/sound_time.dart';
 import 'package:frontend/shared/widgets/makhraj/makhraj_head.dart';
 import 'package:frontend/shared/widgets/voice_wave.dart';
+import 'package:frontend/shared/ui/mushaf_text.dart';
 
 import 'coach_fakes.dart';
 
@@ -98,7 +99,7 @@ void main() {
     testWidgets('what has been said is in ink, what is to come is pale', (tester) async {
       final player = FakePlayer()..hold = Completer<void>();
       await showPage(tester, FollowScreen(service: _coach(), player: player));
-      Color? ink(String w) => tester.widget<Text>(find.text(w)).style?.color;
+      Color? ink(String w) => tester.widget<Text>(find.text(mushaf(w))).style?.color;
       expect(ink('بِسْمِ'), ink('ٱللَّهِ'));
       player.position = 0.6;
       await tester.pump(const Duration(milliseconds: 50));

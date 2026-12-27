@@ -6,7 +6,7 @@ part of 'makhraj_head.dart';
 /// second to paint them all. So nothing is painted twice: what never moves is
 /// one image, each shape the mouth takes is another, and a frame only lays
 /// them down and draws the few small things that run on top. The mouth moves
-/// in steps of time (see [MakhrajHeadPainter._step]), so that each round of a
+/// in steps of time (see [MakhrajHeadPainter.steps]), so that each round of a
 /// scene passes through the same shapes, already painted.
 class _HeadPlates {
   static final Map<bool, ui.Picture> _pictures = {};
@@ -18,44 +18,128 @@ class _HeadPlates {
         return recorder.endRecording();
       }();
 
-  /// The images kept at one time, in bytes; the longest unused goes first.
-  static const int _budget = 40 << 20;
+  /// Paints for every drawing to come, and not only its own.
+  final bool forAll;
+  _HeadPlates({this.forAll = false});
+
+  /// What every drawing of a size is made of, kept when the drawing is closed:
+  /// painted anew each time one opens, it held a phone up for a second. The
+  /// longest unused goes first.
+  static final Map<String, ui.Image> _shared = {};
+  static int _sharedBytes = 0;
+  static const int _sharedBudget = 36 << 20;
+
+  /// The shapes one drawing keeps at one time, in bytes.
+  static const int _budget = 88 << 20;
   final Map<String, ui.Image> _images = {};
   int _bytes = 0;
 
+  /// How many images have been painted in all.
+  int painted = 0;
+
+  /// What every shape is made of, or what is laid down in every frame. The
+  /// rest are shapes, which come round in the same order again and again. When
+  /// they do not all fit, the longest unused is the very one that comes next,
+  /// so one used a little while ago goes instead, and those that stay are there
+  /// in every round.
+  static bool _always(String key) => key.startsWith('plate ') || key.startsWith('still ') || key.startsWith('part ');
+  static const int _justUsed = 12;
+
+  /// Whether another shape can be had without letting one go.
+  bool get full => _bytes > _budget - (4 << 20);
+
+  /// Forgets the shapes of a scene that is no longer shown.
+  void forgetShapes() {
+    for (final image in _images.values) {
+      image.dispose();
+    }
+    _images.clear();
+    _bytes = 0;
+  }
+
   static int _size(ui.Image image) => image.width * image.height * 4;
 
-  bool has(String key) => _images.containsKey(key);
+  bool has(String key) => _images.containsKey(key) || _shared.containsKey(key);
 
   /// Lays down the image called [key] over [area], painting it first if it is
   /// not there: [paint] draws in the head's units, [scale] pixels to each.
   /// With [parts], only those parts of it are laid.
-  void draw(Canvas canvas, String key, Rect area, double scale, void Function(Canvas canvas) paint, {List<Rect>? parts}) {
-    var image = _images.remove(key);
-    if (image == null) {
-      final w = (area.width * scale).ceil().clamp(1, 2400), h = (area.height * scale).ceil().clamp(1, 2700);
-      final recorder = ui.PictureRecorder();
-      final on = Canvas(recorder)
-        ..scale(w / area.width, h / area.height)
-        ..translate(-area.left, -area.top)
-        ..clipRect(area);
-      paint(on);
-      final picture = recorder.endRecording();
-      image = picture.toImageSync(w, h);
-      picture.dispose();
-      _bytes += _size(image);
-      while (_bytes > _budget && _images.isNotEmpty) {
-        final oldest = _images.remove(_images.keys.first)!;
-        _bytes -= _size(oldest);
-        oldest.dispose();
-      }
-    }
-    // Put back as the latest used.
-    _images[key] = image;
+  /// Less than fully there with [opacity] under 1.
+  void draw(Canvas canvas, String key, Rect area, double scale, void Function(Canvas canvas) paint, {List<Rect>? parts, double opacity = 1}) {
+    final image = _take(key, area, scale, paint);
     final x = image.width / area.width, y = image.height / area.height;
     for (final part in parts ?? [area]) {
-      canvas.drawImageRect(image, Rect.fromLTRB((part.left - area.left) * x, (part.top - area.top) * y, (part.right - area.left) * x, (part.bottom - area.top) * y), part, _paint);
+      canvas.drawImageRect(image, Rect.fromLTRB((part.left - area.left) * x, (part.top - area.top) * y, (part.right - area.left) * x, (part.bottom - area.top) * y), part,
+          _paint..color = Color.fromRGBO(0, 0, 0, opacity));
     }
+  }
+
+  /// Paints the image called [key] before it is due, if it is not there.
+  void prepare(String key, Rect area, double scale, void Function(Canvas canvas) paint) {
+    if (!has(key)) _take(key, area, scale, paint);
+  }
+
+  ui.Image _take(String key, Rect area, double scale, void Function(Canvas canvas) paint) {
+    // Put back as the latest used.
+    final shared = _shared.remove(key);
+    if (shared != null) return _shared[key] = shared;
+    var image = _images.remove(key);
+    if (image == null) {
+      image = _painted(area, scale, paint);
+      if (forAll || _always(key)) return _share(key, image);
+      _bytes += _size(image);
+      if (_bytes > _budget) {
+        final shapes = [..._images.keys];
+        for (var i = shapes.length - 1 - _justUsed; i >= 0 && _bytes > _budget; i--) {
+          final gone = _images.remove(shapes[i])!;
+          _bytes -= _size(gone);
+          gone.dispose();
+        }
+      }
+    }
+    return _images[key] = image;
+  }
+
+  ui.Image _painted(Rect area, double scale, void Function(Canvas canvas) paint, {ui.Image? over}) {
+    final w = (area.width * scale).ceil().clamp(1, 2400), h = (area.height * scale).ceil().clamp(1, 2700);
+    final recorder = ui.PictureRecorder();
+    final on = Canvas(recorder);
+    if (over != null) on.drawImage(over, Offset.zero, Paint());
+    on
+      ..scale(w / area.width, h / area.height)
+      ..translate(-area.left, -area.top)
+      ..clipRect(area);
+    paint(on);
+    final picture = recorder.endRecording();
+    final image = picture.toImageSync(w, h);
+    picture.dispose();
+    painted++;
+    return image;
+  }
+
+  static ui.Image _share(String key, ui.Image image) {
+    _sharedBytes += _size(image);
+    while (_sharedBytes > _sharedBudget && _shared.isNotEmpty) {
+      final gone = _shared.remove(_shared.keys.first)!;
+      _sharedBytes -= _size(gone);
+      gone.dispose();
+    }
+    return _shared[key] = image;
+  }
+
+  /// The image called [key], painted one of its [layers] at a time: each call
+  /// adds one, and the last puts it with the others.
+  Iterable<void Function()> layered(String key, Rect area, double scale, List<void Function(Canvas canvas)> layers) sync* {
+    if (has(key)) return;
+    ui.Image? soFar;
+    for (final layer in layers) {
+      yield () {
+        final image = _painted(area, scale, layer, over: soFar);
+        soFar?.dispose();
+        soFar = image;
+      };
+    }
+    yield () => has(key) ? soFar!.dispose() : _share(key, soFar!);
   }
 
   static final Paint _paint = Paint()..filterQuality = FilterQuality.low;
@@ -69,12 +153,23 @@ class _HeadPlates {
   }
 }
 
+/// The head at one step of its movement, and the name of its image.
+class _Step {
+  final int index;
+  final _Frame frame;
+  final String shape;
+  const _Step(this.index, this.frame, this.shape);
+}
+
 class MakhrajHeadPainter extends CustomPainter {
   final MakhrajScene scene;
   final List<Makhraj> makhraj;
   final ValueListenable<double> time;
   final MakhrajPalette palette;
   final bool still;
+
+  /// Stopped by the learner on one sound: it is not on its way anywhere.
+  final bool held;
   final bool dark;
 
   /// The word [MakhrajScene.word] says.
@@ -93,12 +188,32 @@ class MakhrajHeadPainter extends CustomPainter {
     required this.time,
     required this.palette,
     required this.still,
+    required this.held,
     required this.dark,
     required this.pixelRatio,
     required this._plates,
     required this.steps,
     this.timeline,
   }) : super(repaint: time);
+
+  /// How many images have been painted for it, for tests.
+  @visibleForTesting
+  int get shapesPainted => _plates.painted;
+
+  /// The work of painting a drawing [size] big for the first time, in parts
+  /// short enough not to be felt.
+  Iterable<void Function()> _firstWork(Size size) sync* {
+    final view = _view;
+    final sharp = math.min(size.width / view.width, size.height / view.height) * pixelRatio;
+    yield* _plates.layered('plate $dark ${_res(sharp)}', view, sharp, _Anatomy(_tissue, 1).layers);
+    yield () {
+      final recorder = ui.PictureRecorder();
+      paint(Canvas(recorder), size);
+      recorder.endRecording().dispose();
+    };
+  }
+
+  String _res(double sharp) => '${_view.left} ${sharp.toStringAsFixed(2)}';
 
   _Tissue get _tissue => dark ? _Tissue.dark : _Tissue.light;
 
@@ -164,7 +279,7 @@ class MakhrajHeadPainter extends CustomPainter {
   /// What each area is called on the drawing, and its letters.
   static const Map<MakhrajArea, (String, String)> _areaNames = {
     MakhrajArea.shafatain: ('The lips', 'ب م و ف'),
-    MakhrajArea.lisaan: ('The tongue, 18 letters', 'ق ك ج ش ي ض ل ن ر'),
+    MakhrajArea.lisaan: ('The tongue, 18 letters', 'ق ك ج ش ي ض\nل ن ر ط د ت\nص س ز ظ ذ ث'),
     MakhrajArea.jawf: ('The open mouth and throat', 'ا و ي'),
     MakhrajArea.khayshum: ('The nose, for ghunnah', 'نّ مّ'),
     MakhrajArea.halqNear: ('Top of the throat', 'غ خ'),
@@ -212,14 +327,62 @@ class MakhrajHeadPainter extends CustomPainter {
   static const double _movingTop = 213, _movingRight = 183;
 
   /// How sharp a shape is painted while it is only passed through.
-  static const double _passing = 0.6;
+  static const double _passing = 0.5;
 
-  /// The moment of the scene the head is shown at for [t]: it moves in
-  /// [steps], counted from the start of the word when there is one.
-  double _step(double t) {
-    if (still) return t;
-    final local = scene == MakhrajScene.word ? (timeline?.wrap(t) ?? t) : t;
-    return (local * steps).floorToDouble() / steps;
+  /// The steps worked out already: each lasts several frames, and is asked for
+  /// by the ones before it.
+  final Map<int, _Step> _worked = {};
+
+  /// The steps in a word said again and again. After the last comes the first,
+  /// so every round has the same shapes.
+  late final int? _round = switch (timeline) {
+    final tl? when scene == MakhrajScene.word && tl._repeats => (tl.total * steps).ceil(),
+    _ => null,
+  };
+
+  _Step _stepAt(int index) {
+    if (_round case final round?) index %= round;
+    if (_worked[index] case final step?) return step;
+    final frame = _frame(index / steps);
+    if (_worked.length > 200) _worked.remove(_worked.keys.first);
+    return _worked[index] = _Step(index, frame, _shapeOf(frame));
+  }
+
+  /// Whether the mouth is still on its way at step [index].
+  bool _passes(int index) => _stepAt(index + 1).shape != _stepAt(index).shape;
+
+  /// The steps up to which the shapes are painted already: those the mouth
+  /// comes to rest in, and those it passes through.
+  int _readyRests = -1, _readyPassing = -1;
+
+  /// How far ahead they are painted, in seconds: first the rests.
+  static const double _aheadRests = 2, _aheadPassing = 5;
+
+  /// How many steps apart two shapes may be for one to turn into the other
+  /// while those between them are not painted yet.
+  static const int _apart = 10;
+
+  /// Paints one of the shapes still to come, so that the mouth finds them
+  /// there when it moves. A phone needs several frames' time for each: one at a
+  /// time, while nothing else waits.
+  void _paintAhead(int from, void Function(_Step step, bool passing) prepare) {
+    var looked = 0;
+    int look(int ready, double seconds, bool passing) {
+      final until = from + math.min((seconds * steps).ceil(), _round ?? 1 << 20);
+      if (ready < from - 1 || ready > until) ready = from - 1;
+      while (ready < until && looked < 8 && !_plates.full) {
+        ready++;
+        looked++;
+        if (_passes(ready) != passing) continue;
+        final before = _plates.painted;
+        prepare(_stepAt(ready), passing);
+        if (_plates.painted != before) looked = 8;
+      }
+      return ready;
+    }
+
+    _readyRests = look(_readyRests, _aheadRests, false);
+    if (looked < 8) _readyPassing = look(_readyPassing, _aheadPassing, true);
   }
 
   /// Everything the head's image depends on, as text: two frames that would
@@ -241,12 +404,16 @@ class MakhrajHeadPainter extends CustomPainter {
     for (final part in _Part.values) {
       n(f.touched[part] ?? 0, 16);
     }
-    out.write('${f.touchColour?.toARGB32()} ${f.lowerLipOnly}');
+    // What cannot be seen gives no name of its own.
+    final touched = f.touched.values.any((v) => (v * 16).round() > 0);
+    out.write('${touched ? f.touchColour?.toARGB32() : null} ${f.lowerLipOnly}');
     for (final spot in f.spots) {
+      if ((spot.amount * 16).round() == 0) continue;
       out.write('|${spot.at.dx} ${spot.at.dy} ${spot.withTeeth} ');
       n(spot.amount, 16);
     }
     for (final flow in f.flows) {
+      if ((flow.amount * 12).round() == 0) continue;
       out.write('~${flow.path.hashCode} ');
       n(flow.amount, 12);
     }
@@ -257,11 +424,18 @@ class MakhrajHeadPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final t = time.value;
     final f = _frame(t);
-    // The head at its step, and whether it is on its way to another shape.
-    final at = _step(t);
-    final head = still ? f : _frame(at);
-    final shape = _shapeOf(head);
-    final moving = !still && _shapeOf(_frame(at + 1 / steps)) != shape;
+    // The head moves in [steps], counted from the start of the word when there
+    // is one. Between two of them it is both: the shape it has, and over it, as
+    // far as the time has gone, the one it is going to. So the tongue glides at
+    // the screen's own pace, though it is painted only [steps] times a second.
+    final local = (scene == MakhrajScene.word ? (timeline?.wrap(t) ?? t) : t) * steps;
+    final at = local.floor();
+    var here = still ? _Step(0, f, _shapeOf(f)) : _stepAt(at);
+    var next = still || held ? here : _stepAt(at + 1);
+    final moving = next.shape != here.shape;
+    var onward = moving ? local - at : 0.0;
+    // Whether it moves on from there too: its image is then the softer one.
+    var nextMoving = moving && _passes(at + 1);
     final view = _view;
     final tissue = _tissue;
     final k = math.min(size.width / view.width, size.height / view.height);
@@ -274,7 +448,7 @@ class MakhrajHeadPainter extends CustomPainter {
     canvas.clipRRect(tile);
 
     final sharp = k * pixelRatio;
-    final res = '${view.left} ${sharp.toStringAsFixed(2)}';
+    final res = _res(sharp);
     void backdrop(Canvas canvas) => canvas.drawRect(
         view,
         _light
@@ -291,23 +465,62 @@ class MakhrajHeadPainter extends CustomPainter {
       Rect.fromLTRB(view.left, view.top, view.right, _movingTop + lap),
       Rect.fromLTRB(_movingRight - lap, _movingTop - lap, view.right, view.bottom),
     ]);
-    final nose = (head.lit[MakhrajArea.khayshum] ?? 0);
-    if (nose > 0.01) {
-      final glow = head.glow[MakhrajArea.khayshum] ?? 0;
-      final air = head.flows.where((flow) => flow.path == _nasalPath).fold<double>(0, (_, flow) => flow.amount);
+    final painted = _plates.painted;
+    double noseOf(_Frame f) => f.lit[MakhrajArea.khayshum] ?? 0;
+    void nose(_Frame lit, double opacity, {bool ahead = false}) {
+      final glow = lit.glow[MakhrajArea.khayshum] ?? 0;
+      final air = lit.flows.where((flow) => flow.path == _nasalPath).fold<double>(0, (_, flow) => flow.amount);
+      final key = 'nose $dark $res ${(noseOf(lit) * 16).round()} ${(glow * 8).round()} ${(air * 12).round()}';
       final area = Rect.fromLTRB(view.left, view.top, _movingRight, _movingTop + lap);
-      _plates.draw(canvas, 'nose $dark $res ${(nose * 16).round()} ${(glow * 8).round()} ${(air * 12).round()}', area, sharp, (canvas) {
+      void paint(Canvas canvas) {
         backdrop(canvas);
         _Anatomy(tissue, 1).flesh(canvas, _Stance(tongue: _restTongue));
         plate(canvas);
-        _noseTint(canvas, head);
-        _drawAir(canvas, head, 1);
-      });
+        _noseTint(canvas, lit);
+        _drawAir(canvas, lit, 1);
+      }
+
+      ahead ? _plates.prepare(key, area, sharp, paint) : _plates.draw(canvas, key, area, sharp, paint, opacity: opacity);
     }
-    _plates.draw(canvas, _named(shape, res, moving), Rect.fromLTRB(view.left, _movingTop, _movingRight, view.bottom), moving ? sharp * _passing : sharp, (canvas) {
-      backdrop(canvas);
-      _head(canvas, head, head.stance, 1, () => plate(canvas));
-    });
+
+    void mouth(_Step step, bool passing, double opacity, {bool ahead = false}) {
+      final key = _named(step.shape, res, passing);
+      final area = Rect.fromLTRB(view.left, _movingTop, _movingRight, view.bottom);
+      final scale = passing ? sharp * _passing : sharp;
+      void paint(Canvas canvas) {
+        backdrop(canvas);
+        _head(canvas, step.frame, step.frame.stance, 1, () => plate(canvas), parts: sharp);
+      }
+
+      ahead ? _plates.prepare(key, area, scale, paint) : _plates.draw(canvas, key, area, scale, paint, opacity: opacity);
+    }
+
+    // On its way, the mouth does not wait for a shape that is not painted yet:
+    // the last one that is turns into the next one that is.
+    bool ready(_Step step) => _plates.has(_named(step.shape, res, false)) || _plates.has(_named(step.shape, res, true));
+    var waiting = false;
+    if (moving && !(ready(here) && ready(next))) {
+      var back = 0, on = 1;
+      while (back <= _apart && !(at - back >= 0 && ready(_stepAt(at - back)))) {
+        back++;
+      }
+      // With none ready, the one it comes to rest in is painted now.
+      while (on < _apart && _passes(at + on) && !ready(_stepAt(at + on))) {
+        on++;
+      }
+      if (back <= _apart) {
+        waiting = true;
+        here = _stepAt(at - back);
+        next = _stepAt(at + on);
+        onward = (local - at + back) / (on + back);
+        nextMoving = _passes(at + on);
+      }
+    }
+    // The nose lights up and goes out as the sound comes to it and leaves it.
+    final most = moving && noseOf(next.frame) > noseOf(here.frame) ? next.frame : here.frame;
+    if (noseOf(f) > 0.01 && noseOf(most) > 0.01) nose(most, moving ? (noseOf(f) / noseOf(most)).clamp(0.0, 1.0) : 1);
+    mouth(here, moving, 1);
+    if (moving) mouth(next, nextMoving, onward);
 
     for (final spot in f.spots) {
       _drawPoint(canvas, spot, 1);
@@ -321,10 +534,24 @@ class MakhrajHeadPainter extends CustomPainter {
     for (final text in f.texts) {
       if (text.opacity > 0.02) _paintText(canvas, text, k);
     }
-    final inset = head.inset;
-    if (inset != null && inset.opacity > 0.01) _drawInset(canvas, inset, head, f, shape, moving, t, k, plate);
+    // The close-up may be of another place by now than at that shape: what can
+    // be is then enlarged from the main drawing, at the place itself.
+    final now = f.inset;
+    final follow = waiting && now != null && _within(now);
+    if (waiting && !follow && !_alike(here.frame.inset, now) && _alike(next.frame.inset, now)) here = next;
+    final inset = follow ? now : here.frame.inset;
+    if (inset != null && inset.opacity > 0.01) _drawInset(canvas, inset, here, moving, next, nextMoving, identical(here, next) ? 0 : onward, f, t, k, plate, mouth, follow: follow);
     for (final label in [f.fading, f.label]) {
       if (label != null && label.opacity > 0.02) _paintLabel(canvas, label, view, k);
+    }
+    // While the mouth rests, so that its movement does not wait for them.
+    if (!still && !held && !moving && _plates.painted == painted) {
+      _paintAhead(at + 1, (step, passing) {
+        if (!passing && noseOf(step.frame) > 0.01) nose(step.frame, 1, ahead: true);
+        mouth(step, passing, 1, ahead: true);
+        final inset = step.frame.inset;
+        if (inset != null && inset.opacity > 0.01 && !(passing && _within(inset))) _insetView(canvas, inset, step, passing, 1, sharp, plate, ahead: true);
+      });
     }
     canvas.restore();
     canvas.drawRRect(
@@ -347,8 +574,9 @@ class MakhrajHeadPainter extends CustomPainter {
   /// round the spot the letter is made at. [plate] lays down the fixed parts.
   /// [zoom] is 1 in the main drawing and
   /// the enlargement in the close-up.
-  void _head(Canvas canvas, _Frame f, _Stance s, double zoom, VoidCallback plate) {
-    final a = _Anatomy(_tissue, 1 / math.sqrt(zoom));
+  /// What keeps its shape is laid down as images, [parts] pixels to a unit.
+  void _head(Canvas canvas, _Frame f, _Stance s, double zoom, VoidCallback plate, {required double parts}) {
+    final a = _Anatomy(_tissue, 1 / math.sqrt(zoom), (canvas, name, area, paint) => _plates.draw(canvas, 'part $dark $name ${parts.toStringAsFixed(2)}', area, parts, paint));
     a.flesh(canvas, s);
     plate();
     _noseTint(canvas, f);
@@ -554,14 +782,21 @@ class MakhrajHeadPainter extends CustomPainter {
 
   // ── the close-up ──────────────────────────────────────────────────────────
 
-  /// [head] is the head at its step and [shape] its name; [f] is this moment,
-  /// for what runs on top.
-  void _drawInset(Canvas canvas, _Inset inset, _Frame head, _Frame f, String shape, bool moving, double t, double k, void Function(Canvas canvas) plate) {
+  /// The head is at the step [here] and, when [moving], [onward] of the way to
+  /// [next]; [f] is this moment, for what runs on top.
+  void _drawInset(Canvas canvas, _Inset inset, _Step here, bool moving, _Step next, bool nextMoving, double onward, _Frame f, double t, double k,
+      void Function(Canvas canvas) plate, void Function(_Step step, bool passing, double opacity) mouth,
+      {required bool follow}) {
     final tissue = _tissue;
-    final a = _eOut(inset.opacity.clamp(0.0, 1.0));
+    // What is shown in it goes by steps; the circle and its veil do not.
+    final now = f.inset ?? inset;
+    final same = now.kind == inset.kind && (now.at - inset.at).distance < 6;
+    // Between two views the veil is closed: a step late behind it is not seen.
+    final veil = same ? now.veil.clamp(0.0, 1.0) : 1.0;
+    final a = _eOut(now.opacity.clamp(0.0, 1.0));
     final r = _insetRadius * (0.7 + 0.3 * a);
     const c = _insetAt;
-    final from = inset.callout;
+    final from = now.callout;
     // The spot's own small ring, joined to the circle it is shown in.
     if (from != null) {
       const small = 6.5;
@@ -597,52 +832,40 @@ class MakhrajHeadPainter extends CustomPainter {
     canvas.save();
     canvas.clipPath(Path()..addOval(Rect.fromCircle(center: c, radius: r)));
     final sharp = k * pixelRatio;
-    final disc = Rect.fromCircle(center: c, radius: _insetRadius);
-    final s = head.stance;
-    String n(double v) => (v * 24).round().toString();
-    // Each view is an image too, painted in the head's units round [c].
-    void view(String name, bool passing, void Function(Canvas canvas) paint) => _plates.draw(canvas, _named('$dark $name', sharp.toStringAsFixed(2), passing), disc, passing ? sharp * _passing : sharp, (canvas) {
-          canvas.drawRect(disc, _fill..shader = null..color = tissue.backdrop);
-          canvas.translate(c.dx, c.dy);
-          paint(canvas);
-        });
-    switch (inset.kind) {
-      case _InsetKind.zoom:
-        void enlarge(Canvas canvas) {
-          canvas.scale(_insetZoom);
-          canvas.translate(-inset.at.dx, -inset.at.dy);
-        }
-        view('zoom ${inset.at.dx.toStringAsFixed(1)} ${inset.at.dy.toStringAsFixed(1)} $shape', moving, (canvas) {
-          enlarge(canvas);
-          // In passing, the main drawing's own bones are sharp enough.
-          _head(canvas, head, s, _insetZoom, () => moving ? plate(canvas) : canvas.drawPicture(_HeadPlates.picture(dark)));
-        });
-        canvas.translate(c.dx, c.dy);
-        enlarge(canvas);
-        for (final spot in f.spots) {
-          _drawPoint(canvas, spot, _insetZoom);
-        }
-        for (final flow in f.flows) {
-          _drawFlow(canvas, flow, t, _insetZoom, within: Rect.fromCircle(center: inset.at, radius: _insetRadius / _insetZoom));
-        }
-        for (final ring in f.rings) {
-          _drawRing(canvas, ring, _insetZoom);
-        }
-      case _InsetKind.roof:
-        view('roof ${inset.id} ${inset.colour.toARGB32()} ${n(inset.lit)}', false, (canvas) {
-          canvas.scale(_insetRadius);
-          _Anatomy(tissue, 1).roof(canvas, inset.id, inset.colour, inset.lit);
-        });
-      case _InsetKind.lips:
-        final open = (s.jaw * 1.05 + 0.10 * s.lipPart).clamp(0.0, 1.0), press = s.lipClose * (1 - s.round);
-        view('lips ${n(open)} ${n(s.round)} ${n(press)} ${n(s.lowerLipUp)} ${n(inset.lit)} ${inset.colour.toARGB32()}', false, (canvas) {
-          canvas.scale(_insetRadius);
-          _Anatomy(tissue, 1).lipsFront(canvas, open: open, round: s.round, press: press, bite: s.lowerLipUp, lit: inset.lit, colour: inset.colour);
-        });
+    // The same view a step on, when it is still the one shown there.
+    final then = follow ? inset : next.frame.inset;
+    final on = moving && then != null && then.kind == inset.kind && (then.at - inset.at).distance < 6;
+    void view(_Inset inset, _Step step, bool passing, double opacity) {
+      if (!follow && (!passing || !_within(inset))) return _insetView(canvas, inset, step, passing, opacity, sharp, plate);
+      // In passing, the main drawing's own image is enlarged: it is soft, and
+      // gone before the eye can rest on it.
+      canvas.save();
+      canvas.translate(c.dx, c.dy);
+      canvas.scale(_insetZoom);
+      canvas.translate(-inset.at.dx, -inset.at.dy);
+      mouth(step, true, opacity);
+      canvas.restore();
+    }
+
+    view(inset, here, moving, 1);
+    if (on) view(then, next, nextMoving, onward);
+    if (inset.kind == _InsetKind.zoom) {
+      canvas.translate(c.dx, c.dy);
+      canvas.scale(_insetZoom);
+      canvas.translate(-inset.at.dx, -inset.at.dy);
+      for (final spot in f.spots) {
+        _drawPoint(canvas, spot, _insetZoom);
+      }
+      for (final flow in f.flows) {
+        _drawFlow(canvas, flow, t, _insetZoom, within: Rect.fromCircle(center: inset.at, radius: _insetRadius / _insetZoom));
+      }
+      for (final ring in f.rings) {
+        _drawRing(canvas, ring, _insetZoom);
+      }
     }
     canvas.restore();
     // One view gives way to the next through the backdrop's own colour.
-    if (inset.veil > 0.01) canvas.drawCircle(c, r, _fill..shader = null..color = tissue.backdropEdge.withValues(alpha: inset.veil.clamp(0.0, 1.0)));
+    if (veil > 0.01) canvas.drawCircle(c, r, _fill..shader = null..color = tissue.backdropEdge.withValues(alpha: veil));
     canvas.drawCircle(
         c,
         r,
@@ -658,10 +881,65 @@ class MakhrajHeadPainter extends CustomPainter {
       k,
       size: 9,
       colour: inset.colour,
-      opacity: a * (1 - inset.veil).clamp(0.0, 1.0),
+      opacity: a * (1 - veil),
       centred: true,
       solid: true,
     );
+  }
+
+  /// Whether two close-ups are the same view of the same thing.
+  static bool _alike(_Inset? a, _Inset? b) => a?.kind == b?.kind && (a?.kind != _InsetKind.roof || a?.id == b?.id);
+
+  /// Whether all that the close-up shows is in the moving part of the drawing.
+  bool _within(_Inset inset) {
+    const r = _insetRadius / _insetZoom;
+    return inset.kind == _InsetKind.zoom && inset.at.dy - r >= _movingTop && inset.at.dx + r <= _movingRight;
+  }
+
+  /// What the close-up shows at [step]: an image too, painted in the head's
+  /// units round [_insetAt]. With [ahead] it is only made ready.
+  void _insetView(Canvas canvas, _Inset inset, _Step step, bool passing, double opacity, double sharp, void Function(Canvas canvas) plate, {bool ahead = false}) {
+    final tissue = _tissue;
+    String n(double v) => (v * 24).round().toString();
+    final String name;
+    final void Function(Canvas canvas) paint;
+    var soft = false;
+    switch (inset.kind) {
+      case _InsetKind.zoom:
+        soft = passing;
+        name = 'zoom ${inset.at.dx.toStringAsFixed(1)} ${inset.at.dy.toStringAsFixed(1)} ${step.shape}';
+        paint = (canvas) {
+          canvas.scale(_insetZoom);
+          canvas.translate(-inset.at.dx, -inset.at.dy);
+          // In passing, the main drawing's own bones are sharp enough.
+          _head(canvas, step.frame, step.frame.stance, _insetZoom, () => passing ? plate(canvas) : canvas.drawPicture(_HeadPlates.picture(dark)),
+              parts: passing ? sharp : sharp * _insetZoom);
+        };
+      case _InsetKind.roof:
+        name = 'roof ${inset.id} ${inset.colour.toARGB32()} ${n(inset.lit)}';
+        paint = (canvas) {
+          canvas.scale(_insetRadius);
+          _Anatomy(tissue, 1).roof(canvas, inset.id, inset.colour, inset.lit);
+        };
+      case _InsetKind.lips:
+        final s = step.frame.stance;
+        final open = (s.jaw * 1.05 + 0.10 * s.lipPart).clamp(0.0, 1.0), press = s.lipClose * (1 - s.round);
+        name = 'lips ${n(open)} ${n(s.round)} ${n(press)} ${n(s.lowerLipUp)} ${n(inset.lit)} ${inset.colour.toARGB32()}';
+        paint = (canvas) {
+          canvas.scale(_insetRadius);
+          _Anatomy(tissue, 1).lipsFront(canvas, open: open, round: s.round, press: press, bite: s.lowerLipUp, lit: inset.lit, colour: inset.colour);
+        };
+    }
+    final key = _named('$dark $name', sharp.toStringAsFixed(2), soft);
+    final disc = Rect.fromCircle(center: _insetAt, radius: _insetRadius);
+    final scale = soft ? sharp * _passing : sharp;
+    void whole(Canvas canvas) {
+      canvas.drawRect(disc, _fill..shader = null..color = tissue.backdrop);
+      canvas.translate(_insetAt.dx, _insetAt.dy);
+      paint(canvas);
+    }
+
+    ahead ? _plates.prepare(key, disc, scale, whole) : _plates.draw(canvas, key, disc, scale, whole, opacity: opacity);
   }
 
   // ── words on the drawing ──────────────────────────────────────────────────
@@ -774,7 +1052,12 @@ class MakhrajHeadPainter extends CustomPainter {
     }
     final names = _areaNames[current];
     if (names != null && current != null) {
-      f.texts.add(_Text(names.$2, Offset(box.left + 7, 337), current == MakhrajArea.lisaan ? 18 : 25, swell, _tissue.labelText));
+      // The tongue's eighteen are too many for the room beside the neck.
+      final rows = names.$2.split('\n');
+      for (var r = 0; r < rows.length; r++) {
+        f.texts.add(_Text(rows[r], Offset(box.left + 7, 337 - 20.0 * (rows.length - 1 - r)), rows.length > 1 ? 13 : 25,
+            swell, _tissue.labelText));
+      }
       f.label = _Label(names.$1, palette.of(current), swell);
     }
   }
@@ -1136,6 +1419,7 @@ class MakhrajHeadPainter extends CustomPainter {
       old.dark != dark ||
       old.pixelRatio != pixelRatio ||
       old.still != still ||
+      old.held != held ||
       old.steps != steps ||
       old.time != time ||
       old.timeline != timeline;

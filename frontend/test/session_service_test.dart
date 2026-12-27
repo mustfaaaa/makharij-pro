@@ -37,7 +37,7 @@ class _RecordingClient implements ApiClient {
   }
 
   @override
-  Future<Map<String, dynamic>> get(String path, {bool authRequired = true}) async => response;
+  Future<Map<String, dynamic>> get(String path, {bool authRequired = true, Duration? timeout}) async => response;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

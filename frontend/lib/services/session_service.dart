@@ -70,6 +70,7 @@ SessionResult resultFromAnalysis(
     surahNumber: surah.number,
     dateTime: DateTime.now(),
     accuracyScore: (json['accuracy_score'] as num).toDouble() * 100,
+    wordsJudged: json['words_judged'] as int?,
     duration: durationRecorded,
     errors: _errorsFromVerdicts(wordVerdicts),
     wordVerdicts: wordVerdicts,
@@ -175,6 +176,7 @@ List<TajweedError> _errorsFromVerdicts(List<WordVerdict> verdicts) {
       .where((v) => v.recited && v.flagged)
       .map((v) => TajweedError(
             word: v.word,
+            surahNumber: v.surahNumber,
             ayahNumber: v.ayahNumber,
             type: v.errorType ?? TajweedErrorType.makhraj,
             explanation: v.explanation ?? 'This word sounded different from what was expected.',
@@ -185,6 +187,7 @@ List<TajweedError> _errorsFromVerdicts(List<WordVerdict> verdicts) {
 /// Applies the backend's correction summary to the result already on screen.
 /// The backend deliberately preserves the first attempt's phoneme evidence,
 /// so unchanged word timings and explanations stay attached to that attempt.
+/// A word said again is heard back as it was said this time.
 SessionResult resultAfterReattempt(
   SessionResult original,
   ReattemptOutcome outcome, {
@@ -192,8 +195,16 @@ SessionResult resultAfterReattempt(
 }) {
   final corrected = {
     for (final w in outcome.corrected)
-      (w.surahNumber ?? original.surahNumber, w.ayahNumber, w.wordIndex),
+      (w.surahNumber ?? original.surahNumber, w.ayahNumber, w.wordIndex): w,
   };
+  final take = outcome.take;
+  final alone = outcome.only != null;
+  (double, double, Uint8List?) heard(WordVerdict before, ReattemptWord again) {
+    if (take == null) return (before.startSec, before.endSec, before.take);
+    if (again.endSec > again.startSec) return (again.startSec, again.endSec, take);
+    // A word recorded on its own: all of the recording is it.
+    return alone ? (0, take.length / kPcmBytesPerSecond, take) : (before.startSec, before.endSec, before.take);
+  }
   final stillWrong = {
     for (final w in outcome.stillWrong)
       (w.surahNumber ?? original.surahNumber, w.ayahNumber, w.wordIndex): w,
@@ -201,14 +212,17 @@ SessionResult resultAfterReattempt(
   final verdicts = original.wordVerdicts
       ?.map((v) {
         final key = (v.surahNumber ?? original.surahNumber, v.ayahNumber, v.wordIndex);
-        if (corrected.contains(key)) {
+        final right = corrected[key];
+        if (right != null) {
+          final (start, end, recording) = heard(v, right);
           return WordVerdict(
             surahNumber: v.surahNumber,
             ayahNumber: v.ayahNumber,
             wordIndex: v.wordIndex,
             word: v.word,
-            startSec: v.startSec,
-            endSec: v.endSec,
+            startSec: start,
+            endSec: end,
+            take: recording,
             distance: v.distance,
             confidence: v.confidence,
             recited: v.recited,
@@ -221,13 +235,15 @@ SessionResult resultAfterReattempt(
         }
         final retry = stillWrong[key];
         if (retry == null) return v;
+        final (start, end, recording) = heard(v, retry);
         return WordVerdict(
           surahNumber: v.surahNumber,
           ayahNumber: v.ayahNumber,
           wordIndex: v.wordIndex,
           word: retry.word ?? v.word,
-          startSec: v.startSec,
-          endSec: v.endSec,
+          startSec: start,
+          endSec: end,
+          take: recording,
           distance: v.distance,
           confidence: v.confidence,
           recited: v.recited,
@@ -250,6 +266,7 @@ SessionResult resultAfterReattempt(
     surahNumber: original.surahNumber,
     dateTime: original.dateTime,
     accuracyScore: outcome.accuracyScore,
+    wordsJudged: outcome.wordsJudged ?? original.wordsJudged,
     duration: original.duration,
     errors: verdicts == null ? original.errors : _errorsFromVerdicts(verdicts),
     wordVerdicts: verdicts,
@@ -271,6 +288,8 @@ List<TajweedError> _errorsFromStored(List<dynamic> stored) {
   return stored.cast<Map<String, dynamic>>().map((m) {
     return TajweedError(
       word: m['word'] as String? ?? '',
+      surahNumber: m['surahNumber'] as int?,
+      disputed: m['disputed'] as bool? ?? false,
       ayahNumber: m['ayahNumber'] as int? ?? 0,
       type: tajweedErrorTypeFromId(m['errorType'] as String?) ?? TajweedErrorType.makhraj,
       explanation: m['explanation'] as String? ?? '',
@@ -437,7 +456,9 @@ class DummySessionService implements SessionService {
 /// the per-word analysis that the score actually comes from).
 class ApiSessionService implements SessionService {
   final ApiClient _client;
-  ApiSessionService([ApiClient client = const ApiClient()]) : _client = client;
+  ApiSessionService([ApiClient client = const ApiClient()]) : _client = client {
+    ServerCache.onInvalidate(_drop);
+  }
 
   /// The most recently analyzed session, kept so the detailed-feedback screen
   /// can show its per-word verdicts and play its audio back without a refetch.
@@ -466,36 +487,48 @@ class ApiSessionService implements SessionService {
       request = _fetchSessions();
       _inFlightHistory = request;
       // See CachedValue: the shared request always keeps a listener.
-      request.then((_) {}, onError: (_) {}).whenComplete(() => _inFlightHistory = null);
+      final asked = request;
+      request.then((_) {}, onError: (_) {}).whenComplete(() {
+        if (identical(_inFlightHistory, asked)) _inFlightHistory = null;
+      });
     }
     return request;
   }
 
   Future<List<SessionResult>> _fetchSessions() async {
-    final json = await _client.get('/api/v1/sessions');
+    final asked = _changes;
+    final json = await _client.get('/api/v1/sessions', timeout: _historyTimeout);
     final sessions = (json['sessions'] as List).cast<Map<String, dynamic>>();
     final parsed = sessions.map(_sessionFromHistoryJson).toList();
+    // Asked for before the last recitation was stored: it is not in this.
+    if (asked != _changes) return parsed;
     _history = parsed;
     _historyAt = DateTime.now();
     return parsed;
   }
 
+  /// A long history takes the server longer than an ordinary request.
+  static const _historyTimeout = Duration(seconds: 30);
+  int _changes = 0;
+
   /// Called after anything that changes the stored history: this device just
   /// wrote a recitation, so every screen's cached numbers are out of date.
-  void _forgetHistory() {
+  void _forgetHistory() => ServerCache.invalidate();
+
+  void _drop() {
+    _changes++;
     _history = null;
     _historyAt = null;
-    ServerCache.invalidate();
+    _inFlightHistory = null;
   }
 
   @override
   Future<SessionResult> getSessionById(String id) async {
     final cached = _lastResult;
     if (cached != null && cached.id == id) return cached;
-    // No single-session-by-id endpoint yet -- history is small enough for
-    // now that fetching the list and finding it client-side is fine.
-    final sessions = await getSessions();
-    return sessions.firstWhere((s) => s.id == id, orElse: () => sessions.first);
+    final listed = _history?.where((s) => s.id == id).firstOrNull;
+    if (listed != null) return listed;
+    return _sessionFromHistoryJson(await _client.get('/api/v1/sessions/$id'));
   }
 
   @override
@@ -552,6 +585,7 @@ class ApiSessionService implements SessionService {
         if (surahNumber != null) 'surah_number': surahNumber.toString(),
       },
     );
+    _forgetHistory();                                  // the plan leaves the word out now
   }
 
   /// FR-8/BR-5: another go at a word the analysis flagged.
@@ -579,7 +613,7 @@ class ApiSessionService implements SessionService {
       },
     );
     _forgetHistory();
-    final outcome = ReattemptOutcome.fromJson(json);
+    final outcome = ReattemptOutcome.fromJson(json, take: audioPcm);
     final current = _lastResult;
     if (current != null && current.id == sessionId) {
       _lastResult = resultAfterReattempt(current, outcome);
@@ -601,7 +635,7 @@ class ApiSessionService implements SessionService {
       timeout: uploadTimeoutFor(durationRecorded),
     );
     _forgetHistory();
-    final outcome = ReattemptOutcome.fromJson(json);
+    final outcome = ReattemptOutcome.fromJson(json, take: audioPcm);
     final current = _lastResult;
     if (current != null && current.id == sessionId) {
       _lastResult = resultAfterReattempt(current, outcome, hasanahEarned: 0);
@@ -613,6 +647,7 @@ class ApiSessionService implements SessionService {
     final surahNumber = json['surahNumber'] as int? ?? 1;
     final surah = dummySurahs.firstWhere((s) => s.number == surahNumber, orElse: () => dummySurahs.first);
     final createdAt = json['createdAt'] as String?;
+    final reachedAyah = json['reachedAyah'] as int?;
 
     return SessionResult(
       id: json['session_id'] as String,
@@ -620,6 +655,7 @@ class ApiSessionService implements SessionService {
       surahNumber: surahNumber,
       dateTime: createdAt == null ? DateTime.now() : (DateTime.tryParse(createdAt)?.toLocal() ?? DateTime.now()),
       accuracyScore: (json['accuracyScore'] as num? ?? 0).toDouble() * 100,
+      wordsJudged: json['wordsJudged'] as int?,
       duration: Duration.zero, // not persisted server-side yet
       errors: _errorsFromStored(json['mistakes'] as List? ?? const []),
       wordsRecited: json['wordsRecited'] as int? ?? 0,
@@ -627,6 +663,10 @@ class ApiSessionService implements SessionService {
       fromAyah: json['fromAyah'] as int?,
       toAyah: json['toAyah'] as int?,
       endSurah: json['endSurah'] as int?,
+      reached: reachedAyah == null
+          ? null
+          : QuranPosition(json['reachedSurah'] as int? ?? surahNumber, reachedAyah),
+      surahs: (json['surahs'] as List? ?? const []).cast<int>(),
     );
   }
 }

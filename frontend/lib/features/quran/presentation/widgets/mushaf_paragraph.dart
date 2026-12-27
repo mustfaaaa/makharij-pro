@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
@@ -5,6 +6,8 @@ import '../../../../models/ayah.dart';
 import '../../../../models/quran_script.dart';
 import '../../../../models/tajweed_error.dart';
 import '../../../../services/quran_script_repository.dart';
+import '../../../../services/quran_text_repository.dart';
+import '../../../../shared/ui/smooth_size.dart';
 import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_spacing.dart';
 import '../../../../theme/app_typography.dart';
@@ -77,12 +80,40 @@ List<List<Ayah>> paragraphsByRuku(int surah, List<Ayah> ayahs, {Set<int> breakBe
 int basmalaWordsIn(int surah, Ayah ayah) =>
     (ayah.number == 1 && surah != 1 && surah != 9 && ayah.arabicText.split(' ').length > 4) ? 4 : 0;
 
+/// The number of word [index] as a reader counts the words of an ayah: a pause
+/// sign is written as an entry of its own but is not a word, and an opening
+/// Basmala is not the ayah's.
+int wordNumber(int surah, Ayah ayah, int index) {
+  final words = ayah.arabicText.split(' ');
+  final basmala = basmalaWordsIn(surah, ayah);
+  var number = 0;
+  for (var i = index < basmala ? 0 : basmala; i <= index && i < words.length; i++) {
+    if (!words[i].runes.every(QuranTextRepository.isMark)) number++;
+  }
+  return number;
+}
+
 /// A translation or transliteration shown under the paragraph for one ayah.
 class AyahNote {
   final int ayah;
   final String? transliteration;
   final String? translation;
   const AyahNote({required this.ayah, this.transliteration, this.translation});
+}
+
+/// How far a passage's verdicts have come in, 0..1 each: [ink] along the words
+/// that were judged, then [marks] along the ones to look at.
+@immutable
+class VerdictsShown {
+  final double ink;
+  final double marks;
+  const VerdictsShown(this.ink, this.marks);
+  static const all = VerdictsShown(1, 1);
+
+  @override
+  bool operator ==(Object other) => other is VerdictsShown && other.ink == ink && other.marks == marks;
+  @override
+  int get hashCode => Object.hash(ink, marks);
 }
 
 /// A run of ayahs written continuously, as a printed mushaf writes them: one
@@ -98,6 +129,9 @@ class AyahNote {
 /// span holds only one recognizer, and hundreds of recognizers per paragraph
 /// would cost more than one hit test.
 class MushafParagraph extends StatefulWidget {
+  /// Given while the verdicts are being shown for the first time.
+  final ValueListenable<VerdictsShown>? shown;
+
   final List<ParagraphAyah> ayahs;
   final QuranScript script;
   final double fontSize;
@@ -122,6 +156,7 @@ class MushafParagraph extends StatefulWidget {
 
   const MushafParagraph({
     super.key,
+    this.shown,
     required this.ayahs,
     required this.script,
     required this.fontSize,
@@ -176,6 +211,39 @@ class MushafParagraphState extends State<MushafParagraph> with SingleTickerProvi
   Map<int, Color> _fadeFrom = const {};
 
   static int _key(int ayah, int word) => ayah * 1000 + word;
+
+  /// The judged words in the order they were said, and the marked ones among
+  /// them: whose turn it is while [MushafParagraph.shown] runs.
+  Map<int, int> _saidAt = const {};
+  Map<int, int> _markedAt = const {};
+
+  void _order() {
+    final said = <int, int>{}, marked = <int, int>{};
+    for (final a in widget.ayahs) {
+      for (var i = 0; i < a.text.words.length; i++) {
+        final tone = (a.marks[i] ?? WordMark.pending).tone;
+        if (tone == WordTone.pending || a.text.words[i].isEmpty) continue;
+        said[_key(a.ayah.number, i)] = said.length;
+        if (tone == WordTone.flagged) marked[_key(a.ayah.number, i)] = marked.length;
+      }
+    }
+    _saidAt = said;
+    _markedAt = marked;
+  }
+
+  /// How far number [at] of [of] has come when the whole is at [t]: each takes
+  /// the time of [wide] of them, so that they run into one another.
+  static double _turn(double t, int at, int of, double wide) => ((t * (of + wide) - at) / wide).clamp(0.0, 1.0);
+
+  /// How much of its ink a word has, and of its mark.
+  (double, double) _come(int ayah, int word) {
+    final shown = widget.shown?.value ?? VerdictsShown.all;
+    final key = _key(ayah, word);
+    final said = _saidAt[key];
+    if (said == null || shown == VerdictsShown.all) return (1, 1);
+    final marked = _markedAt[key];
+    return (_turn(shown.ink, said, _saidAt.length, 3), marked == null ? 1 : _turn(shown.marks, marked, _markedAt.length, 1.5));
+  }
 
   @override
   void didUpdateWidget(MushafParagraph oldWidget) {
@@ -298,6 +366,9 @@ class MushafParagraphState extends State<MushafParagraph> with SingleTickerProvi
 
   Color _painted(ParagraphAyah a, int word, bool reading) {
     final target = _target(a.marks[word] ?? WordMark.pending, reading);
+    final (ink, mark) = _come(a.ayah.number, word);
+    if (ink < 1) return Color.lerp(AppColors.verseResting, AppColors.textPrimary, ink)!;
+    if (mark < 1) return Color.lerp(AppColors.textPrimary, target, mark)!;
     final from = _fadeFrom[_key(a.ayah.number, word)];
     if (from == null || _fade.isCompleted) return target;
     return Color.lerp(from, target, Curves.easeOut.transform(_fade.value)) ?? target;
@@ -332,11 +403,12 @@ class MushafParagraphState extends State<MushafParagraph> with SingleTickerProvi
       style = style.copyWith(backgroundColor: (widget.referenceColor ?? AppColors.gold).withValues(alpha: 0.16));
     }
     final rule = mark.rule;
-    if (mark.tone != WordTone.flagged || rule == null) return style;
+    final come = _come(a.ayah.number, i).$2;
+    if (mark.tone != WordTone.flagged || rule == null || come == 0) return style;
     return style.copyWith(
       decoration: TajweedRuleStyle.decoration(rule),
       decorationStyle: TajweedRuleStyle.decorationStyle(rule),
-      decorationColor: TajweedRuleStyle.color(rule),
+      decorationColor: TajweedRuleStyle.color(rule).withValues(alpha: come),
       decorationThickness: 2,
     );
   }
@@ -415,8 +487,9 @@ class MushafParagraphState extends State<MushafParagraph> with SingleTickerProvi
     final first = widget.ayahs.first;
     final lead = first.leadingCenteredWords.clamp(0, first.text.words.length);
 
+    if (widget.shown != null) _order();
     final text = AnimatedBuilder(
-      animation: _fade,
+      animation: Listenable.merge([_fade, widget.shown]),
       builder: (context, _) {
         final basmala = _Spans();
         if (lead > 0) _writeWords(basmala, first, 0, lead, tinted: false);
@@ -466,12 +539,7 @@ class MushafParagraphState extends State<MushafParagraph> with SingleTickerProvi
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           text,
-          AnimatedSize(
-            duration: MediaQuery.maybeOf(context)?.disableAnimations ?? false
-                ? Duration.zero
-                : const Duration(milliseconds: 220),
-            curve: Curves.easeOutCubic,
-            alignment: Alignment.topCenter,
+          SmoothSize(
             child: widget.notes.isEmpty
                 ? const SizedBox(width: double.infinity)
                 : Padding(

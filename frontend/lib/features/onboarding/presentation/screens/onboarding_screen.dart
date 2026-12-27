@@ -10,7 +10,9 @@ import '../../../../routes/route_names.dart';
 import '../../../../services/quran_text_repository.dart';
 import '../../../../services/service_locator.dart';
 import '../../../../shared/ui/cinematic.dart';
+import '../../../../shared/ui/mushaf_text.dart';
 import '../../../../shared/ui/photo.dart';
+import '../../../../shared/ui/system_bars.dart';
 import '../../../../shared/ui/tajweed_marks.dart';
 import '../../../../theme/app_spacing.dart';
 import '../../../../theme/app_typography.dart';
@@ -117,7 +119,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> with TickerProvider
   @override
   Widget build(BuildContext context) {
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: SystemBars.dark(Cinema.deep),
       child: Scaffold(
         backgroundColor: Cinema.deep,
         body: Stack(
@@ -323,7 +325,7 @@ class _NamePage extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
                   child: Text(
-                    ayah,
+                    mushaf(ayah),
                     textAlign: TextAlign.center,
                     textDirection: TextDirection.rtl,
                     style: AppTypography.quran(fontSize: 26, color: Cinema.goldLight, height: 1.9).copyWith(
@@ -427,7 +429,7 @@ class _IgnitingWord extends StatelessWidget {
     final flare = progress <= 0 ? 0.0 : (progress < 0.4 ? progress / 0.4 : 1 - 0.5 * ((progress - 0.4) / 0.6));
     final color = Color.lerp(Cinema.onDeep.withValues(alpha: 0.38), Cinema.goldLight, Curves.easeOut.transform(progress))!;
     return Text(
-      word,
+      mushaf(word),
       textDirection: TextDirection.rtl,
       style: AppTypography.quran(fontSize: 26, color: color, height: 1.9).copyWith(
         shadows: flare > 0 ? [Shadow(color: Cinema.glow.withValues(alpha: 0.9 * flare), blurRadius: 14)] : null,
@@ -553,7 +555,7 @@ class _VerdictCard extends StatelessWidget {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Text(
-                                word,
+                                mushaf(word),
                                 textDirection: TextDirection.rtl,
                                 style: AppTypography.quran(fontSize: 36, color: Cinema.maddOnDeep, height: 1.6),
                               ),

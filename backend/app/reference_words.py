@@ -16,7 +16,7 @@ roughly half a second each is a minute of work that should not repeat on every
 request, or every restart.
 
 The repository holds 15 surahs (Al-Fatihah and 101-114, 86 ayahs). Any other ayah
-is fetched from everyayah.com the first time someone asks to hear a word of it, and
+is fetched from everyayah.com the first time someone asks to hear it or a word of it, and
 kept in reference_cache/ (not in git), so it is there without internet afterwards.
 """
 import io
@@ -31,6 +31,7 @@ import librosa
 import numpy as np
 import soundfile as sf
 
+from .quran_metadata import SURAH_AYAH_COUNTS
 from .tajweed_reference import basmala_prefix_len
 
 logger = logging.getLogger(__name__)
@@ -96,7 +97,7 @@ class ReferenceWordAudio:
         """Have this ayah's recording, fetching it if need be. False when that fails."""
         if self.has(qari_id, surah, ayah):
             return True
-        if qari_id not in SOURCE_FOLDERS or not 1 <= ayah <= self._service.ayah_count(surah):
+        if qari_id not in SOURCE_FOLDERS or not 1 <= ayah <= SURAH_AYAH_COUNTS.get(surah, 0):
             return False
         path = self.clip_path(qari_id, surah, ayah)
         url = SOURCE.format(folder=SOURCE_FOLDERS[qari_id], surah=surah, ayah=ayah)

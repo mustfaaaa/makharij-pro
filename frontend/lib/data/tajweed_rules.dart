@@ -39,7 +39,7 @@ final List<TajweedRule> tajweedRules = [
     title: 'Madd (Elongation)',
     arabicExample: 'قَالَ - يَقُولُ',
     shortDescription: 'Rules governing how long a vowel sound should be elongated.',
-    fullExplanation: 'Madd refers to the prolongation of a vowel sound, typically triggered by the letters ا، و، ي. The natural madd (Madd Tabee\'i) is held for two counts, while other categories such as Madd Muttasil or Madd Munfasil require longer elongation depending on context. MakharijPro\'s AI currently checks Separate Madd (Madd Munfasil) specifically, not every Madd category.',
+    fullExplanation: 'Madd refers to the prolongation of a vowel sound, typically triggered by the letters ا، و، ي. The natural madd (Madd Tabee\'i) is held for two counts, while other categories such as Madd Muttasil or Madd Munfasil require longer elongation depending on context. MakharijPro checks every kind, and marks a madd that was not held, or was held much too short or too long. A count more or less is not marked.',
     category: 'Elongation',
     isAiDetectable: true,
   ),

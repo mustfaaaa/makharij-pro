@@ -53,7 +53,9 @@ class AboutScreen extends StatelessWidget {
                   Text(
                     'MakharijPro follows along while you recite. When you stop, a speech model trained on Quran '
                     'recitation compares the sounds of each word with its expected pronunciation, and marks the '
-                    'words worth reviewing: Madd, Ghunnah, Shaddah and Makhraj.',
+                    'words worth reviewing: Makhraj, Harakat, Madd, Ghunnah, Ikhfa, Idgham and Shaddah. The Noorani '
+                    'Qaida teaches the letters from the first lesson on, and Rattil lets you listen to the Qaris and '
+                    'practise with them.',
                     style: body,
                   ),
                   const SizedBox(height: AppSpacing.md),

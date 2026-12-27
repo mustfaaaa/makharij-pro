@@ -418,13 +418,23 @@ Path _epiglottisPath(double squeeze) {
 final _PathData _epiglottisData =
     _PathData.parse('M145.6 324 C148.6 314 152.6 303.4 157.8 295.8 C159.6 293.4 161.8 294.2 161.4 296.8 C159.4 305 155 315 150.6 324 C149 326 146.2 326 145.6 324 Z');
 
+/// Lays down a part of the drawing that keeps its shape, as an image painted
+/// once: [paint] draws it within [area].
+typedef _KeepPart = void Function(Canvas canvas, String name, Rect area, void Function(Canvas canvas) paint);
+
 /// Paints the plate.
 class _Anatomy {
   final _Tissue c;
 
+  /// Without one, everything is painted anew.
+  final _KeepPart? part;
+
   /// How wide a line of one unit is drawn in the view being painted.
   final double lw;
-  _Anatomy(this.c, this.lw);
+  _Anatomy(this.c, this.lw, [this.part]);
+
+  void _keep(Canvas canvas, String name, Rect area, void Function(Canvas canvas) paint) =>
+      part == null ? paint(canvas) : part!(canvas, name, area, paint);
 
   final Paint _p = Paint();
   final Paint _s = Paint()
@@ -466,6 +476,15 @@ class _Anatomy {
   // ── painted once ──────────────────────────────────────────────────────────
 
   void fixed(Canvas canvas) {
+    for (final layer in layers) {
+      layer(canvas);
+    }
+  }
+
+  /// What stays put, a part at a time, each over the ones before it.
+  late final List<void Function(Canvas canvas)> layers = [_skull, _neck, _nose, _throat, _palate];
+
+  void _skull(Canvas canvas) {
     // Inside the skull.
     _shade(canvas, _pBrain, const Offset(100, 140), const Offset(210, 230), [
       Color.lerp(c.brain, c.fat, 0.35)!,
@@ -494,6 +513,9 @@ class _Anatomy {
       _line(canvas, sinus, c.lining, 1.2);
     }
 
+  }
+
+  void _neck(Canvas canvas) {
     // The spine, the cord behind it and the wall in front of it.
     _shade(canvas, _pCord, const Offset(196, 300), const Offset(212, 300), [c.fat, c.bone, c.fat]);
     _line(canvas, _pCord, c.boneEdge.withValues(alpha: 0.5), 0.6);
@@ -507,7 +529,9 @@ class _Anatomy {
       _line(canvas, Path()..moveTo(170, y)..quadraticBezierTo(172.4, y + 3, 173.6, y + 7), c.fibre.withValues(alpha: 0.16), 0.5);
     }
 
-    // The nose.
+  }
+
+  void _nose(Canvas canvas) {
     _shade(canvas, _pNose, const Offset(100, 180), const Offset(110, 224), [c.liningDeep, Color.lerp(c.liningDeep, c.cavity, 0.75)!]);
     _rim(canvas, _pNose, c.cavityDeep, 5, alpha: 0.10);
     for (final shelf in _pShelves) {
@@ -523,6 +547,9 @@ class _Anatomy {
     _line(canvas, _pNose, c.lining, 1.1);
     _line(canvas, _pNose, c.liningDeep.withValues(alpha: 0.6), 0.4);
 
+  }
+
+  void _throat(Canvas canvas) {
     // The throat and the voice box.
     _shade(canvas, _pThroat, const Offset(156, 224), const Offset(156, 252), [c.cavityDeep.withValues(alpha: 0), c.cavityDeep]);
     canvas.save();
@@ -544,6 +571,9 @@ class _Anatomy {
     _line(canvas, _svg('M137.4 352 C137.8 362 137 380 137 420'), c.lining, 1.0);
     _line(canvas, _svg('M155.4 352 C154.6 362 154.4 380 154 420'), c.lining, 1.0);
 
+  }
+
+  void _palate(Canvas canvas) {
     // The hard palate, its lining, and the ridge with the front tooth's root.
     _shade(canvas, _pPalateLining, const Offset(100, 226), const Offset(100, 240), [c.lining, c.lining, c.gumDeep], const [0, 0.55, 1]);
     _bone(canvas, _pPalateBone, const Rect.fromLTWH(61, 221, 72, 17), 1.4, seed: 60);
@@ -621,18 +651,22 @@ class _Anatomy {
   void mouth(Canvas canvas, _Stance s) => _shade(canvas, s.mouth, const Offset(72, 236), const Offset(150, 262), [c.cavity, c.cavityDeep, c.cavityDeep], const [0, 0.7, 1]);
 
   void farTeeth(Canvas canvas, double lit, Color colour) {
-    for (final (i, tooth) in _pFarTeeth.indexed) {
-      final b = tooth.getBounds();
-      _shade(canvas, tooth, b.topCenter, b.bottomCenter, [
-        Color.lerp(c.enamelShade, c.cavity, 0.30)!,
-        Color.lerp(c.enamel, c.cavity, 0.16)!,
-        Color.lerp(c.enamelShade, c.cavity, 0.22)!,
-      ], const [0, 0.55, 1]);
-      if (lit > 0.01 && i >= _firstMolar) _fill(canvas, tooth, colour.withValues(alpha: 0.5 * lit));
-      _line(canvas, tooth, c.cavityDeep.withValues(alpha: 0.5), 0.45);
+    void teeth(Canvas canvas, double lit) {
+      for (final (i, tooth) in _pFarTeeth.indexed) {
+        final b = tooth.getBounds();
+        _shade(canvas, tooth, b.topCenter, b.bottomCenter, [
+          Color.lerp(c.enamelShade, c.cavity, 0.30)!,
+          Color.lerp(c.enamel, c.cavity, 0.16)!,
+          Color.lerp(c.enamelShade, c.cavity, 0.22)!,
+        ], const [0, 0.55, 1]);
+        if (lit > 0.01 && i >= _firstMolar) _fill(canvas, tooth, colour.withValues(alpha: 0.5 * lit));
+        _line(canvas, tooth, c.cavityDeep.withValues(alpha: 0.5), 0.45);
+      }
+      // Their gum.
+      _shade(canvas, _pFarGum, const Offset(100, 228), const Offset(100, 238), [c.gumDeep, Color.lerp(c.gumDeep, c.cavity, 0.35)!]);
     }
-    // Their gum.
-    _shade(canvas, _pFarGum, const Offset(100, 228), const Offset(100, 238), [c.gumDeep, Color.lerp(c.gumDeep, c.cavity, 0.35)!]);
+
+    lit > 0.01 ? teeth(canvas, lit) : _keep(canvas, 'far teeth', const Rect.fromLTRB(74, 226, 134, 254), (canvas) => teeth(canvas, 0));
   }
 
   /// The jaw's own parts: its bone, the lower front tooth and the gums.
@@ -640,16 +674,18 @@ class _Anatomy {
     final turn = s.phi == 0 ? null : _jawMatrix(s.phi);
     canvas.save();
     if (turn != null) canvas.transform(turn);
-    for (final tooth in _pFarLowerTeeth) {
-      final b = tooth.getBounds();
-      _shade(canvas, tooth, b.topCenter, b.bottomCenter, [
-        Color.lerp(c.enamelShade, c.cavity, 0.24)!,
-        Color.lerp(c.enamel, c.cavity, 0.12)!,
-        Color.lerp(c.enamelShade, c.cavity, 0.30)!,
-      ], const [0, 0.5, 1]);
-      _line(canvas, tooth, c.cavityDeep.withValues(alpha: 0.5), 0.45);
-    }
-    _shade(canvas, _pFarLowerGum, const Offset(100, 264), const Offset(100, 278), [c.gum, Color.lerp(c.gumDeep, c.cavity, 0.25)!]);
+    _keep(canvas, 'far lower teeth', const Rect.fromLTRB(70, 250, 136, 284), (canvas) {
+      for (final tooth in _pFarLowerTeeth) {
+        final b = tooth.getBounds();
+        _shade(canvas, tooth, b.topCenter, b.bottomCenter, [
+          Color.lerp(c.enamelShade, c.cavity, 0.24)!,
+          Color.lerp(c.enamel, c.cavity, 0.12)!,
+          Color.lerp(c.enamelShade, c.cavity, 0.30)!,
+        ], const [0, 0.5, 1]);
+        _line(canvas, tooth, c.cavityDeep.withValues(alpha: 0.5), 0.45);
+      }
+      _shade(canvas, _pFarLowerGum, const Offset(100, 264), const Offset(100, 278), [c.gum, Color.lerp(c.gumDeep, c.cavity, 0.25)!]);
+    });
     canvas.restore();
     // The floor of the mouth in front of it, under the tongue.
     Offset m(Offset p) => _turn(p, s.phi * _floorWeight(p.dx));
@@ -666,15 +702,20 @@ class _Anatomy {
     _line(canvas, edge, c.gumDeep.withValues(alpha: 0.75), 0.6);
     canvas.save();
     if (turn != null) canvas.transform(turn);
-    _bone(canvas, _pJawbone, const Rect.fromLTWH(62, 267, 21, 30), 1.8, seed: 80);
-    _shade(canvas, _pLowerRoot, const Offset(67, 272), const Offset(75, 276), [c.dentine, c.bone]);
-    _line(canvas, _pLowerRoot, c.boneEdge.withValues(alpha: 0.8), 0.45);
-    _shade(canvas, _pLowerGums, const Offset(65, 266), const Offset(78, 274), [c.gum, c.gumDeep]);
-    _tooth(canvas, _pLowerCrown, _pLowerPulp, toothLit, colour);
+    _keep(canvas, 'jaw', const Rect.fromLTRB(59, 246, 86, 300), (canvas) {
+      _bone(canvas, _pJawbone, const Rect.fromLTWH(62, 267, 21, 30), 1.8, seed: 80);
+      _shade(canvas, _pLowerRoot, const Offset(67, 272), const Offset(75, 276), [c.dentine, c.bone]);
+      _line(canvas, _pLowerRoot, c.boneEdge.withValues(alpha: 0.8), 0.45);
+      _shade(canvas, _pLowerGums, const Offset(65, 266), const Offset(78, 274), [c.gum, c.gumDeep]);
+      _tooth(canvas, _pLowerCrown, _pLowerPulp, 0, colour);
+    });
+    if (toothLit > 0.01) _tooth(canvas, _pLowerCrown, _pLowerPulp, toothLit, colour);
     canvas.restore();
   }
 
-  void upperTooth(Canvas canvas, double lit, Color colour) => _tooth(canvas, _pUpperCrown, _pUpperPulp, lit, colour);
+  void upperTooth(Canvas canvas, double lit, Color colour) => lit > 0.01
+      ? _tooth(canvas, _pUpperCrown, _pUpperPulp, lit, colour)
+      : _keep(canvas, 'upper tooth', const Rect.fromLTRB(60, 230, 82, 262), (canvas) => _tooth(canvas, _pUpperCrown, _pUpperPulp, 0, colour));
 
   void _tooth(Canvas canvas, Path crown, Path pulp, double lit, Color colour) {
     final b = crown.getBounds();
@@ -734,14 +775,17 @@ class _Anatomy {
     for (var i = 4; i >= 1; i--) {
       _line(canvas, body.shift(const Offset(0, -1.2)), c.tongueDeep.withValues(alpha: 0.055), 2.2 * i);
     }
-    _p.shader = null;
+    // Its grain, all the points of a colour at once.
+    final pale = <Offset>[], dark = <Offset>[];
     for (var i = 0; 4.0 + i * 2.3 < metric.length * 0.80; i++) {
       final t = metric.getTangentForOffset(4.0 + i * 2.3)!;
       final inward = Offset(-t.vector.dy, t.vector.dx);
       final sway = (i * 7 % 5) / 5;
-      canvas.drawCircle(t.position + inward * (0.8 + 0.5 * sway), 0.36 + 0.12 * sway, _p..color = Colors.white.withValues(alpha: 0.20));
-      canvas.drawCircle(t.position + inward * (2.0 + 0.7 * sway) + t.vector, 0.3, _p..color = c.lipDeep.withValues(alpha: 0.22));
+      pale.add(t.position + inward * (0.8 + 0.5 * sway));
+      dark.add(t.position + inward * (2.0 + 0.7 * sway) + t.vector);
     }
+    canvas.drawPoints(ui.PointMode.points, pale, _s..color = Colors.white.withValues(alpha: 0.20)..strokeWidth = 0.84);
+    canvas.drawPoints(ui.PointMode.points, dark, _s..color = c.lipDeep.withValues(alpha: 0.22)..strokeWidth = 0.6);
     canvas.restore();
     _line(canvas, body, c.tongueDeep.withValues(alpha: 0.85), 0.55);
     // The wet shine on the front half.

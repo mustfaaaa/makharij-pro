@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/base_list_cubit.dart';
 import '../../../../models/achievement.dart';
 import '../../../../shared/ui/ornaments.dart';
+import '../../../../shared/widgets/animated/arriving.dart';
 import '../../../../shared/widgets/loading/shimmer_placeholder.dart';
 import '../../../../shared/widgets/responsive_center.dart';
 import '../../../../shared/widgets/states/empty_state_widget.dart';
@@ -47,32 +48,34 @@ class AchievementsScreen extends StatelessWidget {
               final ahead = state.items.where((a) => !a.isUnlocked).toList()
                 ..sort((a, b) => b.progress.compareTo(a.progress));
               final textTheme = Theme.of(context).textTheme;
-              return ListView(
-                padding: const EdgeInsets.fromLTRB(AppSpacing.screenPadding, AppSpacing.md, AppSpacing.screenPadding, AppSpacing.xl),
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.baseline,
-                    textBaseline: TextBaseline.alphabetic,
-                    children: [
-                      Text('${earned.length}',
-                          style: AppTypography.numeric(fontSize: 40, weight: FontWeight.w700, color: AppColors.goldInk)),
-                      const SizedBox(width: 8),
-                      Flexible(child: Text('of ${state.items.length} milestones earned', style: textTheme.titleMedium)),
+              return ArrivingList(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(AppSpacing.screenPadding, AppSpacing.md, AppSpacing.screenPadding, AppSpacing.xl),
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      children: [
+                        Text('${earned.length}',
+                            style: AppTypography.numeric(fontSize: 40, weight: FontWeight.w700, color: AppColors.goldInk)),
+                        const SizedBox(width: 8),
+                        Flexible(child: Text('of ${state.items.length} milestones earned', style: textTheme.titleMedium)),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text('Each one is counted from your own recitations.', style: textTheme.bodySmall),
+                    if (earned.isNotEmpty) ...[
+                      const SizedBox(height: AppSpacing.lg),
+                      _GroupLabel('Earned'),
+                      for (final (i, a) in earned.indexed) Arriving(index: i, child: _MilestoneRow(achievement: a)),
                     ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text('Each one is counted from your own recitations.', style: textTheme.bodySmall),
-                  if (earned.isNotEmpty) ...[
-                    const SizedBox(height: AppSpacing.lg),
-                    _GroupLabel('Earned'),
-                    for (final a in earned) _MilestoneRow(achievement: a),
+                    if (ahead.isNotEmpty) ...[
+                      const SizedBox(height: AppSpacing.lg),
+                      _GroupLabel('On the way'),
+                      for (final (i, a) in ahead.indexed) Arriving(index: earned.length + i, child: _MilestoneRow(achievement: a)),
+                    ],
                   ],
-                  if (ahead.isNotEmpty) ...[
-                    const SizedBox(height: AppSpacing.lg),
-                    _GroupLabel('On the way'),
-                    for (final a in ahead) _MilestoneRow(achievement: a),
-                  ],
-                ],
+                ),
               );
             },
           ),

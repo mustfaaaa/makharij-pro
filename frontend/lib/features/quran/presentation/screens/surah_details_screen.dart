@@ -17,9 +17,11 @@ import '../../../../models/qari.dart';
 import '../../../../models/quran_position.dart';
 import '../../../../models/quran_script.dart';
 import '../../../../models/recitation_span.dart';
+import '../../../../models/session_result.dart';
 import '../../../../models/surah.dart';
 import '../../../../models/tajweed_error.dart';
 import '../../../../models/tajweed_word_info.dart';
+import '../../../../routes/growing_card.dart';
 import '../../../../routes/route_names.dart';
 import '../../../../services/juz_division.dart';
 import '../../../../services/live_recitation_channel.dart';
@@ -104,7 +106,7 @@ class SurahDetailsScreen extends StatefulWidget {
   State<SurahDetailsScreen> createState() => _SurahDetailsScreenState();
 }
 
-class _SurahDetailsScreenState extends State<SurahDetailsScreen> {
+class _SurahDetailsScreenState extends State<SurahDetailsScreen> with WidgetsBindingObserver {
   /// The surah the page was opened on, with the reader's bookmark state.
   Surah? _surah;
   List<Ayah> _ayahs = const [];
@@ -133,6 +135,10 @@ class _SurahDetailsScreenState extends State<SurahDetailsScreen> {
   /// The first ayah of each paragraph, in page order.
   List<(int, int)> _paragraphStarts = const [];
   (int, int)? _scrolledTo;
+
+  /// The ayah the page was last taken to, until the reader scrolls away: that
+  /// is the place then, not the line above it.
+  (int, int)? _takenTo;
   int _followedWord = 0;
   int _followingSeen = 0;
 
@@ -164,15 +170,52 @@ class _SurahDetailsScreenState extends State<SurahDetailsScreen> {
   /// The surah the Qari is reciting from -- the one the recitation begins in.
   int? _playingSurah;
 
+  /// The passage the Qari was asked for: (surah, first ayah, last ayah).
+  (int, int, int?)? _playingPassage;
+
+  late final RecitationCubit _cubit = context.read<RecitationCubit>();
+
+  /// The result this page was opened to improve, as it now stands.
+  SessionResult? _improving;
+
+  /// Remembers a page that is read without being scrolled.
+  Timer? _settled;
+
+  /// This page still growing out of the card it was opened from.
+  Animation<double>? _growing;
+  bool _grows = false;
+
+  void _onGrowing(AnimationStatus status) {
+    if (!status.isCompleted) return;
+    _growing?.removeStatusListener(_onGrowing);
+    if (mounted) setState(() => _growing = null);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_grows) return;
+    _grows = true;
+    _growing = growingOf(context)?..addStatusListener(_onGrowing);
+  }
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     Services.surah.getSurahByNumber(widget.surahNumber).then((s) {
       if (mounted) setState(() => _surah = s);
+    }, onError: (Object _) {
+      // Not known to be saved: saving it again does no harm.
+      if (mounted) setState(() => _surah = _bundled);
     });
+    _settled = Timer(const Duration(seconds: 5), _rememberPlace);
+    if (widget.reattemptSessionId != null && _cubit.state.result?.id == widget.reattemptSessionId) {
+      _improving = _cubit.state.result;
+    }
     // The cubit owns the canonical ayah list (the recitation flow reads it
     // too), so take it from there rather than loading a second copy.
-    context.read<RecitationCubit>().beginSession(
+    _cubit.beginSession(
           widget.surahNumber,
           reattemptSessionId: widget.reattemptSessionId,
         );
@@ -189,11 +232,36 @@ class _SurahDetailsScreenState extends State<SurahDetailsScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _settled?.cancel();
+    // Left while the microphone was opening, or some way other than Back.
+    final now = _cubit.state;
+    if (now.surahNumber == widget.surahNumber && (now.starting || now.status == RecitationStatus.listening) && !_ending) {
+      _cubit.cancelListening();
+    }
     _cancelEndWatch();
     _player.removeListener(_onPlayer);
+    _growing?.removeStatusListener(_onGrowing);
     _player.dispose();
     _scroll.dispose();
     super.dispose();
+  }
+
+  /// Whether this page is the one in front: not another page or a dialog.
+  bool get _onTop => mounted && (ModalRoute.of(context)?.isCurrent ?? true);
+
+  /// The app went behind another, or the screen was turned off: Android gives
+  /// the microphone only silence then, so what was recited so far is judged.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.hidden || state == AppLifecycleState.paused) _stopWhatWasRecited();
+  }
+
+  /// Ends a recitation the reciter can no longer go on with.
+  void _stopWhatWasRecited() {
+    if (_cubit.state.status != RecitationStatus.listening || _ending) return;
+    if (_asking) Navigator.of(context, rootNavigator: true).pop(false);
+    if (_asking || _onTop) _stopRecording();
   }
 
   (int, int)? _lastFollowed;
@@ -291,15 +359,24 @@ class _SurahDetailsScreenState extends State<SurahDetailsScreen> {
   // ── Bookmark ──────────────────────────────────────────────────────────────
   Future<void> _toggleBookmark() async {
     HapticFeedback.selectionClick();
-    final updated = await Services.surah.toggleBookmark(widget.surahNumber);
-    if (!mounted) return;
-    setState(() => _surah = updated);
-    AppSnackbar.show(context, updated.isBookmarked ? 'Saved to your bookmarks' : 'Removed from your bookmarks');
+    final before = _surah ?? _bundled;
+    final saved = !before.isBookmarked;
+    setState(() => _surah = before.copyWith(isBookmarked: saved));
+    AppSnackbar.show(context, saved ? 'Saved to your bookmarks' : 'Removed from your bookmarks');
+    try {
+      await Services.surah.setBookmark(widget.surahNumber, saved);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _surah = before);
+      AppSnackbar.show(context, 'The bookmark could not be changed. Check your connection.', isError: true);
+    }
   }
 
   // ── Recording ─────────────────────────────────────────────────────────────
   Future<void> _startRecording(RecitationState state) async {
+    if (_cubit.state.starting) return;
     HapticFeedback.mediumImpact();
+    _ending = false;
     // The microphone would record the Qari too.
     if (_player.hasRecitation) await _player.close();
     if (!mounted) return;
@@ -361,8 +438,16 @@ class _SurahDetailsScreenState extends State<SurahDetailsScreen> {
     );
   }
 
+  /// The recitation is over and being judged, once.
+  bool _ending = false;
+
+  /// "Stop reciting?" is open.
+  bool _asking = false;
+
   void _stopRecording() {
     _cancelEndWatch();
+    if (_ending || _cubit.state.status != RecitationStatus.listening) return;
+    _ending = true;
     HapticFeedback.mediumImpact();
     // FLOW-RECITE 11 [Frontend]: User ne Stop dabaya.
     //   Agla: 12, recitation_cubit.dart
@@ -374,6 +459,8 @@ class _SurahDetailsScreenState extends State<SurahDetailsScreen> {
   /// and a back-swipe is easy to trigger by accident while holding the phone
   /// up to read from.
   Future<void> _confirmDiscard() async {
+    if (_asking) return;
+    _asking = true;
     final leave = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -392,8 +479,9 @@ class _SurahDetailsScreenState extends State<SurahDetailsScreen> {
         ],
       ),
     );
+    _asking = false;
     if (leave == true && mounted) {
-      await context.read<RecitationCubit>().cancelListening();
+      await _cubit.cancelListening();
       if (mounted) context.pop();
     }
   }
@@ -561,6 +649,7 @@ class _SurahDetailsScreenState extends State<SurahDetailsScreen> {
     if (spot == null || !_scroll.hasClients) return false;
     final viewport = RenderAbstractViewport.maybeOf(spot.box);
     if (viewport == null) return false;
+    _takenTo = position;
     final scroll = _scroll.position;
     final target = viewport
         .getOffsetToReveal(spot.box, alignment, rect: spot.rect)
@@ -599,6 +688,7 @@ class _SurahDetailsScreenState extends State<SurahDetailsScreen> {
   void _jumpTo((int, int) target) {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted || !_scroll.hasClients) return;
+      _takenTo = target;
       if (target == (widget.surahNumber, 1)) {
         _scroll.jumpTo(_scroll.position.minScrollExtent);
         return;
@@ -606,7 +696,10 @@ class _SurahDetailsScreenState extends State<SurahDetailsScreen> {
       if (_reveal(target, alignment: 0.15)) return;
       for (var attempt = 0; attempt < 30; attempt++) {
         final step = _stepTowards(target);
-        if (step == null) return;
+        if (step == null) {
+          _takenTo = null;
+          return;
+        }
         final scroll = _scroll.position;
         _scroll.jumpTo((_scroll.offset + step).clamp(scroll.minScrollExtent, scroll.maxScrollExtent));
         await WidgetsBinding.instance.endOfFrame;
@@ -655,22 +748,42 @@ class _SurahDetailsScreenState extends State<SurahDetailsScreen> {
     return y >= 0 && y + spot.rect.height <= _scroll.position.viewportDimension - 170;
   }
 
-  /// When scrolling settles, remember the ayah at the top of the page as
-  /// "last read", and name its surah in the title.
+  bool _onScroll(ScrollNotification n) {
+    // The reader's own scrolling, by hand or by wheel: the page going somewhere
+    // by itself has no direction.
+    if (n is UserScrollNotification && n.direction != ScrollDirection.idle) _takenTo = null;
+    if (n is ScrollEndNotification) _onScrollEnd();
+    return false;
+  }
+
+  /// When scrolling settles, remember the place as "last read", and name its
+  /// surah in the title.
   ///
   /// Read after the frame, not now: a mouse wheel reports the end of its
   /// scroll before the page is laid out at the new position, so reading it
   /// here found the ayah that *was* at the top.
-  bool _onScrollEnd(ScrollEndNotification n) {
+  void _onScrollEnd() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final position = _ayahAtTop();
+      final position = _place;
       if (position == null) return;
       Services.prefs.setLastRead(position.$1, position.$2);
       if (position.$1 != _topSurah) setState(() => _topSurah = position.$1);
     });
-    return false;
   }
+
+  /// A page read without scrolling is a place too: a surah of a few lines never
+  /// scrolls, and "Continue reading" went on naming the one before it.
+  void _rememberPlace() {
+    if (!_onTop) return;
+    final position = _place;
+    if (position != null) Services.prefs.setLastRead(position.$1, position.$2);
+  }
+
+  /// The ayah the page is at. An ayah mostly begins on the line the one before
+  /// it ends on, so having gone to one, the line at the top still named the one
+  /// before -- and every "Continue reading" began an ayah further back.
+  (int, int)? get _place => _takenTo ?? _ayahAtTop();
 
   /// The ayah written at the top of the page, with its surah.
   (int, int)? _ayahAtTop() {
@@ -706,6 +819,11 @@ class _SurahDetailsScreenState extends State<SurahDetailsScreen> {
     Services.tajweedReference.ayahByDisplayIndex(surah: position.$1, ayah: position.$2).then((map) {
       _referenceLoading.remove(position);
       if (mounted) setState(() => _reference[position] = map);
+    }, onError: (Object _) {
+      // Asked again while the ayah is on the page: the server may be back.
+      Timer(const Duration(seconds: 5), () {
+        if (mounted) setState(() => _referenceLoading.remove(position));
+      });
     });
   }
 
@@ -749,7 +867,8 @@ class _SurahDetailsScreenState extends State<SurahDetailsScreen> {
 
   Future<void> _listen(RecitationState state) async {
     HapticFeedback.selectionClick();
-    if (_player.hasRecitation) {
+    // Paused, and another passage chosen since: that is the one to hear.
+    if (_player.hasRecitation && (_player.playing || _playingPassage == _passageOf(state))) {
       await _player.toggle();
       return;
     }
@@ -773,8 +892,16 @@ class _SurahDetailsScreenState extends State<SurahDetailsScreen> {
     }
   }
 
+  (int, int, int?) _passageOf(RecitationState state) {
+    final surah = _listeningSurah(state);
+    final end = state.span?.end;
+    return (surah, state.span?.start.ayah ?? 1, end != null && end.surah == surah ? end.ayah : null);
+  }
+
   Future<void> _playFrom(RecitationState state, Qari qari, {int? startAyah}) async {
     _player.setLoading(true);
+    final passage = _passageOf(state);
+    if (passage != _playingPassage) startAyah = null;
     final surah = _listeningSurah(state);
     final ayahs = state.ayahsOf(surah);
     final end = state.span?.end;
@@ -784,8 +911,13 @@ class _SurahDetailsScreenState extends State<SurahDetailsScreen> {
       ayahStart: state.span?.start.ayah ?? 1,
       ayahEnd: end != null && end.surah == surah ? end.ayah : ayahs.last.number,
     );
+    if (!mounted) return;
     _playingSurah = surah;
+    _playingPassage = passage;
     _player.setLoading(false);
+    // Asked for, and then the reciter began to recite.
+    final now = _cubit.state;
+    if (now.starting || now.status == RecitationStatus.listening) return;
     await _player.start(result, startAyah: startAyah);
   }
 
@@ -1076,10 +1208,16 @@ class _SurahDetailsScreenState extends State<SurahDetailsScreen> {
   void _reclaim() {
     if (_reclaiming) return;
     _reclaiming = true;
-    final cubit = context.read<RecitationCubit>();
     final span = _lastOwn?.span;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (mounted) await cubit.beginSession(widget.surahNumber, span: span);
+      if (mounted) {
+        await _cubit.beginSession(
+          widget.surahNumber,
+          span: span,
+          reattemptSessionId: widget.reattemptSessionId,
+          reattemptOf: _improving,
+        );
+      }
       _reclaiming = false;
     });
   }
@@ -1126,6 +1264,11 @@ class _SurahDetailsScreenState extends State<SurahDetailsScreen> {
         _cancelEndWatch();
         return;
       }
+      // "Stop reciting?" is open: the reciter has not said yet.
+      if (!_onTop) {
+        quiet = waited = Duration.zero;
+        return;
+      }
       waited += tick;
       final levels = cubit.inputLevels.value;
       quiet = (levels.isEmpty ? 0.0 : levels.last) < _quietLevel ? quiet + tick : Duration.zero;
@@ -1156,11 +1299,16 @@ class _SurahDetailsScreenState extends State<SurahDetailsScreen> {
           // Word by word too: a fixed range ends on its last word.
           prev.livePosition?.wordIndex != curr.livePosition?.wordIndex ||
           prev.ayahs != curr.ayahs ||
-          prev.following.length != curr.following.length,
+          prev.following.length != curr.following.length ||
+          prev.interrupted != curr.interrupted ||
+          prev.errorMessage != curr.errorMessage ||
+          prev.result != curr.result,
       listener: (context, state) {
         // The cubit is shared. While the next surah's page opens over this
         // one, the state is that page's, not this one's.
         if (state.surahNumber != widget.surahNumber) return;
+        final result = state.result;
+        if (result != null && result.id == widget.reattemptSessionId) _improving = result;
         if (state.ayahs.isNotEmpty && state.ayahs != _ayahs) {
           setState(() => _ayahs = state.ayahs);
           if (!_appliedInitialRange) {
@@ -1171,9 +1319,7 @@ class _SurahDetailsScreenState extends State<SurahDetailsScreen> {
             context.read<RecitationCubit>().setSpan(RecitationSpan.inSurah(
                   widget.surahNumber,
                   fromAyah: from,
-                  // A link whose range stops at the last ayah is a passage
-                  // that ran to the end: go on from there, as it did.
-                  toAyah: to == last ? null : to,
+                  toAyah: to,
                 ));
           }
         }
@@ -1182,6 +1328,14 @@ class _SurahDetailsScreenState extends State<SurahDetailsScreen> {
           _followingSeen = state.following.length;
           _scrolledTo = null;
         }
+        // Another page of the same surah may be recording ("Try again" opens
+        // one over this), or the checking page showing its own error.
+        if (!_onTop && !_asking) return;
+        final error = state.errorMessage;
+        if (error != null && state.status == RecitationStatus.error) {
+          AppSnackbar.show(context, error, isError: true);
+        }
+        if (state.interrupted) return _stopWhatWasRecited();
         final live = state.livePosition;
         if (live != null && state.status == RecitationStatus.listening) {
           // Keep the next surah on the page ahead of the reciter, so it is
@@ -1205,8 +1359,8 @@ class _SurahDetailsScreenState extends State<SurahDetailsScreen> {
         if (!own && onTop) _reclaim();
         final state = own && current.ayahs.isNotEmpty ? current : (_lastOwn ?? current);
         final ayahs = state.ayahs;
-        if (state.surahNumber != widget.surahNumber || ayahs.isEmpty || !_scriptsReady) {
-          return const Scaffold(body: AppLoadingIndicator());
+        if (state.surahNumber != widget.surahNumber || ayahs.isEmpty || !_scriptsReady || _growing != null) {
+          return _Opening(name: _surahName(widget.surahNumber));
         }
         // The list is about to be laid out. Where a juz begins above the
         // target changes the layout above it, so wait for those marks too, or
@@ -1293,8 +1447,8 @@ class _SurahDetailsScreenState extends State<SurahDetailsScreen> {
               children: [
                 Positioned.fill(
                   child: _Page(
-                    child: NotificationListener<ScrollEndNotification>(
-                      onNotification: _onScrollEnd,
+                    child: NotificationListener<ScrollNotification>(
+                      onNotification: _onScroll,
                       child: ListView.builder(
                         controller: _scroll,
                         padding: EdgeInsets.fromLTRB(22, 18, 22, 170 + bottomInset),
@@ -1468,6 +1622,65 @@ class _SurahDetailsScreenState extends State<SurahDetailsScreen> {
 }
 
 // ── The page ─────────────────────────────────────────────────────────────────
+
+/// The page before its surah is there: its name and its empty frame, and, only
+/// when it takes long, that it is loading.
+class _Opening extends StatefulWidget {
+  final String name;
+  const _Opening({required this.name});
+
+  @override
+  State<_Opening> createState() => _OpeningState();
+}
+
+class _OpeningState extends State<_Opening> {
+  bool _late = false;
+  late final Timer _wait = Timer(const Duration(milliseconds: 900), () => setState(() => _late = true));
+
+  @override
+  void initState() {
+    super.initState();
+    _wait;
+  }
+
+  @override
+  void dispose() {
+    _wait.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      appBar: AppBar(
+        leading: IconButton(
+          tooltip: 'Back',
+          icon: const Icon(Icons.arrow_back_rounded),
+          onPressed: () => context.pop(),
+        ),
+        centerTitle: true,
+        title: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(widget.name, style: Theme.of(context).textTheme.titleMedium),
+            // Room for the ayah, so that the name stays where it is.
+            Visibility(
+              visible: false,
+              maintainSize: true,
+              maintainState: true,
+              maintainAnimation: true,
+              child: _AyahSelector(label: 'Ayah', semantics: '', onTap: () {}),
+            ),
+          ],
+        ),
+      ),
+      body: _Page(
+        child: _late ? const AppLoadingIndicator() : Semantics(label: 'Loading', liveRegion: true, child: const SizedBox.expand()),
+      ),
+    );
+  }
+}
 
 /// The reading surface: an ivory page inset from the parchment ground, with a
 /// fixed double gold rule at its edges like the frame of a printed mushaf
@@ -1691,7 +1904,7 @@ class _IdleControls extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 10),
-        _RecordButton(onTap: onRecord),
+        _RecordButton(onTap: onRecord, starting: state.starting),
         const SizedBox(width: 10),
         Expanded(
           child: ListenableBuilder(
@@ -1779,7 +1992,10 @@ class _DockButton extends StatelessWidget {
 /// The one live control on the page: deep green, the microphone inside.
 class _RecordButton extends StatefulWidget {
   final VoidCallback onTap;
-  const _RecordButton({required this.onTap});
+
+  /// Tapped, and the microphone is being opened.
+  final bool starting;
+  const _RecordButton({required this.onTap, required this.starting});
 
   @override
   State<_RecordButton> createState() => _RecordButtonState();
@@ -1792,7 +2008,7 @@ class _RecordButtonState extends State<_RecordButton> {
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      label: 'Start reciting',
+      label: widget.starting ? 'Opening the microphone' : 'Start reciting',
       excludeSemantics: true,
       child: GestureDetector(
         onTapDown: (_) => setState(() => _pressed = true),
@@ -1812,7 +2028,14 @@ class _RecordButtonState extends State<_RecordButton> {
               boxShadow: AppShadows.brandGlow,
               border: Border.all(color: AppColors.gold.withValues(alpha: 0.55), width: 1.5),
             ),
-            child: Icon(Icons.mic_rounded, color: AppColors.textOnPrimary, size: 30),
+            alignment: Alignment.center,
+            child: widget.starting
+                ? SizedBox(
+                    width: 26,
+                    height: 26,
+                    child: CircularProgressIndicator(strokeWidth: 2.5, color: AppColors.textOnPrimary),
+                  )
+                : Icon(Icons.mic_rounded, color: AppColors.textOnPrimary, size: 30),
           ),
         ),
       ),
@@ -2362,28 +2585,31 @@ class _PassageMarker extends StatelessWidget {
       excludeSemantics: true,
       child: Padding(
         padding: const EdgeInsets.only(bottom: AppSpacing.md),
-        child: Row(
-          children: [
-            line,
-            const SizedBox(width: 8),
-            RosetteBadge(size: 12, fill: emphasised ? AppColors.gold : AppColors.goldWash),
-            const SizedBox(width: 6),
-            // The label takes the room it needs; the hairlines share the rest.
-            Flexible(
-              flex: 6,
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: AppColors.goldInk,
-                      fontWeight: emphasised ? FontWeight.w600 : null,
-                    ),
+        child: LayoutBuilder(
+          builder: (context, box) => Row(
+            children: [
+              line,
+              const SizedBox(width: 8),
+              RosetteBadge(size: 12, fill: emphasised ? AppColors.gold : AppColors.goldWash),
+              const SizedBox(width: 6),
+              // The label takes the room it needs; the hairlines share the
+              // rest evenly, so it stands in the middle.
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: max(0, box.maxWidth - 34 - 2 * 20)),
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: AppColors.goldInk,
+                        fontWeight: emphasised ? FontWeight.w600 : null,
+                      ),
+                ),
               ),
-            ),
-            const SizedBox(width: 8),
-            line,
-          ],
+              const SizedBox(width: 8),
+              line,
+            ],
+          ),
         ),
       ),
     );

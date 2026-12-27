@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../core/audio/voice_take.dart' show OneSound;
 import '../../models/after_clip.dart';
 import '../../models/qari.dart';
 
@@ -26,7 +27,7 @@ enum QariSpeed {
 /// A [ChangeNotifier] so a docked mini-player and the page it sits on (which
 /// highlights the ayah being recited) can both listen to one source of truth.
 class QariPlayerController extends ChangeNotifier {
-  final AudioPlayer _player = AudioPlayer();
+  final AudioPlayer _player;
   StreamSubscription<void>? _completeSub;
   StreamSubscription<Duration>? _positionSub;
   StreamSubscription<Duration>? _durationSub;
@@ -34,7 +35,21 @@ class QariPlayerController extends ChangeNotifier {
   RecitationResult? _recitation;
   int _index = 0;
   bool _playing = false;
+
+  /// Stopped part-way through a clip, to go on from there.
+  bool _paused = false;
   bool _loading = false;
+
+  /// A clip is on its way: asked for, and not heard yet.
+  bool _opening = false;
+
+  /// Which clip was asked for last. One that was still on its way when it was
+  /// paused, or another was asked for, is not started any more.
+  int _turn = 0;
+
+  /// How many more times it is to be heard, this time included; null when no
+  /// number was asked for.
+  int? _timesLeft;
   String? _error;
   QariSpeed _speed = QariSpeed.normal;
   AfterClip _afterClip = AfterClip.continueOn;
@@ -46,7 +61,8 @@ class QariPlayerController extends ChangeNotifier {
   bool _stoppingOurselves = false;
   bool _disposed = false;
 
-  QariPlayerController() {
+  /// Tests bring their own [player].
+  QariPlayerController({AudioPlayer? player}) : _player = player ?? AudioPlayer() {
     _completeSub = _player.onPlayerComplete.listen((_) => _onClipEnded());
     _positionSub = _player.onPositionChanged.listen((p) {
       _position = p;
@@ -62,7 +78,8 @@ class QariPlayerController extends ChangeNotifier {
   bool get hasRecitation => _recitation != null && _recitation!.clips.isNotEmpty;
   int get index => _index;
   bool get playing => _playing;
-  bool get loading => _loading;
+  bool get loading => _loading || _opening;
+  int? get timesLeft => _timesLeft;
   String? get error => _error;
   QariSpeed get speed => _speed;
   AfterClip get afterClip => _afterClip;
@@ -84,11 +101,29 @@ class QariPlayerController extends ChangeNotifier {
   /// Loads a fetched recitation and starts it from its first clip (or from
   /// the clip for [startAyah]).
   Future<void> start(RecitationResult recitation, {int? startAyah}) async {
+    open(recitation, startAyah: startAyah);
+    await _playCurrent();
+  }
+
+  /// Puts a recitation in the player without starting it.
+  void open(RecitationResult recitation, {int? startAyah}) {
     _recitation = recitation;
     _error = null;
+    _paused = false;
+    _timesLeft = null;
     final i = startAyah == null ? 0 : recitation.clips.indexWhere((c) => c.ayah == startAyah);
     _index = i < 0 ? 0 : i;
-    await _playCurrent();
+  }
+
+  /// This ayah once more, from its beginning.
+  Future<void> replay() => _playCurrent();
+
+  /// To be heard [times] times and then stop: this ayah, or the [whole] of what
+  /// is in the player.
+  void repeatFor(int times, {bool whole = false}) {
+    _afterClip = whole && (_recitation?.clips.length ?? 0) > 1 ? AfterClip.continueOn : AfterClip.repeatOne;
+    _timesLeft = times;
+    _notify();
   }
 
   void setLoading(bool value, {String? error}) {
@@ -100,20 +135,35 @@ class QariPlayerController extends ChangeNotifier {
   Future<void> _playCurrent() async {
     final r = _recitation;
     if (r == null || r.clips.isEmpty) return;
+    final turn = ++_turn;
     _position = Duration.zero;
     _duration = Duration.zero;
-    _stoppingOurselves = true;
-    await _player.stop();
-    _stoppingOurselves = false;
-    await _player.setPlaybackRate(_speed.rate);
+    _paused = false;
+    _opening = true;
+    _error = null;
+    _notify();
+    String? failure;
     try {
+      await OneSound.begin(this, _pause);
+      _stoppingOurselves = true;
+      await _player.stop();
+      _stoppingOurselves = false;
+      if (turn != _turn || _disposed) return;
+      await _player.setPlaybackRate(_speed.rate);
       await _player.play(UrlSource(r.clips[_index].url));
-      _playing = true;
-      _error = null;
     } catch (_) {
-      _playing = false;
-      _error = 'This recitation could not be played. Check your connection.';
+      _stoppingOurselves = false;
+      failure = 'This recitation could not be played. Check your connection.';
     }
+    if (_disposed) return;
+    if (turn != _turn) {
+      // Paused while it was on its way.
+      if (!_opening && !_playing) await _player.stop();
+      return;
+    }
+    _opening = false;
+    _playing = failure == null;
+    _error = failure;
     _notify();
   }
 
@@ -123,30 +173,61 @@ class QariPlayerController extends ChangeNotifier {
     if (r == null) return;
     switch (_afterClip) {
       case AfterClip.repeatOne:
-        await _playCurrent();
+        if (_onceMore()) return _playCurrent();
       case AfterClip.continueOn:
         if (_index < r.clips.length - 1) {
           _index += 1;
-          await _playCurrent();
-        } else {
-          _playing = false;
-          _notify();
+          return _playCurrent();
+        }
+        if (_timesLeft != null && _onceMore()) {
+          _index = 0;
+          return _playCurrent();
         }
       case AfterClip.stop:
-        _playing = false;
-        _notify();
+        break;
     }
+    _playing = false;
+    _notify();
+  }
+
+  /// Whether it is to be heard again, when it was asked for a number of times.
+  bool _onceMore() {
+    final left = _timesLeft;
+    if (left == null) return true;
+    if (left > 1) {
+      _timesLeft = left - 1;
+      return true;
+    }
+    _timesLeft = null;
+    _afterClip = AfterClip.stop;
+    return false;
+  }
+
+  Future<void> pause() => _pause();
+
+  Future<void> _pause() async {
+    if (_opening) {
+      _turn++;
+      _opening = _playing = false;
+      _notify();
+      _stoppingOurselves = true;
+      await _player.stop();
+      _stoppingOurselves = false;
+      return;
+    }
+    if (!_playing) return;
+    _playing = false;
+    _paused = true;
+    await _player.pause();
+    _notify();
   }
 
   Future<void> toggle() async {
     if (!hasRecitation) return;
-    if (_playing) {
-      await _player.pause();
-      _playing = false;
-      _notify();
-      return;
-    }
-    if (_position > Duration.zero && _position < _duration) {
+    if (_playing || _opening) return _pause();
+    if (_paused) {
+      _paused = false;
+      await OneSound.begin(this, _pause);
       await _player.resume();
       _playing = true;
       _notify();
@@ -176,15 +257,19 @@ class QariPlayerController extends ChangeNotifier {
 
   void setAfterClip(AfterClip mode) {
     _afterClip = mode;
+    _timesLeft = null;
     _notify();
   }
 
   /// Stops playback and forgets the recitation, closing any mini-player.
   Future<void> close() async {
+    _turn++;
+    _opening = false;
+    _timesLeft = null;
     _stoppingOurselves = true;
     await _player.stop();
     _stoppingOurselves = false;
-    _playing = false;
+    _playing = _paused = false;
     _recitation = null;
     _error = null;
     _notify();
@@ -193,6 +278,7 @@ class QariPlayerController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    OneSound.forget(this);
     _completeSub?.cancel();
     _positionSub?.cancel();
     _durationSub?.cancel();

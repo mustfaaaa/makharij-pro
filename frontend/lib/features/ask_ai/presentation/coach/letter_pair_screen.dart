@@ -53,6 +53,10 @@ class _LetterPairScreenState extends State<LetterPairScreen> {
   /// Which of the two was tapped last: the one heard, and the one to say.
   int _chosen = 0;
   bool _playing = false;
+
+  /// Which hearing is the last one asked for.
+  int _hearing = 0;
+  bool _opening = false;
   Map<int, List<SoundTime>> _times = {};
 
   TakePhase _phase = TakePhase.idle;
@@ -85,6 +89,7 @@ class _LetterPairScreenState extends State<LetterPairScreen> {
   }
 
   void _choosePair(String a, String b) {
+    _hearing++;
     _player.stop();
     setState(() {
       _pair = [a, b];
@@ -96,9 +101,11 @@ class _LetterPairScreenState extends State<LetterPairScreen> {
   }
 
   Future<void> _hear(int side) async {
-    if (_phase != TakePhase.idle) return;
+    if (_opening || _phase != TakePhase.idle) return;
+    final hearing = ++_hearing;
     await _player.stop();
-    final pair = _pair, item = _item(pair[side]);
+    if (!mounted || hearing != _hearing) return;
+    final item = _item(_pair[side]);
     setState(() {
       _chosen = side;
       _playing = item != null;
@@ -106,7 +113,7 @@ class _LetterPairScreenState extends State<LetterPairScreen> {
     });
     if (item == null) return;
     final (clip, times) = await (_qaida.clip(item), _qaida.times(item)).wait;
-    if (!mounted || !identical(pair, _pair) || side != _chosen) return;
+    if (!mounted || hearing != _hearing) return;
     if (clip == null) {
       return setState(() {
         _playing = false;
@@ -120,17 +127,22 @@ class _LetterPairScreenState extends State<LetterPairScreen> {
     } catch (_) {
       // The drawings can still be compared.
     }
-    if (mounted && identical(pair, _pair) && side == _chosen) setState(() => _playing = false);
+    if (mounted && hearing == _hearing) setState(() => _playing = false);
   }
 
   Future<void> _tapMic() async {
     if (_phase == TakePhase.recording) return _send();
-    await _player.stop();
+    if (_opening || _phase != TakePhase.idle) return;
+    _opening = true;
+    _hearing++;                                      // nothing still on its way is played into the take
     final bool started;
     try {
+      await _player.stop();
       started = await _mic.start(limit: const Duration(seconds: 10), onLimit: _send);
     } catch (_) {
       return _say('The microphone could not be opened. Try again.');
+    } finally {
+      _opening = false;
     }
     if (!mounted) return;
     if (!started) return _say('Allow the microphone for this app, then tap again.');
@@ -145,6 +157,7 @@ class _LetterPairScreenState extends State<LetterPairScreen> {
   void _say(String line, [LineTone tone = LineTone.plain]) {
     if (!mounted) return;
     setState(() {
+      _playing = false;
       _line = line;
       _tone = tone;
       _phase = TakePhase.idle;
@@ -167,6 +180,8 @@ class _LetterPairScreenState extends State<LetterPairScreen> {
       }
     } on AppException catch (e) {
       _say(e.message);
+    } catch (_) {
+      _say(couldNotCheck);
     }
   }
 

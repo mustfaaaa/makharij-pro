@@ -34,6 +34,11 @@ _KIND = np.array([0] + [1] * len(CONSONANTS) + [2] * len(LONG_VOWELS) + [3] * le
 _FLOOR = 1e-10
 
 
+def folded(symbol: str) -> str:
+    """The plain letter a symbol is heard as."""
+    return _FOLD_TO.get(symbol, symbol)
+
+
 def fold(log_probs: np.ndarray, symbols: list[str]) -> np.ndarray:
     """Frames x model symbols -> frames x UNITS (plus blank) probabilities.
 

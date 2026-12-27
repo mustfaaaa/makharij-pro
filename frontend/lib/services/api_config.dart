@@ -19,7 +19,10 @@ import 'service_locator.dart';
 ///
 /// Order: what someone set by hand on the device, then the last address that
 /// answered, then the build's address, then the local defaults -- and each is
-/// only adopted if something really answers /health there. A failed request
+/// only adopted if something really answers /health there. A build made for a
+/// server on the internet (an https address) looks nowhere else, unless an
+/// address was set by hand in that same build: on a weak network a laptop
+/// answered first, or was still set from weeks before, and the phone used that. A failed request
 /// re-runs the search once, so starting the server, or plugging in adb,
 /// recovers without restarting the app.
 ///
@@ -108,18 +111,24 @@ class ApiConfig {
   }
 
   /// Every address worth trying, best first, without duplicates.
-  static List<String> candidates() {
-    final chosen = Services.prefs.backendBaseUrl;
+  static List<String> candidates({@visibleForTesting String buildAddress = _defineBaseUrl}) {
+    var chosen = Services.prefs.backendBaseUrl;
     final lastGood = Services.prefs.backendLastGoodUrl;
+    final built = normalize(buildAddress);
+    if (built.startsWith('https://') && Services.prefs.backendBaseUrlSetFor != built) chosen = null;
     return <String>{
       // What someone typed into Settings wins: it is the most deliberate.
       if (chosen != null && chosen.isNotEmpty) chosen,
-      if (lastGood != null && lastGood.isNotEmpty) lastGood,
-      if (_defineBaseUrl.isNotEmpty) normalize(_defineBaseUrl),
-      for (final c in _probeCandidates)
-        // The emulator address means nothing anywhere but Android.
-        if (c != 'http://10.0.2.2:8000' || (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)) c,
-      _fallback,
+      if (built.startsWith('https://'))
+        built
+      else ...[
+        if (lastGood != null && lastGood.isNotEmpty) lastGood,
+        if (built.isNotEmpty) built,
+        for (final c in _probeCandidates)
+          // The emulator address means nothing anywhere but Android.
+          if (c != 'http://10.0.2.2:8000' || (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)) c,
+        _fallback,
+      ],
     }.toList();
   }
 
@@ -151,7 +160,9 @@ class ApiConfig {
   static Future<bool> _probe() async {
     final all = <String>{_base, ...candidates()}.toList();
     final preferred = all.first;
-    if (await canReach(preferred, timeout: _preferredTimeout)) {
+    // A server on the internet needs 0.4 to 1 s for its first answer (Mumbai, from Pakistan).
+    final patience = preferred.startsWith('https://') ? _raceTimeout : _preferredTimeout;
+    if (await canReach(preferred, timeout: patience)) {
       await _use(preferred);
       return true;
     }
@@ -322,7 +333,7 @@ class ApiConfig {
   /// a later build with no address of its own falls back to.
   static Future<void> setBaseUrl(String? value) async {
     final cleaned = normalize(value ?? '');
-    await Services.prefs.setBackendBaseUrl(cleaned.isEmpty ? null : cleaned);
+    await Services.prefs.setBackendBaseUrl(cleaned.isEmpty ? null : cleaned, setFor: normalize(_defineBaseUrl));
     _base = cleaned.isEmpty ? candidates().first : cleaned;
     _probedAt = null; // the next failure may search again straight away
   }

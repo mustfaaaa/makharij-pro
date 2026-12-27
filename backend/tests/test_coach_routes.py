@@ -28,7 +28,7 @@ def wav(seconds=1.0, level=0.3):
 @pytest.fixture
 def client(monkeypatch):
     kept = []
-    monkeypatch.setattr(coach.firestore_service, "fetch_sessions", lambda uid: [])
+    monkeypatch.setattr(coach.firestore_service, "fetch_sessions", lambda uid, limit=None: [])
     monkeypatch.setattr(coach.firestore_service, "words_put_right", lambda uid: {})
     monkeypatch.setattr(coach.firestore_service, "put_word_right", lambda uid, key: kept.append((uid, key)))
     app = FastAPI()

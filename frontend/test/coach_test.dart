@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/features/ask_ai/presentation/coach/coach_parts.dart';
@@ -8,6 +10,7 @@ import 'package:frontend/models/tajweed_error.dart';
 import 'package:frontend/services/coach_service.dart';
 import 'package:frontend/shared/widgets/makhraj/makhraj_head.dart';
 import 'package:frontend/shared/widgets/voice_wave.dart';
+import 'package:frontend/shared/ui/mushaf_text.dart';
 
 import 'coach_fakes.dart';
 
@@ -40,7 +43,7 @@ void main() {
       await sayInto(tester, 'Say it');
       expect(find.text('That was right.'), findsOneWidget);
       await tapOn(tester, 'Next word');
-      expect(find.text('قُلْ'), findsOneWidget);
+      expect(find.text(mushaf('قُلْ')), findsOneWidget);
       await sayInto(tester, 'Say it');
       await tapOn(tester, 'Finish');
       expect(find.text('2 of 2 words right'), findsOneWidget);
@@ -165,6 +168,39 @@ void main() {
       await sayInto(tester, 'Go on from here');
       await tapOn(tester, 'Finish');
       expect(find.text('6 of 6 words remembered'), findsOneWidget);
+    });
+
+    testWidgets('the next question is begun by the Qari, also when he was still at the last one', (tester) async {
+      final service = FakeCoach(questions: 3), player = FakePlayer()..hold = Completer<void>();
+      await showPage(tester, ExaminerScreen(service: service, mic: FakeMic(), player: player));
+      await tester.tap(find.text('Al-Fatihah'));
+      await tester.pump();
+      await tester.pump();
+      expect(player.played, 1);
+      await tester.tap(find.text('Show me the words'));
+      await tester.pump();
+      await tester.tap(find.text('Next'));
+      await tester.pump();
+      await tester.pump();
+      expect(service.clips, hasLength(2));
+      expect(player.played, 2);
+      // What the first one leaves behind does not end the second.
+      expect(find.text('The Qari recites'), findsOneWidget);
+    });
+
+    testWidgets('tapping twice opens the microphone once', (tester) async {
+      final mic = FakeMic()..wait = Completer<void>();
+      await showPage(tester, ExaminerScreen(service: FakeCoach(), mic: mic, player: FakePlayer()));
+      await tester.tap(find.text('Al-Fatihah'));
+      await tester.pump();
+      await tester.pump();
+      await tester.tap(find.text('Go on from here'));
+      await tester.tap(find.text('Go on from here'));
+      await tester.pump();
+      expect(mic.opened, 1);
+      mic.wait!.complete();
+      await tester.pump();
+      expect(find.text('Tap when done'), findsOneWidget);
     });
 
     testWidgets('silence is not an answer', (tester) async {

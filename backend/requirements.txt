@@ -6,6 +6,8 @@ numpy
 scipy
 pydantic==2.10.4
 firebase-admin==6.6.0
+# Calls Gemini for Rattil (app/rattil_assistant.py); the server does not start without it.
+httpx==0.29.0
 # Runs the Quran-Lab streaming zipformer that powers word-level analysis
 # (app/phoneme_analysis_service.py). Without it the app still starts, but
 # /sessions/analyze_word_level 503s -- which is the whole feature.

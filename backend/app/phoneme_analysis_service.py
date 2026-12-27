@@ -35,6 +35,7 @@ import sherpa_onnx
 
 from . import tajweed_diff
 from . import duration_verifier
+from . import letter_evidence
 from .tajweed_diff import align as _align
 from .word_mapping import BASMALA_AYAH, WordMapper, other_ways
 
@@ -115,6 +116,22 @@ SKIP_COST_PER_CHAR = 0.05
 # A few sounds left over after the last word are part of how it was said, unless
 # there was a silence this long before them.
 LEFTOVER_PAUSE_SEC = 0.7
+
+# A word said badly can cost more points than it earns, and then it was not said at
+# all as far as the above goes: ٱلضَّآلِّينَ with a light "d" or "z" for its first
+# letter, or said twice, was "not recited", and the live cursor stood at the word
+# before (reported 2026-12-24). It was said when all its consonants are there in
+# order, near ones counting half a mistake. An Ameen has one of that word's three.
+#
+# Two consonants (rabbi, ad-deen) are too few to look for: those have to come next,
+# with no more than one sound of the word different, and be said to their last sound.
+SAID_BADLY_MIN_CONSONANTS = 3
+SAID_BADLY_LOOK_CHARS = 60
+# What a consonant is said as when it misses its place, or heard as: the recogniser
+# wrote "q" for the ض of 10 of 42 Qaris when a silence of 3 s came before it.
+NEAR = {"ض": "ظدذزطق", "ظ": "ضذز", "ذ": "زدظث", "ز": "ذظسض", "ث": "سذت", "س": "صثز", "ص": "س",
+        "ط": "تضد", "ت": "طد", "د": "ضتطذ", "ح": "هخع", "ه": "حء", "خ": "حغق", "غ": "خقع",
+        "ع": "ءغح", "ء": "عه", "ق": "كغخ", "ك": "ق", "ل": "ر", "ر": "ل", "ن": "م", "م": "ن"}
 
 # How many words ahead of the live cursor `live_advance` looks. Two ayahs'
 # worth is far more than a reciter covers between updates, and keeping it small
@@ -236,6 +253,78 @@ GUARD_WORDS = 12
 # Fewer recognised characters than this after a surah's last word is the tail
 # of that word or noise, not the start of the next surah.
 CONTINUE_MIN_CHARS = 8
+
+
+def _consonants(sounds) -> list[tuple[str, int, int]]:
+    """(consonant, where it begins, where it ends) in [sounds]; a doubled one is one."""
+    found: list[tuple[str, int, int]] = []
+    for i, ch in enumerate(sounds):
+        ch = letter_evidence.folded(ch)
+        if ch not in letter_evidence.CONSONANTS:
+            continue
+        if found and found[-1][2] == i and found[-1][0] == ch:
+            found[-1] = (ch, found[-1][1], i + 1)
+        else:
+            found.append((ch, i, i + 1))
+    return found
+
+
+def said_badly(heard: list[str], word: str, before: str, still_reciting: bool = False) -> tuple[int, int] | None:
+    """Where in [heard] the [word] was said, however badly; None if it was not.
+    See SAID_BADLY_MIN_CONSONANTS. [before]: the text recited up to that word, for
+    a phrase of it said again is not the next word. [still_reciting]: a word with a
+    consonant too few may be one that is not finished ("yu'minu", of "yu'minoon")."""
+    wanted = [c for c, _, _ in _consonants(word)]
+    said = _consonants(heard[:SAID_BADLY_LOOK_CHARS])
+    if "و" not in wanted:                                   # "dwaalleen"
+        said = [s for k, s in enumerate(said) if s[0] != "و" or not k or said[k - 1][2] != s[1]]
+    n = len(wanted)
+    short = n < SAID_BADLY_MIN_CONSONANTS
+    if n < 2 or len(said) < n - 1:
+        return None
+    if short:
+        said = said[:n]
+    # cost[i][j]: [wanted][:i] against what ends at [said][:j], begun anywhere.
+    cost = [[0.0] * (len(said) + 1)]
+    begun = [list(range(len(said) + 1))]
+    for i, want in enumerate(wanted, 1):
+        cost.append([float(i)])
+        begun.append([0])
+        for j, (got, _, _) in enumerate(said, 1):
+            same = 0.0 if got == want else 0.5 if got in NEAR.get(want, "") else 1.0
+            cost[i].append(0.0)
+            begun[i].append(0)
+            cost[i][j], begun[i][j] = min(
+                (cost[i - 1][j - 1] + same, begun[i - 1][j - 1]),
+                (cost[i - 1][j] + 1, begun[i - 1][j]),
+                (cost[i][j - 1] + 1, begun[i][j - 1]))
+    # Its last consonant has to be there: until then it is still being said.
+    ends = [j for j in range(1, len(said) + 1)
+            if said[j - 1][0] == wanted[-1] or said[j - 1][0] in NEAR.get(wanted[-1], "")]
+    if not ends:
+        return None
+    # Said twice, the second time is the one meant.
+    at = min(ends, key=lambda j: (cost[n][j], -j))
+    if cost[n][at] > (0.5 if n <= SAID_BADLY_MIN_CONSONANTS else n / 4):
+        return None
+    if still_reciting and at - begun[n][at] < n:
+        return None
+    start, end = said[begun[n][at]][1], said[at - 1][2]
+    while end < len(heard) and letter_evidence.folded(heard[end]) not in letter_evidence.CONSONANTS:
+        end += 1
+    # How long anything was held is no part of which word it was.
+    stretch, word, before = (re.sub(r"(.)\1+", r"\1", "".join(s)) for s in (heard[start:end], word, before))
+    wrong = tajweed_diff.align(stretch, word)[0]
+    if short and (wrong > 1 or stretch[-1] != word[-1] and word[-1] not in letter_evidence.CONSONANTS):
+        return None
+    if word[-1] in letter_evidence.LONG_VOWELS and stretch[-1] in letter_evidence.CONSONANTS:
+        return None                                          # "falam", and "falamma" not finished
+    # As near to what was recited before: the word may be there too (ayah 3 of
+    # Al-Fatiha is the end of its first), but exactly that is a phrase said again.
+    again = _cost_of_ending_at(list(stretch), np.array([ord(c) for c in before])).min() if before else len(word)
+    if again < wrong or again == 0:
+        return None
+    return start, end
 
 
 def _cost_of_ending_at(query: list[str], text: np.ndarray) -> np.ndarray:
@@ -686,6 +775,10 @@ class PhonemeAnalysisService:
                 step = self.live_advance_span(pred_tail, span, from_word + len(basmala))
                 if step is not None:
                     return step
+            if not opening:
+                said = self._said_badly_live(pred_tail, span, from_word, ahead)
+                if said is not None:
+                    return said
             if len(pred_tail) < wait:
                 return None
             return self._relocate(pred_tail, span, from_word, opening)
@@ -717,6 +810,19 @@ class PhonemeAnalysisService:
         said, expected = (re.sub(r"(.)\1+", r"\1\1", s) for s in (said, expected))
         return len(expected) >= LIVE_FRONTIER_MIN_CHARS and (
             1 - tajweed_diff.align(said, expected)[0] / len(expected) >= LIVE_FRONTIER_RATIO)
+
+    @staticmethod
+    def _said_badly_live(pred_tail: list[str], span: SpanWords, from_word: int, ahead):
+        """[live_advance_span]'s answer when the word at the cursor, or the one after
+        a word too short to tell by, was said badly."""
+        first = max(0, from_word - LIVE_FIND_BEHIND_WORDS)
+        before = "".join(w[3] for _surah, w in span.window(first, from_word - first)) if from_word > first else ""
+        for i, (surah, (ayah, word_index, _display, expected)) in enumerate(ahead[:2]):
+            found = said_badly(pred_tail, expected, before, still_reciting=True)
+            if found:
+                return surah, ayah, word_index, from_word + i, found[1]
+            before += expected
+        return None
 
     def _relocate(self, pred_tail: list[str], span: SpanWords, from_word: int, opening: bool):
         """Where a reciter the cursor has lost is now: [live_advance_span]'s
@@ -886,6 +992,25 @@ class PhonemeAnalysisService:
                 times[end] - times[end - 1] < LEFTOVER_PAUSE_SEC):
             end = total
         blocks[-1] = (blocks[-1][0], end, *blocks[-1][2:])
+
+        # The words after it that were said, but badly.
+        while end < total:
+            found = None
+            for ahead in (1, 2):         # "wala" is too short to tell by itself
+                if last + ahead > final:
+                    break
+                text_end = int(path.ends[last + ahead])
+                text_start = int(path.ends[last + ahead - 1])
+                found = said_badly(pred_chars[end:], considered[last + ahead][3],
+                                   "".join(w[3] for w in considered[:last + ahead]))
+                if found:
+                    break
+            if not found:
+                break
+            if ahead == 2 and found[0]:
+                blocks.append((end, end + found[0], int(path.ends[last]), text_start))
+            blocks.append((end + found[0], end + found[1], text_start, text_end))
+            last, end = last + ahead, end + found[1]
         return last, end, blocks
 
     def analyze_range(

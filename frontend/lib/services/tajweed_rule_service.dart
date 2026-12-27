@@ -5,9 +5,18 @@ import '../data/tajweed_rules.dart';
 import '../models/tajweed_rule.dart';
 
 abstract class TajweedRuleService {
+  /// Every rule. The rules are in the app, so they are given even when the
+  /// bookmarks cannot be read; they are then shown as not saved.
   Future<List<TajweedRule>> getRules();
+
+  /// The rules the reader has bookmarked. Throws when they cannot be read.
+  Future<List<TajweedRule>> getSavedRules();
   Future<TajweedRule> getRuleById(String id);
-  Future<TajweedRule> toggleBookmark(String id);
+  Future<void> setBookmark(String id, bool saved);
+
+  /// Keeps that the reader has opened a rule's page, which the "rules read"
+  /// badge counts.
+  Future<void> markRead(String id);
 }
 
 /// Rule content is real, static reference material bundled locally (see
@@ -30,28 +39,39 @@ class LocalTajweedRuleService implements TajweedRuleService {
     return (snapshot.data()?['bookmarkedRuleIds'] as List?)?.cast<String>() ?? const [];
   }
 
-  Future<List<TajweedRule>> _rulesWithRealBookmarks() async {
-    final bookmarked = await _bookmarkedIds();
+  @override
+  Future<List<TajweedRule>> getRules() async {
+    var bookmarked = const <String>[];
+    try {
+      bookmarked = await _bookmarkedIds().timeout(const Duration(seconds: 6));
+    } catch (_) {
+      // Offline, or no Firebase: the rules themselves need neither.
+    }
     return tajweedRules.map((r) => r.copyWith(isBookmarked: bookmarked.contains(r.id))).toList();
   }
 
   @override
-  Future<List<TajweedRule>> getRules() => _rulesWithRealBookmarks();
+  Future<List<TajweedRule>> getSavedRules() async {
+    final bookmarked = await _bookmarkedIds();
+    return [
+      for (final r in tajweedRules)
+        if (bookmarked.contains(r.id)) r.copyWith(isBookmarked: true),
+    ];
+  }
 
   @override
   Future<TajweedRule> getRuleById(String id) async {
-    final rules = await _rulesWithRealBookmarks();
+    final rules = await getRules();
     return rules.firstWhere((r) => r.id == id, orElse: () => rules.first);
   }
 
   @override
-  Future<TajweedRule> toggleBookmark(String id) async {
-    final rules = await _rulesWithRealBookmarks();
-    final current = rules.firstWhere((r) => r.id == id, orElse: () => rules.first);
-    final nowBookmarked = !current.isBookmarked;
-    await _doc.set({
-      'bookmarkedRuleIds': nowBookmarked ? FieldValue.arrayUnion([id]) : FieldValue.arrayRemove([id]),
-    }, SetOptions(merge: true));
-    return current.copyWith(isBookmarked: nowBookmarked);
-  }
+  Future<void> setBookmark(String id, bool saved) => _doc.set({
+        'bookmarkedRuleIds': saved ? FieldValue.arrayUnion([id]) : FieldValue.arrayRemove([id]),
+      }, SetOptions(merge: true));
+
+  @override
+  Future<void> markRead(String id) => _doc.set({
+        'readRuleIds': FieldValue.arrayUnion([id]),
+      }, SetOptions(merge: true));
 }

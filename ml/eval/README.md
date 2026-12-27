@@ -623,3 +623,25 @@ jump. The first recogniser was tried before and came about 0.26 s late: it gives
 cd backend
 python ../ml/eval/measure_sound_times.py yasser_ad_dussary 40
 ```
+
+### A last word said badly was not there at all (2026-12-24)
+
+Reported from the phone: Al-Fatiha to its end, its last word said twice, and neither the cursor nor the
+result had it. A word said badly could lose more points than it earned in `_where_it_stopped`, and then the
+reciter had "stopped before it", with no mistake shown. `said_badly` now looks for its consonants in what is
+left over. Before and after, on the same input:
+
+| | before | after |
+|---|---|---|
+| text with a badly said last word, cursor does not reach it (202) | 86 | **5** |
+| the same said twice (232) | 62 | **0** |
+| ayah 3 of Al-Fatiha begun badly and stopped in, word missing from the result (36) | 27 | **3** |
+| text stopped inside a word, or with Ameen or talking after it (780): a word never said is claimed | 8 | 9 |
+| recordings marked wrong by teachers (175): last word in the result / reached live | 130 / 89 | **137 / 98** |
+| recordings marked right (152): the same / words flagged | 136 / 127 / 81 | 139 / 130 / 84 |
+| Qaris, one ayah (269): last word in the result / words flagged | 269 / 12 | 269 / 12 |
+
+The text rows are the text's own sounds with one consonant changed to a near one, shaddah and madd
+shortened and up to one sound in ten misheard; the others are recordings (`quranic_audio_dataset`, `qari`),
+before the second recogniser's check. The three more flags on right recordings are on last words that were
+missing before. What the reciter who reported it said is not known: recordings are not kept.

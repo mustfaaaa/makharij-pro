@@ -44,11 +44,12 @@ def _parse_makhraj_set(raw: str | None) -> list[str]:
     return [str(item) for item in parsed] if isinstance(parsed, list) else []
 
 
-def _serialise(word: TajweedWord) -> dict:
+def _serialise(word: TajweedWord, display_index: int | None = None) -> dict:
     return {
         "surah": word.surah,
         "ayah": word.ayah,
         "word_index": word.word_index,        # 1-based, Basmala excluded
+        "display_index": display_index,       # the app's own, see get_ayah
         "word_ar": word.word_ar,
         "word_tr": word.word_tr,
         "makhraj": {
@@ -79,7 +80,7 @@ async def get_word(request: Request, surah: int, ayah: int, word_index: int,
                        pattern="^(display|reference)$",
                        description="'display' (default) is the app's own index: "
                                    "0-based and counting the Basmala the reading "
-                                   "page prepends. 'reference' is the table's own: "
+                                   "page prepends and the pause signs. 'reference' is the table's own: "
                                    "1-based, Basmala excluded.")):
     """One word's Tajweed expectation.
 
@@ -105,7 +106,7 @@ async def get_word(request: Request, surah: int, ayah: int, word_index: int,
                     "basmala_prefix_len": prefix,
                 },
             )
-        word = reference.word_for_display(surah, ayah, word_index, prefix)
+        word = reference.word_for_display(surah, ayah, word_index)
     else:
         word = reference.word(surah, ayah, word_index)
 
@@ -136,15 +137,15 @@ async def get_ayah(request: Request, surah: int, ayah: int):
     return {
         "surah": surah,
         "ayah": ayah,
-        # So a client can map its own 0-based display indices onto these
-        # without duplicating the rule.
+        # A client goes by each word's `display_index`: where the reading page
+        # has it, past the Basmala and the pause signs.
         "basmala_prefix_len": prefix,
         "word_count": len(words),
         "rule_summary": {
             rule: sum(1 for w in words if rule in w.rules)
             for rule in ("ghunnah", "shaddah", "madd", "qalqalah", "tafkheem")
         },
-        "words": [_serialise(w) for w in words],
+        "words": [_serialise(w, i) for w, i in zip(words, reference.display_indices(surah, ayah))],
     }
 
 

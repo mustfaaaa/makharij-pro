@@ -5,6 +5,7 @@ import '../../../../models/surah.dart';
 import '../../../../models/tajweed_rule.dart';
 import '../../../../routes/route_names.dart';
 import '../../../../services/service_locator.dart';
+import '../../../../shared/widgets/animated/arriving.dart';
 import '../../../../shared/widgets/async_view.dart';
 import '../../../../shared/widgets/cards/rule_card.dart';
 import '../../../../shared/widgets/cards/surah_card.dart';
@@ -31,9 +32,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
   }
 
   Future<(List<Surah>, List<TajweedRule>)> _load() async {
-    final surahs = await Services.surah.getSurahs();
-    final rules = await Services.tajweedRule.getRules();
-    return (surahs.where((s) => s.isBookmarked).toList(), rules.where((r) => r.isBookmarked).toList());
+    return (Services.surah.getSavedSurahs(), Services.tajweedRule.getSavedRules()).wait;
   }
 
   @override
@@ -43,7 +42,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
       body: ResponsiveCenter(child: AsyncView<(List<Surah>, List<TajweedRule>)>(
         future: _future,
         errorMessage: 'Could not load your bookmarks.',
-        onRetry: () => setState(() => _future = _load()),
+        onRetry: () => setState(() { _future = _load(); }),
         loading: const ShimmerSurahList(itemCount: 4),
         builder: (context, data) {
           final (surahs, rules) = data;
@@ -54,31 +53,37 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
               message: 'Tap the bookmark on a surah or a Tajweed rule to keep it here.',
             );
           }
-          return ListView(
-            padding: const EdgeInsets.all(AppSpacing.screenPadding),
-            children: [
-              if (surahs.isNotEmpty) ...[
-                const SectionHeader(title: 'Surahs'),
-                const SizedBox(height: AppSpacing.sm),
-                ...surahs.map(
-                  (s) => Padding(
-                    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                    child: SurahCard(surah: s, onTap: () => context.push(RoutePaths.surahDetailsPath(s.number))),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
+          return ArrivingList(
+            child: ListView(
+              padding: const EdgeInsets.all(AppSpacing.screenPadding),
+              children: [
+                if (surahs.isNotEmpty) ...[
+                  const SectionHeader(title: 'Surahs'),
+                  const SizedBox(height: AppSpacing.sm),
+                  for (final (i, s) in surahs.indexed)
+                    Arriving(
+                      index: i,
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                        child: SurahCard(surah: s, onTap: () => context.push(RoutePaths.surahDetailsPath(s.number))),
+                      ),
+                    ),
+                  const SizedBox(height: AppSpacing.md),
+                ],
+                if (rules.isNotEmpty) ...[
+                  const SectionHeader(title: 'Tajweed rules'),
+                  const SizedBox(height: AppSpacing.sm),
+                  for (final (i, r) in rules.indexed)
+                    Arriving(
+                      index: surahs.length + i,
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                        child: RuleCard(rule: r, onTap: () => context.push(RoutePaths.ruleDetailsPath(r.id))),
+                      ),
+                    ),
+                ],
               ],
-              if (rules.isNotEmpty) ...[
-                const SectionHeader(title: 'Tajweed rules'),
-                const SizedBox(height: AppSpacing.sm),
-                ...rules.map(
-                  (r) => Padding(
-                    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                    child: RuleCard(rule: r, onTap: () => context.push(RoutePaths.ruleDetailsPath(r.id))),
-                  ),
-                ),
-              ],
-            ],
+            ),
           );
         },
       )),

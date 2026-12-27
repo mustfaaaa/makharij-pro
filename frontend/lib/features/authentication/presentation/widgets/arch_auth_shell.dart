@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../shared/ui/ornaments.dart';
 import '../../../../shared/ui/photo.dart';
+import '../../../../shared/ui/system_bars.dart';
 import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_radii.dart';
 import '../../../../theme/app_spacing.dart';
@@ -37,43 +39,51 @@ class ArchAuthShell extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            AnimatedContainer(
-              duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 240),
-              curve: Curves.easeOutCubic,
-              height: photoHeight,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  const AppPhoto(AppPhotos.archesIvory, alignment: Alignment(0, -0.2)),
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        stops: const [0.0, 0.5, 1.0],
-                        colors: [
-                          AppColors.photoScrim.withValues(alpha: 0.35),
-                          AppColors.background.withValues(alpha: 0.25),
-                          AppColors.background,
-                        ],
-                      ),
-                    ),
-                  ),
-                  if (Navigator.of(context).canPop())
-                    Positioned(
-                      top: top + 4,
-                      left: 8,
-                      child: IconButton(
-                        tooltip: 'Back',
-                        onPressed: () => context.pop(),
-                        style: IconButton.styleFrom(
-                          backgroundColor: AppColors.surface.withValues(alpha: 0.85),
-                          foregroundColor: AppColors.textPrimary,
+            AnnotatedRegion<SystemUiOverlayStyle>(
+              value: SystemBars.photo,
+              child: AnimatedContainer(
+                duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 240),
+                curve: Curves.easeOutCubic,
+                height: photoHeight,
+                child: Stack(
+                  fit: StackFit.expand,
+                  clipBehavior: Clip.none,
+                  children: [
+                    const AppPhoto(AppPhotos.archesIvory, alignment: Alignment(0, -0.2)),
+                    // Over the edge by a hair, or a thin line shows under it.
+                    Positioned.fill(
+                      bottom: -1,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            stops: const [0.0, 0.5, 0.99],
+                            colors: [
+                              AppColors.photoScrim.withValues(alpha: 0.55),
+                              AppColors.background.withValues(alpha: 0.25),
+                              AppColors.background,
+                            ],
+                          ),
                         ),
-                        icon: const Icon(Icons.arrow_back_rounded),
                       ),
                     ),
-                ],
+                    if (Navigator.of(context).canPop())
+                      Positioned(
+                        top: top + 4,
+                        left: 8,
+                        child: IconButton(
+                          tooltip: 'Back',
+                          onPressed: () => context.pop(),
+                          style: IconButton.styleFrom(
+                            backgroundColor: AppColors.surface.withValues(alpha: 0.85),
+                            foregroundColor: AppColors.textPrimary,
+                          ),
+                          icon: const Icon(Icons.arrow_back_rounded),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
             Padding(

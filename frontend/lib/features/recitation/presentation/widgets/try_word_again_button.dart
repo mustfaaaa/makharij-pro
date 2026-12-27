@@ -2,17 +2,14 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:record/record.dart';
 
+import '../../../../core/audio/voice_take.dart';
 import '../../../../core/errors/app_exception.dart';
 import '../../../../models/reattempt_outcome.dart';
 import '../../../../services/service_locator.dart';
 import '../../../../shared/ui/action_styles.dart';
 import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_spacing.dart';
-
-/// The model expects 16 kHz mono, matching the main recorder.
-const _sampleRate = 16000;
 
 /// Long enough for one word with a breath either side; short enough that a
 /// forgotten recording stops on its own rather than running until the screen
@@ -54,58 +51,55 @@ class TryWordAgainButton extends StatefulWidget {
   State<TryWordAgainButton> createState() => _TryWordAgainButtonState();
 }
 
-enum _Phase { idle, recording, sending, done }
+enum _Phase { idle, opening, recording, sending, done }
 
 class _TryWordAgainButtonState extends State<TryWordAgainButton> {
-  final AudioRecorder _recorder = AudioRecorder();
-  final BytesBuilder _pcm = BytesBuilder(copy: false);
-  StreamSubscription<Uint8List>? _subscription;
-  Timer? _limit;
+  final VoiceTake _take = VoiceTake();
 
   _Phase _phase = _Phase.idle;
   String? _message;
   bool _corrected = false;
 
+  /// A take that never reached the server, to send again.
+  Uint8List? _unsent;
+
   @override
   void dispose() {
-    _limit?.cancel();
-    _subscription?.cancel();
-    _recorder.dispose();
+    _take.dispose();
     super.dispose();
   }
 
   Future<void> _start() async {
-    if (!await _recorder.hasPermission()) {
-      if (mounted) {
-        setState(() => _message = 'Microphone permission is needed to try again.');
+    if (_phase != _Phase.idle) return;
+    setState(() {
+      _phase = _Phase.opening;
+      _message = null;
+      _unsent = null;
+    });
+    String? problem;
+    try {
+      // Stops itself, so a take left running does not silently become a
+      // minute-long upload.
+      if (!await _take.start(limit: _maxTake, onLimit: _stopAndSend)) {
+        problem = 'Microphone permission is needed to try again.';
       }
-      return;
+    } catch (_) {
+      problem = 'The microphone could not be opened. Close any app that is using it, and try again.';
     }
-    _pcm.clear();
-    final stream = await _recorder.startStream(const RecordConfig(
-      encoder: AudioEncoder.pcm16bits,
-      sampleRate: _sampleRate,
-      numChannels: 1,
-    ));
-    _subscription = stream.listen(_pcm.add);
-    // Stops itself, so a take left running does not silently become a
-    // minute-long upload.
-    _limit = Timer(_maxTake, _stopAndSend);
-    if (mounted) setState(() => _phase = _Phase.recording);
+    if (!mounted) return;
+    setState(() {
+      _phase = problem == null ? _Phase.recording : _Phase.idle;
+      _message = problem;
+    });
   }
 
   Future<void> _stopAndSend() async {
-    _limit?.cancel();
-    _limit = null;
-    await _recorder.stop();
-    await _subscription?.cancel();
-    _subscription = null;
-
-    final pcm = _pcm.takeBytes();
-    final sessionId = widget.sessionId;
+    if (_phase != _Phase.recording) return;
+    setState(() => _phase = _Phase.sending);
+    final pcm = await _take.stop();
     // Half a second of PCM16 at 16 kHz. Below this there is nothing to hear,
     // and sending it would return a verdict drawn from silence.
-    if (pcm.length < _sampleRate || sessionId == null) {
+    if (pcm.length < VoiceTake.sampleRate) {
       if (mounted) {
         setState(() {
           _phase = _Phase.idle;
@@ -115,7 +109,17 @@ class _TryWordAgainButtonState extends State<TryWordAgainButton> {
       return;
     }
 
-    if (mounted) setState(() => _phase = _Phase.sending);
+    await _send(pcm);
+  }
+
+  Future<void> _send(Uint8List pcm) async {
+    final sessionId = widget.sessionId;
+    if (!mounted || sessionId == null) return;
+    setState(() {
+      _phase = _Phase.sending;
+      _message = null;
+      _unsent = null;
+    });
     try {
       final outcome = await Services.session.reattempt(
         sessionId: sessionId,
@@ -135,6 +139,8 @@ class _TryWordAgainButtonState extends State<TryWordAgainButton> {
       if (!mounted) return;
       setState(() {
         _phase = _Phase.idle;
+        // Not an answer about the take: the take itself is still good.
+        if (e is! AppException || e.statusCode == null || e.statusCode! >= 500) _unsent = pcm;
         // What went wrong, when the server said: a take it could not hear was
         // blamed on the connection.
         _message =
@@ -158,8 +164,10 @@ class _TryWordAgainButtonState extends State<TryWordAgainButton> {
     if (widget.sessionId == null) return const SizedBox.shrink();
 
     final text = Theme.of(context).textTheme;
+    final unsent = _unsent;
     final label = switch (_phase) {
       _Phase.idle => 'Try this word',
+      _Phase.opening => 'Opening…',
       _Phase.recording => 'Tap when done',
       _Phase.sending => 'Checking…',
       _Phase.done => 'Cleared',
@@ -185,12 +193,20 @@ class _TryWordAgainButtonState extends State<TryWordAgainButton> {
           ),
           label: Text(label),
           style: switch (_phase) {
+            _Phase.opening => ActionStyles.pill(background: AppColors.container, foreground: AppColors.textSecondary),
             _Phase.recording => ActionStyles.pill(background: AppColors.error, foreground: AppColors.textOnAccent),
             _Phase.sending => ActionStyles.pill(background: AppColors.container, foreground: AppColors.textSecondary),
             _Phase.done => ActionStyles.pill(background: AppColors.successLight, foreground: AppColors.success),
             _ => ActionStyles.pill(background: AppColors.primary, foreground: AppColors.textOnPrimary),
           },
         ),
+        if (unsent != null && _phase == _Phase.idle)
+          TextButton.icon(
+            onPressed: () => _send(unsent),
+            icon: const Icon(Icons.refresh_rounded, size: 18),
+            label: const Text('Send that take again'),
+            style: ActionStyles.quiet,
+          ),
         if (_message != null)
           Padding(
             padding: const EdgeInsets.only(left: 8, bottom: AppSpacing.xs),

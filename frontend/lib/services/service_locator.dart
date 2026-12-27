@@ -16,18 +16,19 @@ import 'user_service.dart';
 /// state (bookmarks, generated sessions) that must survive navigation, so
 /// every consumer shares one instance per service rather than constructing
 /// its own. A DI package (get_it / provider) can replace this without
-/// touching call sites once real API-backed services arrive.
+/// touching call sites once real API-backed services arrive. Those that are not
+/// final are replaced in tests, and nowhere else.
 abstract class Services {
-  static final SurahService surah = AssetSurahService();
-  static final SessionService session = ApiSessionService();
+  static final SurahService surah = AssetSurahService(history: () => session.getSessions());
+  static SessionService session = ApiSessionService();
   static final TajweedRuleService tajweedRule = LocalTajweedRuleService();
-  static final PracticePlanService practicePlan = ApiPracticePlanService();
-  static final AchievementService achievement = ApiAchievementService();
-  static final NotificationService notification = ApiNotificationService();
-  static final UserService user = FirebaseUserService();
-  static final ProgressService progress = ApiProgressService();
-  static final AuthService auth = FirebaseAuthService();
-  static final RattilService rattil = ApiRattilService();
+  static PracticePlanService practicePlan = ApiPracticePlanService();
+  static AchievementService achievement = ApiAchievementService();
+  static NotificationService notification = ApiNotificationService();
+  static UserService user = FirebaseUserService();
+  static ProgressService progress = ApiProgressService();
+  static AuthService auth = FirebaseAuthService();
+  static RattilService rattil = ApiRattilService();
   static final CoachService coach = ApiCoachService();
 
   /// Per-word Tajweed reference -- what a word *is*, not how it was recited.

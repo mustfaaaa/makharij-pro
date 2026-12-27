@@ -24,11 +24,13 @@ String currentUserInitial() {
 }
 
 /// The first name to greet someone by: the name they gave (Firestore profile,
-/// then Firebase Auth), else their email prefix.
-String greetingName(UserProfile? profile) {
+/// then Firebase Auth), else their email prefix. While the profile is still
+/// [loading] nothing takes that place: the email was shown first, and a moment
+/// later the name.
+String greetingName(UserProfile? profile, {bool loading = false}) {
   final name = profile?.name.trim() ?? '';
   if (name.isNotEmpty) return name.split(RegExp(r'\s+')).first;
   final authName = Services.auth.currentUser?.displayName?.trim() ?? '';
   if (authName.isNotEmpty) return authName.split(RegExp(r'\s+')).first;
-  return currentUserName();
+  return loading ? '' : currentUserName();
 }

@@ -108,12 +108,13 @@ class QaidaService extends ChangeNotifier {
   QaidaService._();
   static final QaidaService instance = QaidaService._();
 
-  static const _client = ApiClient();
+  ApiClient _client = const ApiClient();
   static const _prefsKey = 'qaida.best';
   static const _visitedKey = 'qaida.visited';
+  static const _audioKey = 'qaida.audio';
 
-  /// item id -> path of its recording on the server, once [refreshAudio] has
-  /// answered. Null while unknown (not asked yet, or the server was not reached).
+  /// item id -> path of its recording on the server, as [refreshAudio] last
+  /// heard it, on this visit or an earlier one. Null while it never has.
   Map<String, String>? _audio;
 
   bool _audioFailed = false;
@@ -123,6 +124,9 @@ class QaidaService extends ChangeNotifier {
   final Set<String> _visited = {};
   bool _progressLoaded = false;
   Future<void>? _loadingProgress;
+
+  /// Whose progress [_best] and [_visited] are; null for nobody signed in.
+  String? _owner;
   final Map<String, Uint8List> _clips = {};
   final Map<String, List<SoundTime>> _times = {};
 
@@ -132,9 +136,14 @@ class QaidaService extends ChangeNotifier {
     Map<String, String>? audio,
     Map<String, double> best = const {},
     Set<String> visited = const {},
+    ApiClient client = const ApiClient(),
   }) {
+    _client = client;
+    _clips.clear();
     _audio = audio;
     _audioFailed = false;
+    _loadingProgress = null;
+    _owner = null;
     _passMark = qaidaPassMark;
     _best
       ..clear()
@@ -145,7 +154,12 @@ class QaidaService extends ChangeNotifier {
   }
 
   bool get audioKnown => _audio != null;
-  bool get audioUnreachable => _audioFailed && _audio == null;
+
+  /// The server did not answer when it was last asked.
+  bool get audioUnreachable => _audioFailed;
+
+  /// It is being asked for the first time.
+  bool get audioLoading => _audio == null && !_audioFailed;
   double get passMark => _passMark;
 
   /// Whether the server has the Qari's recording of [item]. An item without
@@ -155,8 +169,11 @@ class QaidaService extends ChangeNotifier {
   double? best(String itemId) => _best[itemId];
   bool passed(String itemId) => (_best[itemId] ?? 0) >= _passMark;
 
-  /// Items of [lesson] that can be scored.
-  List<QaidaItem> scored(QaidaLesson lesson) => [for (final i in lesson.items) if (hasAudio(i)) i];
+  /// Items of [lesson] that can be scored. All of them as long as the server has
+  /// never said which recordings it has: with none, every lesson was open and
+  /// "Continue" led to the wrong one whenever it was off.
+  List<QaidaItem> scored(QaidaLesson lesson) =>
+      _audio == null ? lesson.items : [for (final i in lesson.items) if (hasAudio(i)) i];
 
   /// Share of [lesson]'s scored items that match the Qari, or null when none
   /// can be scored yet.
@@ -199,7 +216,8 @@ class QaidaService extends ChangeNotifier {
   void visit(QaidaLesson lesson) {
     if (!_visited.add(lesson.id)) return;
     notifyListeners();
-    unawaited(SharedPreferences.getInstance().then((p) => p.setStringList(_visitedKey, _visited.toList())));
+    final key = _keyOf(_visitedKey), visited = _visited.toList();
+    unawaited(SharedPreferences.getInstance().then((p) => p.setStringList(key, visited)));
   }
 
   Future<void> refreshAudio() async {
@@ -214,6 +232,8 @@ class QaidaService extends ChangeNotifier {
       };
       _passMark = (res['pass_mark'] as num?)?.toDouble() ?? _passMark;
       _audioFailed = false;
+      final known = jsonEncode(_audio);
+      unawaited(SharedPreferences.getInstance().then((p) => p.setString(_audioKey, known)));
     } catch (_) {
       _audioFailed = true;
     }
@@ -225,6 +245,8 @@ class QaidaService extends ChangeNotifier {
   Future<Uint8List?> clip(QaidaItem item) async {
     final cached = _clips[item.id];
     if (cached != null) return cached;
+    // Not heard from the server yet, or it was away: a tap asks again.
+    if (_audio?[item.id] == null && (_audio == null || _audioFailed)) await refreshAudio();
     final path = _audio?[item.id];
     if (path == null) return null;
     final bytes = await _client.getBytes(path);
@@ -247,6 +269,7 @@ class QaidaService extends ChangeNotifier {
   /// Throws [AppException] with a message to show when the server refuses.
   Future<QaidaComparison> compare(QaidaItem item, Uint8List pcm) async {
     final Map<String, dynamic> res;
+    final owner = _uid;
     try {
       // FLOW-QAIDA 04 [Frontend]: User ki awaz server ko bhejna, saath item ka naam.
       //   Agla: 05, qaida.py
@@ -264,7 +287,7 @@ class QaidaService extends ChangeNotifier {
     final result = QaidaComparison.fromJson(res);
     _passMark = result.passMark;
     final similarity = result.similarity;
-    if (result.compared && similarity != null && similarity > (_best[item.id] ?? -1)) {
+    if (owner == _uid && result.compared && similarity != null && similarity > (_best[item.id] ?? -1)) {
       // FLOW-QAIDA 12 [Frontend]: Sab se behtar score phone aur account mein save.
       //   Agla: 13, qaida_service.dart
       _best[item.id] = similarity;
@@ -276,12 +299,50 @@ class QaidaService extends ChangeNotifier {
 
   // ── progress ─────────────────────────────────────────────────────────────
 
-  Future<void> loadProgress() => _loadingProgress ??= _loadProgress();
+  /// Reads the progress of whoever is signed in. Called again after another
+  /// learner has signed in, it starts from theirs.
+  Future<void> loadProgress() {
+    final uid = _uid;
+    if (_loadingProgress case final loading? when uid == _owner) return loading;
+    if (uid != _owner) {
+      _best.clear();
+      _visited.clear();
+      _progressLoaded = false;
+      _owner = uid;
+    }
+    return _loadingProgress = _loadProgress(uid);
+  }
 
-  Future<void> _loadProgress() async {
+  /// Progress is kept on the device for each account by itself.
+  String _keyOf(String key, [String? uid]) {
+    final whose = uid ?? _owner;
+    return whose == null ? key : '$key.$whose';
+  }
+
+  Future<void> _loadProgress(String? uid) async {
     final prefs = await SharedPreferences.getInstance();
-    _visited.addAll(prefs.getStringList(_visitedKey) ?? const []);
-    final local = prefs.getString(_prefsKey);
+    if (_audio == null) {
+      try {
+        final known = prefs.getString(_audioKey);
+        if (known != null) _audio = (jsonDecode(known) as Map).cast<String, String>();
+      } catch (_) {
+        // Asked for again when the Qaida is opened.
+      }
+    }
+    if (uid != null) {
+      // From before each account had its own: it was this phone's one learner's.
+      for (final key in const [_prefsKey, _visitedKey]) {
+        final old = prefs.get(key);
+        if (old == null) continue;
+        if (prefs.get('$key.$uid') == null) {
+          old is String ? await prefs.setString('$key.$uid', old) : await prefs.setStringList('$key.$uid', prefs.getStringList(key)!);
+        }
+        await prefs.remove(key);
+      }
+    }
+    if (uid != _owner) return;
+    _visited.addAll(prefs.getStringList(_keyOf(_visitedKey)) ?? const []);
+    final local = prefs.getString(_keyOf(_prefsKey));
     if (local != null) {
       try {
         _merge((jsonDecode(local) as Map).cast<String, dynamic>());
@@ -294,14 +355,16 @@ class QaidaService extends ChangeNotifier {
     if (doc != null) {
       try {
         final remote = (await doc.get()).data()?['qaidaProgress'];
+        if (uid != _owner) return;                     // another learner signed in meanwhile
         if (remote is Map) {
           _merge(remote.cast<String, dynamic>());
-          await prefs.setString(_prefsKey, jsonEncode(_best));
+          await prefs.setString(_keyOf(_prefsKey, uid), jsonEncode(_best));
         }
       } catch (_) {
         // Offline or signed out: the device's copy is what there is.
       }
     }
+    if (uid != _owner) return;
     _progressLoaded = true;
     notifyListeners();
   }
@@ -316,10 +379,11 @@ class QaidaService extends ChangeNotifier {
   }
 
   Future<void> _save(String itemId, double similarity) async {
+    final doc = _doc, key = _keyOf(_prefsKey), best = jsonEncode(_best);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_prefsKey, jsonEncode(_best));
+    await prefs.setString(key, best);
     try {
-      await _doc?.set({
+      await doc?.set({
         'qaidaProgress': {itemId: double.parse(similarity.toStringAsFixed(3))},
       }, SetOptions(merge: true));
     } catch (_) {
@@ -331,10 +395,23 @@ class QaidaService extends ChangeNotifier {
   /// Firebase at all): progress then stays on the device.
   DocumentReference<Map<String, dynamic>>? get _doc {
     try {
-      final uid = FirebaseAuth.instance.currentUser?.uid;
+      final uid = _uid;
       return uid == null ? null : FirebaseFirestore.instance.collection('users').doc(uid);
     } catch (_) {
       return null;
     }
   }
+
+  String? get _uid {
+    if (debugUid case final uid?) return uid();
+    try {
+      return FirebaseAuth.instance.currentUser?.uid;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Tests say who is signed in.
+  @visibleForTesting
+  String? Function()? debugUid;
 }

@@ -197,6 +197,11 @@ class LiveRecitationChannel {
 
   Completer<Map<String, dynamic>?>? _finished;
 
+  /// Why the server will not judge this recording, when sending it again would
+  /// only be told the same: nothing of the passage was in it.
+  String? get refusal => _refusal;
+  String? _refusal;
+
   /// The surah this channel follows, for messages that do not name one.
   int _surah = 1;
 
@@ -313,6 +318,7 @@ class LiveRecitationChannel {
       case 'error':
         // Before [finish] an error carries nothing the page needs; after it,
         // the server could not judge the recitation, and the upload will.
+        if (message['final'] == true) _refusal = message['detail'] as String?;
         _completeFinish(null);
       default:
         return;

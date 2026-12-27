@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:record/record.dart';
 
+import '../../../../core/audio/screen_awake.dart';
+import '../../../../core/audio/voice_take.dart' show OneSound;
 import '../../../../core/errors/app_exception.dart';
 import '../../../../models/quran_position.dart';
 import '../../../../models/recitation_span.dart';
@@ -32,9 +34,14 @@ const _sampleRate = 16000;
 /// accumulated in memory to be wrapped as a WAV and uploaded for the
 /// authoritative analysis when recording stops.
 class RecitationCubit extends Cubit<RecitationState> {
-  RecitationCubit() : super(const RecitationState());
+  /// [recorder] and [channel] stand in for the phone's own in tests.
+  RecitationCubit({AudioRecorder? recorder, LiveRecitationChannel Function()? channel})
+      : _recorder = recorder ?? AudioRecorder(),
+        _newChannel = channel ?? LiveRecitationChannel.new,
+        super(const RecitationState());
 
-  final AudioRecorder _recorder = AudioRecorder();
+  final AudioRecorder _recorder;
+  final LiveRecitationChannel Function() _newChannel;
   final BytesBuilder _pcm = BytesBuilder(copy: false);
 
   /// How loud the microphone is right now, as a short history (oldest first,
@@ -51,8 +58,13 @@ class RecitationCubit extends Cubit<RecitationState> {
   StreamSubscription<Uint8List>? _audioSubscription;
   StreamSubscription<LivePosition>? _positionSubscription;
   StreamSubscription<LiveAyahVerdicts>? _verdictSubscription;
+  StreamSubscription<RecordState>? _recorderSubscription;
   LiveRecitationChannel? _live;
   DateTime? _recordingStartedAt;
+
+  /// Counts the times recording was begun. One given up while the microphone
+  /// was still opening (the reciter left the page) must not go on to record.
+  int _opening = 0;
 
   /// What the current recording covers, as it was when recording began.
   RecitationSpan? _recording;
@@ -78,13 +90,15 @@ class RecitationCubit extends Cubit<RecitationState> {
   bool get canRetryAnalysis => _unjudged != null && _recording != null;
 
   /// Opens [surahNumber] for reading and recitation, beginning at [span]'s
-  /// start (ayah 1 when not given).
+  /// start (ayah 1 when not given). [reattemptOf] is the result it is to
+  /// improve, for a page that comes back to it.
   Future<void> beginSession(
     int surahNumber, {
     RecitationSpan? span,
     String? reattemptSessionId,
+    SessionResult? reattemptOf,
   }) async {
-    final current = state.result;
+    final current = reattemptOf ?? state.result;
     _reattemptSessionId = reattemptSessionId;
     _reattemptBase = reattemptSessionId != null && current?.id == reattemptSessionId ? current : null;
     emit(RecitationState(
@@ -99,16 +113,48 @@ class RecitationCubit extends Cubit<RecitationState> {
     }
   }
 
+  /// The result after a word was put right on its page: what the page shows
+  /// again, and what "Try again" then improves.
+  void replaceResult(SessionResult result) {
+    if (_reattemptBase?.id == result.id) _reattemptBase = result;
+    if (state.result?.id == result.id) emit(state.copyWith(result: result));
+  }
+
   Future<void> startListening() async {
     final span = state.recordingSpan;
     if (state.surahNumber == null || span == null) return;
+    if (state.starting || state.status == RecitationStatus.listening) return;
+    final opening = ++_opening;
+    // A recitation from before that was still being judged is not waited for.
+    _run++;
+    emit(state.copyWith(starting: true, interrupted: false));
+    try {
+      await _open(span, opening);
+    } catch (_) {
+      await _closeLive();
+      if (opening != _opening || isClosed) return;
+      emit(state.copyWith(
+        status: RecitationStatus.error,
+        starting: false,
+        errorMessage: 'The microphone could not be opened. Close any app that is using it, and try again.',
+      ));
+    }
+  }
+
+  Future<void> _open(RecitationSpan span, int opening) async {
+    bool given() => opening != _opening || isClosed;
+    await _closeLive();
+    await OneSound.silence();
     _recording = span;
     _unjudged = null;
 
-    if (!await _recorder.hasPermission()) {
+    final allowed = await _recorder.hasPermission();
+    if (given()) return;
+    if (!allowed) {
       emit(state.copyWith(
         status: RecitationStatus.error,
-        errorMessage: 'Microphone permission is required to record your recitation.',
+        starting: false,
+        errorMessage: 'The microphone is not allowed. Allow it for this app in the phone\'s settings, then tap again.',
       ));
       return;
     }
@@ -117,11 +163,12 @@ class RecitationCubit extends Cubit<RecitationState> {
 
     // Best-effort: if the live socket can't be reached the recitation still
     // records and still gets analyzed, only the live highlight is missing.
-    final live = LiveRecitationChannel();
+    final live = _newChannel();
     // FLOW-RECITE 02 [Frontend]: Server se live connection (WebSocket) kholna.
     //   Na khule to bhi recording chalti hai, sirf live highlight nahi hota.
     //   Agla: 03, live.py
     final connected = await live.connect(span: span);
+    if (given()) return live.close();
     if (connected) {
       _live = live;
       // Dropped along the way: the page says that nothing follows the reciter
@@ -164,6 +211,15 @@ class RecitationCubit extends Cubit<RecitationState> {
       sampleRate: _sampleRate,
       numChannels: 1,
     ));
+    if (given()) {
+      await _recorder.stop();
+      return _closeLive();
+    }
+    // A call takes the microphone, and the recorder then waits without a word.
+    _recorderSubscription = _recorder.onStateChanged().listen((now) {
+      if (now == RecordState.pause && state.status == RecitationStatus.listening) emit(state.copyWith(interrupted: true));
+    }, onError: (_) {});
+    unawaited(ScreenAwake.keep(true));
     inputLevels.value = const [];
     _audioSubscription = stream.listen((chunk) {
       _pcm.add(chunk);
@@ -178,6 +234,7 @@ class RecitationCubit extends Cubit<RecitationState> {
     _recordingStartedAt = DateTime.now();
     emit(state.copyWith(
       status: RecitationStatus.listening,
+      starting: false,
       liveConnected: connected,
       clearLivePosition: true,
     ));
@@ -211,10 +268,15 @@ class RecitationCubit extends Cubit<RecitationState> {
   /// from the socket falls back to the upload, exactly as before.
   Future<void> stopAndProcess() async {
     final span = _recording ?? state.recordingSpan;
-    if (state.surahNumber == null || span == null) return;
+    if (state.surahNumber == null || span == null || _stopping) return;
     final run = ++_run;
 
-    await _recorder.stop();
+    _stopping = true;
+    try {
+      await _release();
+    } finally {
+      _stopping = false;
+    }
     inputLevels.value = const [];
     await _audioSubscription?.cancel();
     _audioSubscription = null;
@@ -297,7 +359,15 @@ class RecitationCubit extends Cubit<RecitationState> {
           return;
         }
       }
+      final refusal = live.refusal;
+      if (refusal != null) {
+        await _closeLive();
+        _unjudged = null;
+        emit(state.copyWith(status: RecitationStatus.error, errorMessage: refusal));
+        return;
+      }
     }
+    if (run != _run) return;
     await _closeLive();
     if (run != _run) return;
     emit(state.copyWith(clearAnalysisProgress: true));
@@ -350,22 +420,46 @@ class RecitationCubit extends Cubit<RecitationState> {
       emit(state.copyWith(status: RecitationStatus.result, result: result));
     } on AppException catch (e) {
       if (run != _run) return;
+      // The server heard it and could not use it: the same recording again
+      // would only be told the same.
+      if (e.statusCode == 422) _unjudged = null;
       emit(state.copyWith(status: RecitationStatus.error, errorMessage: e.message));
+    } catch (_) {
+      if (run != _run) return;
+      emit(state.copyWith(
+        status: RecitationStatus.error,
+        errorMessage: 'The answer could not be read. Try again.',
+      ));
     }
   }
 
   /// Abandons an in-flight recording without analyzing it (the user navigated
   /// away). Leaves the microphone and socket released.
   Future<void> cancelListening() async {
+    if (state.starting) {
+      _opening++;                          // what is still opening closes itself
+      emit(state.copyWith(starting: false));
+      return;
+    }
     if (state.status != RecitationStatus.listening) return;
-    await _recorder.stop();
-    await _audioSubscription?.cancel();
-    _audioSubscription = null;
+    await _release();
     await _closeLive();
     _pcm.clear();
     _recordingStartedAt = null;
-    inputLevels.value = const [];
     emit(state.copyWith(status: RecitationStatus.idle, clearLivePosition: true));
+  }
+
+  bool _stopping = false;
+
+  /// Lets the microphone go, and the screen with it.
+  Future<void> _release() async {
+    unawaited(ScreenAwake.keep(false));
+    unawaited(_recorderSubscription?.cancel());
+    _recorderSubscription = null;
+    await _recorder.stop();
+    inputLevels.value = const [];
+    await _audioSubscription?.cancel();
+    _audioSubscription = null;
   }
 
   Future<void> _closeLive() async {
@@ -420,6 +514,7 @@ class RecitationCubit extends Cubit<RecitationState> {
     // Whatever was being judged is no longer wanted; the socket closing also
     // tells its server not to store it.
     _run++;
+    _opening++;
     _unjudged = null;
     _reattemptSessionId = null;
     _reattemptBase = null;
@@ -429,6 +524,8 @@ class RecitationCubit extends Cubit<RecitationState> {
 
   @override
   Future<void> close() {
+    unawaited(ScreenAwake.keep(false));
+    _recorderSubscription?.cancel();
     _audioSubscription?.cancel();
     _positionSubscription?.cancel();
     _verdictSubscription?.cancel();

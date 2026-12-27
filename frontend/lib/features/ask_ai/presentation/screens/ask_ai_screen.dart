@@ -1,4 +1,3 @@
-import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -15,19 +14,24 @@ import '../../../../models/surah.dart';
 import '../../../../routes/route_names.dart';
 import '../../../../services/quran_text_repository.dart';
 import '../../../../services/rattil_request_parser.dart';
+import '../../../../services/rattil_service.dart';
 import '../../../../services/api_config.dart';
 import '../../../../services/service_locator.dart';
 import '../../../../shared/audio/qari_player_controller.dart';
 import '../../../../shared/widgets/feedback/app_bottom_sheet.dart';
 import '../../../../shared/ui/action_styles.dart';
+import '../../../../shared/ui/mixed_text.dart';
 import '../../../../shared/ui/ornaments.dart';
 import '../../../../shared/ui/photo.dart';
+import '../../../../shared/ui/smooth_size.dart';
+import '../../../../shared/ui/system_bars.dart';
 import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_radii.dart';
 import '../../../../theme/app_spacing.dart';
 import '../../../../theme/app_typography.dart';
 import '../coach/coach_parts.dart';
 import '../coach/letter_pair_screen.dart';
+import '../rattil_player.dart';
 import '../widgets/rattil_widgets.dart';
 
 /// Rattil AI — reference recitations (FR-15 to FR-19) and questions about
@@ -44,7 +48,10 @@ import '../widgets/rattil_widgets.dart';
 /// control (once, continue, repeat; slow, normal, fast) visible rather than
 /// only typeable.
 class AskAiScreen extends StatefulWidget {
-  const AskAiScreen({super.key});
+  /// Tests bring their own server and players.
+  final RattilService? service;
+  final QariPlayerController Function()? newPlayer;
+  const AskAiScreen({super.key, this.service, this.newPlayer});
 
   @override
   State<AskAiScreen> createState() => _AskAiScreenState();
@@ -53,14 +60,9 @@ class AskAiScreen extends StatefulWidget {
 class _ChatMessage {
   final bool fromUser;
   final String text;
-  final RecitationResult? recitation;
-
-  /// How the recitation's player starts -- slower, looping -- when the
-  /// request said so ("Ayat al-Kursi on loop").
-  final Set<RattilCommand> startWith;
-
-  /// Lets later typed commands reach this message's player.
-  final _PlayerController? player;
+  /// The recitation this message brought. It is the page's, not the card's: a
+  /// card that is scrolled away is thrown out, and took the sound with it.
+  final QariPlayerController? player;
 
   /// A Tajweed rule this message explains, to open in the library.
   final TajweedRule? rule;
@@ -71,32 +73,10 @@ class _ChatMessage {
   const _ChatMessage({
     required this.fromUser,
     required this.text,
-    this.recitation,
-    this.startWith = const {},
     this.player,
     this.rule,
     this.letters = const [],
   });
-}
-
-/// The chat's handle on the player it most recently put on screen, so a typed
-/// "repeat" or "slower" (FR-18) acts on it. The player attaches itself when it
-/// is built and lets go when it is disposed.
-class _PlayerController {
-  _AudioExampleCardState? _card;
-
-  /// Whether this player is sounding right now. The header reads it: the bars
-  /// and the filling line are only ever shown while audio is really playing.
-  final ValueNotifier<bool> playing = ValueNotifier(false);
-
-  bool get attached => _card != null;
-
-  /// Carries out [commands] and says what was done, in a sentence for the chat.
-  Future<String> apply(Set<RattilCommand> commands) async {
-    final card = _card;
-    if (card == null) return 'Nothing is playing yet. Ask for a surah or ayat first.';
-    return card._apply(commands);
-  }
 }
 
 /// Suggested starts, grouped by what the reciter wants to do. Each one is a
@@ -110,6 +90,7 @@ const _promptGroups = [
 enum _LibraryStatus { loading, ready, failed }
 
 class _AskAiScreenState extends State<AskAiScreen> {
+  late final RattilService _rattil = widget.service ?? Services.rattil;
   final _controller = TextEditingController();
   final _scrollController = ScrollController();
   final List<_ChatMessage> _messages = [];
@@ -117,9 +98,11 @@ class _AskAiScreenState extends State<AskAiScreen> {
   List<Qari> _qaris = const [];
   List<Surah> _surahs = const [];
   _LibraryStatus _status = _LibraryStatus.loading;
-  late RattilRequestParser _parser;
 
-  bool get _ready => _status != _LibraryStatus.loading;
+  /// Without reciters until they are loaded: questions about a rule or a letter
+  /// need no server.
+  late RattilRequestParser _parser = _parserWith(const []);
+  Future<void> _library = Future.value();
 
   /// The header folds while the conversation is scrolled, and wakes while a
   /// Qari is reciting. Both are plain flags; nothing here invents motion.
@@ -134,8 +117,11 @@ class _AskAiScreenState extends State<AskAiScreen> {
   /// same ayat in their voice.
   RattilRequest? _lastRequest;
 
-  /// The player typed commands go to: the one most recently put on screen.
-  _PlayerController? _activePlayer;
+  /// Every recitation in the conversation; one of them sounds at a time.
+  final List<QariPlayerController> _players = [];
+
+  /// The player typed commands go to: the one last heard, or put on screen.
+  QariPlayerController? _activePlayer;
 
   /// Waiting on Rattil's assistant.
   bool _thinking = false;
@@ -147,8 +133,14 @@ class _AskAiScreenState extends State<AskAiScreen> {
   @override
   void initState() {
     super.initState();
-    _loadLibrary();
+    _surahs = Services.surah.surahs;
+    _library = _loadLibrary();
   }
+
+  // The rules library is bundled with the app, so questions about a rule are
+  // answered offline and from the same text the library shows.
+  RattilRequestParser _parserWith(List<Qari> qaris) =>
+      RattilRequestParser(surahs: Services.surah.surahs, qaris: qaris, rules: tajweedRules);
 
   /// Loads the reciters and surah list. It used to mark the screen "ready"
   /// even when this failed, so a green status sat beside an error; the status
@@ -159,73 +151,90 @@ class _AskAiScreenState extends State<AskAiScreen> {
     setState(() => _status = _LibraryStatus.loading);
     await ApiConfig.ensureReachable(force: true);
     if (!mounted) return;
-    _loadLibrary();
+    _library = _loadLibrary();
   }
 
-  void _loadLibrary() {
+  Future<void> _loadLibrary() async {
     setState(() => _status = _LibraryStatus.loading);
-    Future.wait([Services.rattil.getQaris(), Services.surah.getSurahs()])
-        .then((results) {
-          if (!mounted) return;
-          setState(() {
-            _qaris = results[0] as List<Qari>;
-            _surahs = results[1] as List<Surah>;
-            // The rules library is bundled with the app, so questions about a
-            // rule are answered offline and from the same text the library shows.
-            _parser = RattilRequestParser(surahs: _surahs, qaris: _qaris, rules: tajweedRules);
-            _selectedQari = _qaris.isEmpty
-                ? null
-                : _qaris.reduce((a, b) => b.availableSurahs.length > a.availableSurahs.length ? b : a);
-            _status = _LibraryStatus.ready;
-            _messages.removeWhere((m) => !m.fromUser && m.recitation == null && m.text == _unreachable);
-            // No welcome paragraph: the resting screen already asks the
-            // question, and who has which surahs is on the reciter sheet.
-          });
-        })
-        .catchError((_) {
-          if (!mounted) return;
-          setState(() {
-            _status = _LibraryStatus.failed;
-            if (_messages.isEmpty) _messages.add(const _ChatMessage(fromUser: false, text: _unreachable));
-          });
-        });
+    try {
+      final qaris = await _rattil.getQaris();
+      if (!mounted) return;
+      setState(() {
+        _qaris = qaris;
+        _parser = _parserWith(qaris);
+        _selectedQari =
+            qaris.isEmpty ? null : qaris.reduce((a, b) => b.availableSurahs.length > a.availableSurahs.length ? b : a);
+        _status = _LibraryStatus.ready;
+        _messages.removeWhere((m) => !m.fromUser && m.text == _unreachable);
+        // No welcome paragraph: the resting screen already asks the
+        // question, and who has which surahs is on the reciter sheet.
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _status = _LibraryStatus.failed;
+        if (_messages.isEmpty) _messages.add(const _ChatMessage(fromUser: false, text: _unreachable));
+      });
+    }
   }
 
-  static const _unreachable = 'The reciters could not be reached. Check your connection, then tap Retry above.';
+  static const _unreachable = 'The reciters could not be reached. Check your connection, then tap Retry above. '
+      'Questions about a Tajweed rule or a letter are answered without them.';
+
+  /// What the server takes in one message.
+  static const _longestMessage = 600;
 
   @override
   void dispose() {
     _controller.dispose();
     _scrollController.dispose();
+    for (final player in _players) {
+      player.dispose();
+    }
     super.dispose();
+  }
+
+  void _say(_ChatMessage message) {
+    if (!mounted) return;
+    setState(() => _messages.add(message));
+    _scrollToEnd();
   }
 
   Future<void> _send([String? preset]) async {
     final text = (preset ?? _controller.text).trim();
-    if (text.isEmpty) return;
+    if (text.isEmpty || _thinking) return;
     HapticFeedback.selectionClick();
     _controller.clear();
     setState(() => _messages.add(_ChatMessage(fromUser: true, text: text)));
     _scrollToEnd();
-
-    if (_status != _LibraryStatus.ready || _qaris.isEmpty) {
-      setState(() => _messages.add(const _ChatMessage(fromUser: false, text: 'No reciters are available right now.')));
-      _scrollToEnd();
-      return;
-    }
 
     // The parser decides, and never plays a different reciter from the one
     // asked for -- it says who has the surah instead.
     // FLOW-RATTIL 01 [Frontend]: User ka jumla pehle app ka apna parser parhta hai (koi AI nahi,
     //   foran jawab).
     //   Agla: 02, ask_ai_screen.dart
-    final request = _parser.parse(text);
+    var request = _parser.parse(text);
+    if (_qaris.isEmpty && request.isPlayable && !request.question) {
+      // To be recited, so the reciters are needed: they may be on their way.
+      if (_status == _LibraryStatus.loading) {
+        setState(() => _thinking = true);
+        await _library;
+        if (!mounted) return;
+        setState(() => _thinking = false);
+      }
+      if (_qaris.isEmpty) return _say(const _ChatMessage(fromUser: false, text: _unreachable));
+      request = _parser.parse(text);
+    }
     final reply = _parser.decide(request, preferred: _selectedQari);
     // Only what the rules could not read goes to the assistant: everything
     // they can handle stays instant, free, offline and tested.
     // FLOW-RATTIL 02 [Frontend]: Parser samajh gaya to 03 par. Na samjha to Gemini se poocho (B1).
     //   Agla: 03, ask_ai_screen.dart
     if (reply.unread && !_assistantOff) {
+      if (text.length > _longestMessage) {
+        return _say(const _ChatMessage(
+            fromUser: false, text: 'That is too long for me to read at once. Ask it in fewer than $_longestMessage characters.'));
+      }
       await _askAssistant(text, fallback: reply.message!);
       return;
     }
@@ -246,25 +255,25 @@ class _AskAiScreenState extends State<AskAiScreen> {
     try {
       // FLOW-RATTIL B1 [Frontend]: Mushkil sawal server ko bhejna (Gemini ke liye).
       //   Agla: B2, assistant.py
-      answer = await Services.rattil.ask(text, history: _historyForAssistant());
+      answer = await _rattil.ask(text, history: _historyForAssistant());
     } on AppException catch (e) {
-      if (e.statusCode == 503 && e.message.contains('GEMINI_API_KEY')) _assistantOff = true;
-      // A busy assistant says so; any other failure just gets the parser's
-      // own reply, as if the assistant did not exist.
-      failure = e.statusCode == 429 ? e.message : null;
+      // Without an assistant the parser's own reply is all there is. Any other
+      // failure is said as it is, and not as a message that was not understood.
+      if (e.statusCode == 503 && e.message.contains('GEMINI_API_KEY')) {
+        _assistantOff = true;
+      } else {
+        failure = e.message;
+      }
+    } catch (_) {
+      failure = 'That could not be answered just now. Try again in a moment.';
     }
     if (!mounted) return;
     setState(() => _thinking = false);
 
-    if (answer == null) {
-      setState(() => _messages.add(_ChatMessage(fromUser: false, text: failure ?? fallback)));
-      _scrollToEnd();
-      return;
+    if (answer == null || (answer.reply.isEmpty && answer.actions.isEmpty)) {
+      return _say(_ChatMessage(fromUser: false, text: failure ?? fallback));
     }
-    if (answer.reply.isNotEmpty) {
-      setState(() => _messages.add(_ChatMessage(fromUser: false, text: answer!.reply)));
-      _scrollToEnd();
-    }
+    if (answer.reply.isNotEmpty) _say(_ChatMessage(fromUser: false, text: answer.reply));
     for (final action in answer.actions) {
       switch (action) {
         case PlayAction():
@@ -287,13 +296,11 @@ class _AskAiScreenState extends State<AskAiScreen> {
   }
 
   /// The last few turns, oldest first, for the assistant's context. The
-  /// newest user message is excluded -- it is sent as the message itself --
-  /// and so is the welcome, which is long and says nothing about this chat.
+  /// newest user message is excluded: it is sent as the message itself.
   List<Map<String, String>> _historyForAssistant() {
     final turns = <Map<String, String>>[];
-    final before = _messages.length - 2;
-    for (final m in _messages.skip(1).take(before < 0 ? 0 : before)) {
-      if (m.text.isEmpty) continue;
+    for (final m in _messages.take(_messages.length - 1)) {
+      if (m.text.isEmpty || m.text == _unreachable) continue;
       final text = m.text.length > 1200 ? m.text.substring(0, 1200) : m.text;
       turns.add({'role': m.fromUser ? 'user' : 'model', 'text': text});
     }
@@ -316,71 +323,82 @@ class _AskAiScreenState extends State<AskAiScreen> {
     // A command for the player already on screen (FR-18).
     if (reply.controls) {
       final player = _activePlayer;
-      final String said;
-      if (player == null) {
-        said = 'Nothing is playing yet. Ask for a surah or ayat first.';
-      } else if (!player.attached) {
-        said = 'That recitation has scrolled out of view. Ask for it again to keep going.';
-      } else {
-        said = await player.apply(reply.commands);
-      }
-      if (!mounted) return;
-      setState(() => _messages.add(_ChatMessage(fromUser: false, text: said)));
-      _scrollToEnd();
-      return;
+      return _say(_ChatMessage(
+        fromUser: false,
+        text: player == null
+            ? 'Nothing is playing yet. Ask for a surah or ayat first.'
+            : await carryOut(player, reply.commands, times: reply.times),
+      ));
     }
     // A Tajweed rule, answered from the library, with a way into it.
     if (reply.rule != null) {
-      setState(() => _messages.add(_ChatMessage(fromUser: false, text: reply.message!, rule: reply.rule)));
-      _scrollToEnd();
-      return;
+      return _say(_ChatMessage(fromUser: false, text: reply.message!, rule: reply.rule));
     }
     if (!reply.plays) {
-      setState(() => _messages.add(_ChatMessage(fromUser: false, text: reply.message!, letters: reply.letters)));
-      _scrollToEnd();
-      return;
+      return _say(_ChatMessage(fromUser: false, text: reply.message!, letters: reply.letters));
     }
     if (request.isPlayable) _lastRequest = request;
 
     try {
       // FLOW-RATTIL 03 [Frontend]: Server se Qari ki audio ke links mangna.
       //   Agla: 04, rattil.py
-      final result = await Services.rattil.getRecitation(
+      final result = await _rattil.getRecitation(
         qariId: reply.qari!.qariId,
         surah: reply.surah!.number,
         // FR-19: particular ayat, when asked for.
         ayahStart: reply.ayahStart,
         ayahEnd: reply.ayahEnd,
       );
-      final said = '${reply.label}, recited by ${result.qariName}.';
-      final player = _PlayerController();
-      _watchPlayer(player);
-      setState(
-        () => _messages.add(
-          _ChatMessage(
-            fromUser: false,
-            text: reply.note == null ? said : '${reply.note}\n$said',
-            recitation: result,
-            startWith: reply.commands,
-            player: player,
-          ),
-        ),
-      );
+      if (!mounted) return;
+      if (result.clips.isEmpty) {
+        return _say(_ChatMessage(fromUser: false, text: 'There is no recording of ${reply.label} by ${result.qariName} here yet.'));
+      }
+      final said = '${reply.label}, recited by ${result.qariName}${reply.times == null ? '' : ', ${reply.times} times'}.';
+      _say(_ChatMessage(
+        fromUser: false,
+        text: reply.note == null ? said : '${reply.note}\n$said',
+        player: _newPlayer(result, reply),
+      ));
     } on AppException catch (e) {
-      setState(() => _messages.add(_ChatMessage(fromUser: false, text: e.message)));
+      _say(_ChatMessage(fromUser: false, text: e.message));
+    } catch (_) {
+      _say(const _ChatMessage(fromUser: false, text: 'That recitation could not be loaded. Try again in a moment.'));
     }
-    _scrollToEnd();
+  }
+
+  /// A player for [recitation], set as the request asked: slower, looping.
+  QariPlayerController _newPlayer(RecitationResult recitation, RattilReply reply) {
+    final player = (widget.newPlayer ?? QariPlayerController.new)()
+      ..open(recitation)
+      ..setAfterClip(AfterClip.stop);
+    if (reply.commands.contains(RattilCommand.slower)) player.setSpeed(QariSpeed.slow);
+    if (reply.times case final times?) {
+      player.repeatFor(times, whole: true);
+    } else if (reply.commands.contains(RattilCommand.loop)) {
+      player.setAfterClip(AfterClip.repeatOne);
+    } else if (reply.commands.contains(RattilCommand.playOn)) {
+      player.setAfterClip(AfterClip.continueOn);
+    }
+    _players.add(player);
+    _activePlayer = player;
+    player.addListener(_onPlayers);
+    return player;
+  }
+
+  /// The header is only awake while a player is really sounding, and typed
+  /// commands go to that one.
+  void _onPlayers() {
+    final sounding = _players.where((p) => p.playing).firstOrNull;
+    if (sounding != null) _activePlayer = sounding;
+    if ((sounding != null) != _reciting && mounted) setState(() => _reciting = sounding != null);
   }
 
   void _scrollToEnd() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scrollController.hasClients) {
-        _scrollController.animateTo(
-          _scrollController.position.maxScrollExtent,
-          duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 350),
-          curve: Curves.easeOutCubic,
-        );
-      }
+      if (!mounted || !_scrollController.hasClients) return;
+      final end = _scrollController.position.maxScrollExtent;
+      if (MediaQuery.disableAnimationsOf(context)) return _scrollController.jumpTo(end);
+      _scrollController.animateTo(end, duration: const Duration(milliseconds: 350), curve: Curves.easeOutCubic);
     });
   }
 
@@ -388,7 +406,7 @@ class _AskAiScreenState extends State<AskAiScreen> {
   Widget build(BuildContext context) {
     final top = MediaQuery.paddingOf(context).top;
     final conversationStarted = _messages.any((m) => m.fromUser);
-    final restingWithPrompts = _ready && !conversationStarted && _status == _LibraryStatus.ready;
+    final restingWithPrompts = !conversationStarted && _status == _LibraryStatus.ready;
     // Plain Column, not a CustomScrollView with a pinned SliverAppBar: that
     // arrangement rendered nothing at all on a real phone (the Scaffold
     // painted, the scrolling area stayed empty) while behaving on the web.
@@ -438,29 +456,16 @@ class _AskAiScreenState extends State<AskAiScreen> {
           ),
           if (conversationStarted && _status == _LibraryStatus.ready) _PromptStrip(onPick: _send),
           // On the first page the Qari card already says who recites.
-          if (_ready && _qaris.isNotEmpty && !restingWithPrompts)
+          if (_qaris.isNotEmpty && !restingWithPrompts)
             _ReciterRow(
               qari: _selectedQari,
               totalSurahs: _surahs.length,
               onTap: _openReciterSheet,
             ),
-          _Composer(controller: _controller, onSend: _send, enabled: _ready),
+          _Composer(controller: _controller, onSend: _send),
         ],
       ),
     );
-  }
-
-  /// Follows the player now on screen, so the header only wakes while that
-  /// player is really sounding.
-  void _watchPlayer(_PlayerController player) {
-    _activePlayer?.playing.removeListener(_onPlayingChanged);
-    _activePlayer = player;
-    player.playing.addListener(_onPlayingChanged);
-  }
-
-  void _onPlayingChanged() {
-    final value = _activePlayer?.playing.value ?? false;
-    if (value != _reciting && mounted) setState(() => _reciting = value);
   }
 
   /// Folds the header once the reader has scrolled past the first lines.
@@ -509,98 +514,97 @@ class _RattilHeader extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final reduce = MediaQuery.disableAnimationsOf(context);
     final duration = reduce ? Duration.zero : const Duration(milliseconds: 300);
+    final line = collapsed
+        ? const SizedBox(width: double.infinity)
+        : Padding(
+            padding: const EdgeInsets.only(top: 5),
+            child: Text(
+              'Listen to a Qari, or ask about Tajweed.',
+              style: textTheme.bodySmall?.copyWith(color: AppColors.textOnPhotoSecondary),
+            ),
+          );
     // The Mushaf is laid into the deep green at low opacity: it gives the
     // header its material without becoming the thing you look at first.
-    return AnimatedContainer(
-      duration: duration,
-      curve: Curves.easeOutCubic,
-      height: topPadding + (collapsed ? 62 : 134),
-      decoration: BoxDecoration(color: AppColors.brandDeep),
-      child: ClipRect(
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Opacity(
-              opacity: 0.30,
-              child: AppPhoto(AppPhotos.quranGreenCloth, alignment: const Alignment(0, 0.25)),
-            ),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    AppColors.brandDeep.withValues(alpha: 0.72),
-                    AppColors.brandDeep.withValues(alpha: 0.94),
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemBars.photo,
+      child: AnimatedContainer(
+        duration: duration,
+        curve: Curves.easeOutCubic,
+        height: topPadding + (collapsed ? 62 : 134),
+        decoration: BoxDecoration(color: AppColors.brandDeep),
+        child: ClipRect(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Opacity(
+                opacity: 0.30,
+                child: AppPhoto(AppPhotos.quranGreenCloth, alignment: const Alignment(0, 0.25)),
+              ),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      AppColors.brandDeep.withValues(alpha: 0.72),
+                      AppColors.brandDeep.withValues(alpha: 0.94),
+                    ],
+                  ),
+                ),
+              ),
+              Positioned(
+                right: 14,
+                bottom: 0,
+                child: ExcludeSemantics(
+                  child: Text(
+                    'رَتِّل',
+                    textDirection: TextDirection.rtl,
+                    style: AppTypography.quran(fontSize: 58, color: AppColors.gold, height: 1.6)
+                        .copyWith(color: AppColors.gold.withValues(alpha: 0.17)),
+                  ),
+                ),
+              ),
+              Positioned(
+                right: AppSpacing.screenPadding,
+                top: topPadding + 10,
+                child: _StatusChip(status: status, onRetry: onRetry, reciting: reciting),
+              ),
+              Positioned(
+                left: AppSpacing.screenPadding + 2,
+                right: AppSpacing.screenPadding,
+                bottom: 14,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Semantics(
+                          header: true,
+                          child: AnimatedDefaultTextStyle(
+                            duration: duration,
+                            curve: Curves.easeOutCubic,
+                            style: AppTypography.displayText(
+                              fontSize: collapsed ? 20 : 27,
+                              color: AppColors.textOnPhoto,
+                              height: 1.15,
+                            ),
+                            child: const Text('Rattil'),
+                          ),
+                        ),
+                        if (reciting) ...[
+                          const SizedBox(width: 12),
+                          const _RecitingBars(),
+                        ],
+                      ],
+                    ),
+                    SmoothSize(duration: duration, alignment: Alignment.topLeft, child: line),
                   ],
                 ),
               ),
-            ),
-            Positioned(
-              right: -14,
-              bottom: -20,
-              child: ExcludeSemantics(
-                child: Text(
-                  'رَتِّل',
-                  textDirection: TextDirection.rtl,
-                  style: AppTypography.quran(fontSize: 78, color: AppColors.gold, height: 1.0)
-                      .copyWith(color: AppColors.gold.withValues(alpha: 0.17)),
-                ),
-              ),
-            ),
-            Positioned(
-              right: AppSpacing.screenPadding,
-              top: topPadding + 10,
-              child: _StatusChip(status: status, onRetry: onRetry, reciting: reciting),
-            ),
-            Positioned(
-              left: AppSpacing.screenPadding + 2,
-              right: AppSpacing.screenPadding,
-              bottom: 14,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    children: [
-                      Semantics(
-                        header: true,
-                        child: AnimatedDefaultTextStyle(
-                          duration: duration,
-                          curve: Curves.easeOutCubic,
-                          style: AppTypography.displayText(
-                            fontSize: collapsed ? 20 : 27,
-                            color: AppColors.textOnPhoto,
-                            height: 1.15,
-                          ),
-                          child: const Text('Rattil'),
-                        ),
-                      ),
-                      if (reciting) ...[
-                        const SizedBox(width: 12),
-                        const _RecitingBars(),
-                      ],
-                    ],
-                  ),
-                  AnimatedSize(
-                    duration: duration,
-                    curve: Curves.easeOutCubic,
-                    alignment: Alignment.topLeft,
-                    child: collapsed
-                        ? const SizedBox(width: double.infinity)
-                        : Padding(
-                            padding: const EdgeInsets.only(top: 5),
-                            child: Text(
-                              'Listen to a Qari, or ask about Tajweed.',
-                              style: textTheme.bodySmall?.copyWith(color: AppColors.textOnPhotoSecondary),
-                            ),
-                          ),
-                  ),
-                ],
-              ),
-            ),
-            Positioned(left: 0, right: 0, bottom: 0, child: _HeaderRule(reciting: reciting)),
-          ],
+              Positioned(left: 0, right: 0, bottom: 0, child: _HeaderRule(reciting: reciting)),
+            ],
+          ),
         ),
       ),
     );
@@ -840,14 +844,10 @@ class _Message extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 6),
-            Text(message.text, style: textTheme.bodyLarge?.copyWith(height: 1.55)),
-            if (message.recitation != null) ...[
+            Text(inWrittenOrder(message.text), style: textTheme.bodyLarge?.copyWith(height: 1.55)),
+            if (message.player case final player?) ...[
               const SizedBox(height: 14),
-              _AudioExampleCard(
-                recitation: message.recitation!,
-                startWith: message.startWith,
-                controller: message.player,
-              ),
+              RecitationCard(player: player),
             ],
             if (message.letters.isNotEmpty) ...[
               const SizedBox(height: 14),
@@ -909,40 +909,19 @@ class _LetterAnswer extends StatelessWidget {
 
 // ── The listening card ───────────────────────────────────────────────────────
 
-class _AudioExampleCard extends StatefulWidget {
-  final RecitationResult recitation;
-
-  /// Settings the request asked for up front: slower, looping, playing on.
-  final Set<RattilCommand> startWith;
-
-  /// How typed commands reach this player.
-  final _PlayerController? controller;
-
-  const _AudioExampleCard({required this.recitation, this.startWith = const {}, this.controller});
+/// One recitation in the conversation. What it plays is [player]'s, so it goes
+/// on when the card is scrolled away and is found again as it was.
+class RecitationCard extends StatefulWidget {
+  final QariPlayerController player;
+  const RecitationCard({super.key, required this.player});
 
   @override
-  State<_AudioExampleCard> createState() => _AudioExampleCardState();
+  State<RecitationCard> createState() => _RecitationCardState();
 }
 
-class _AudioExampleCardState extends State<_AudioExampleCard> {
-  final _player = AudioPlayer();
-  bool _playing = false;
-
-  /// One place to change the flag, so the header hears about it too.
-  void _reportPlaying(bool value) {
-    if (mounted) setState(() => _playing = value);
-    widget.controller?.playing.value = value;
-  }
-  QariSpeed _speed = QariSpeed.normal;
-  int _clipIndex = 0;
-  AfterClip _afterClip = AfterClip.stop;
-  Duration _position = Duration.zero;
-  Duration _duration = Duration.zero;
-
-  /// Set while we stop the player ourselves. Some platform implementations
-  /// deliver a completion event for a stop we asked for, which would look
-  /// exactly like a clip ending and start the next one behind the user's back.
-  bool _stoppingOurselves = false;
+class _RecitationCardState extends State<RecitationCard> {
+  QariPlayerController get _player => widget.player;
+  RecitationResult get _recitation => _player.recitation!;
 
   /// The text of each ayah in this surah, from the bundled Quran asset --
   /// so it shows offline, and instantly, while the audio is still loading.
@@ -952,86 +931,12 @@ class _AudioExampleCardState extends State<_AudioExampleCard> {
   @override
   void initState() {
     super.initState();
-    _player.onPlayerComplete.listen((_) => _onClipEnded());
-    _player.onPositionChanged.listen((p) {
-      if (mounted) setState(() => _position = p);
-    });
-    _player.onDurationChanged.listen((d) {
-      if (mounted) setState(() => _duration = d);
-    });
     _loadText();
-    widget.controller?._card = this;
-    // "Ayat al-Kursi slowly, on loop": the player starts set up that way.
-    final start = widget.startWith;
-    if (start.contains(RattilCommand.slower)) _speed = QariSpeed.slow;
-    if (start.contains(RattilCommand.loop)) {
-      _afterClip = AfterClip.repeatOne;
-    } else if (start.contains(RattilCommand.playOn)) {
-      _afterClip = AfterClip.continueOn;
-    }
   }
-
-  /// Carries out typed commands (FR-18) and says, in a sentence, what changed.
-  ///
-  /// Order matters when several arrive together ("slower and repeat"): speed
-  /// and mode are set first, so the replay or next ayah that follows is heard
-  /// with them. A pause overrides everything else in the same message.
-  Future<String> _apply(Set<RattilCommand> commands) async {
-    if (!mounted) return 'Nothing is playing yet. Ask for a surah or ayat first.';
-    final said = <String>[];
-
-    if (commands.contains(RattilCommand.pause)) {
-      await _player.pause();
-      _reportPlaying(false);
-      return 'Paused.';
-    }
-
-    if (commands.contains(RattilCommand.slower) && _speed != QariSpeed.slow) {
-      await _setSpeed(QariSpeed.slow);
-      said.add('Slowed down.');
-    } else if (commands.contains(RattilCommand.slower)) {
-      said.add('Already at the slower speed.');
-    } else if (commands.contains(RattilCommand.normalSpeed) && _speed != QariSpeed.normal) {
-      await _setSpeed(QariSpeed.normal);
-      said.add('Back to normal speed.');
-    }
-
-    if (commands.contains(RattilCommand.loop)) {
-      setState(() => _afterClip = AfterClip.repeatOne);
-      said.add('Repeating this ayah.');
-    } else if (commands.contains(RattilCommand.playOn)) {
-      setState(() => _afterClip = AfterClip.continueOn);
-      said.add('Continuing through the passage.');
-    }
-
-    final clips = widget.recitation.clips;
-    if (commands.contains(RattilCommand.next)) {
-      if (_clipIndex >= clips.length - 1) return [...said, 'That was the last ayah here.'].join(' ');
-      setState(() => _clipIndex += 1);
-      await _play();
-      said.add('Ayah ${clips[_clipIndex].ayah}.');
-    } else if (commands.contains(RattilCommand.previous)) {
-      if (_clipIndex == 0) return [...said, 'That is the first ayah here.'].join(' ');
-      setState(() => _clipIndex -= 1);
-      await _play();
-      said.add('Ayah ${clips[_clipIndex].ayah}.');
-    } else if (commands.contains(RattilCommand.replay)) {
-      await _play();
-      said.add('Playing it again.');
-    } else if (commands.contains(RattilCommand.resume) ||
-        (said.isNotEmpty && !_playing && commands.intersection(_startsPlayback).isNotEmpty)) {
-      await _play();
-      said.add('Playing.');
-    }
-    return said.isEmpty ? 'Okay.' : said.join(' ');
-  }
-
-  /// Asking for a loop or to play on, with nothing playing, means "play it".
-  static const _startsPlayback = {RattilCommand.loop, RattilCommand.playOn};
 
   Future<void> _loadText() async {
     final repo = QuranTextRepository.instance;
-    final ayahs = await repo.ayahsForSurah(widget.recitation.surah);
+    final ayahs = await repo.ayahsForSurah(_recitation.surah);
     final basmala = await repo.basmala();
     if (!mounted) return;
     setState(() {
@@ -1040,86 +945,27 @@ class _AudioExampleCardState extends State<_AudioExampleCard> {
     });
   }
 
-  Future<void> _onClipEnded() async {
-    if (!mounted || _stoppingOurselves) return;
-
-    switch (_afterClip) {
-      case AfterClip.repeatOne:
-        await _play();
-      case AfterClip.continueOn:
-        // Runs on to the end of the passage and stops there rather than
-        // looping back to the first ayah.
-        if (_clipIndex < widget.recitation.clips.length - 1) {
-          setState(() => _clipIndex += 1);
-          await _play();
-        } else {
-          _reportPlaying(false);
-        }
-      case AfterClip.stop:
-        _reportPlaying(false);
-    }
-  }
-
-  @override
-  void dispose() {
-    if (widget.controller?._card == this) widget.controller!._card = null;
-    _player.dispose();
-    super.dispose();
-  }
-
-  Future<void> _play() async {
-    final clip = widget.recitation.clips[_clipIndex];
-    _stoppingOurselves = true;
-    await _player.stop();
-    _stoppingOurselves = false;
-    await _player.setPlaybackRate(_speed.rate);
-    // FLOW-RATTIL 05 [Frontend]: Player Qari ki tilawat chalata hai.
-    await _player.play(UrlSource(clip.url));
-    _reportPlaying(true);
-  }
-
-  Future<void> _toggle() async {
-    if (_playing) {
-      await _player.pause();
-      _reportPlaying(false);
-      return;
-    }
-    await _play();
-  }
-
-  Future<void> _setSpeed(QariSpeed speed) async {
-    setState(() => _speed = speed);
-    if (_playing) await _player.setPlaybackRate(speed.rate);
-  }
-
   /// "Ayah 3 of 7" for a whole surah, where the ayah number and the position
   /// in the list are the same thing. For a range they are not -- 285-286
   /// would read "Ayah 285 of 2" -- so the position is given separately.
-  String _ayahLabel(int ayah, bool hasMultiple) {
-    final clips = widget.recitation.clips;
-    if (!hasMultiple) return 'Ayah $ayah';
+  String _ayahLabel(int ayah) {
+    final clips = _recitation.clips;
+    if (clips.length == 1) return 'Ayah $ayah';
     if (clips.first.ayah == 1) return 'Ayah $ayah of ${clips.length}';
-    return 'Ayah $ayah · ${_clipIndex + 1} of ${clips.length}';
-  }
-
-  Future<void> _skip(int delta) async {
-    final next = _clipIndex + delta;
-    if (next < 0 || next >= widget.recitation.clips.length) return;
-    setState(() => _clipIndex = next);
-    if (_playing) await _play();
+    return 'Ayah $ayah · ${_player.index + 1} of ${clips.length}';
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(listenable: _player, builder: (context, _) => _card(context));
+
+  Widget _card(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final clip = widget.recitation.clips[_clipIndex];
-    final hasMultiple = widget.recitation.clips.length > 1;
-    final ayah = _ayahs[clip.ayah];
+    final player = _player;
+    final number = player.currentAyah!;
+    final last = _recitation.clips.length - 1;
+    final ayah = _ayahs[number];
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final progress = _duration.inMilliseconds <= 0
-        ? 0.0
-        : (_position.inMilliseconds / _duration.inMilliseconds).clamp(0.0, 1.0);
-    final qariName = widget.recitation.qariName;
+    final times = player.timesLeft;
 
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
@@ -1149,9 +995,9 @@ class _AudioExampleCardState extends State<_AudioExampleCard> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(qariName, maxLines: 1, overflow: TextOverflow.ellipsis, style: textTheme.titleSmall),
+                    Text(_recitation.qariName, maxLines: 1, overflow: TextOverflow.ellipsis, style: textTheme.titleSmall),
                     Text(
-                      '${widget.recitation.surahNameEnglish} · ${_ayahLabel(clip.ayah, hasMultiple)}',
+                      '${_recitation.surahNameEnglish} · ${_ayahLabel(number)}',
                       style: textTheme.bodySmall,
                     ),
                   ],
@@ -1166,8 +1012,8 @@ class _AudioExampleCardState extends State<_AudioExampleCard> {
             AnimatedSwitcher(
               duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 220),
               child: RattilAyahText(
-                key: ValueKey('${widget.recitation.surah}:${clip.ayah}'),
-                arabic: QuranTextRepository.asRecited(widget.recitation.surah, ayah, _basmala),
+                key: ValueKey('${_recitation.surah}:$number'),
+                arabic: QuranTextRepository.asRecited(_recitation.surah, ayah, _basmala),
                 translation: ayah.translation,
               ),
             ),
@@ -1176,39 +1022,53 @@ class _AudioExampleCardState extends State<_AudioExampleCard> {
           // Real playback position through this ayah's recording.
           ClipRRect(
             borderRadius: BorderRadius.circular(2),
-            child: LinearProgressIndicator(value: progress, minHeight: 3),
+            child: LinearProgressIndicator(value: player.clipProgress, minHeight: 3),
           ),
           const SizedBox(height: 6),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              IconButton(tooltip: 'Play again', icon: const Icon(Icons.replay_rounded), onPressed: _play),
+              IconButton(tooltip: 'Play again', icon: const Icon(Icons.replay_rounded), onPressed: player.replay),
               IconButton(
                 tooltip: 'Previous ayah',
                 icon: const Icon(Icons.skip_previous_rounded),
-                onPressed: hasMultiple && _clipIndex > 0 ? () => _skip(-1) : null,
+                onPressed: player.index > 0 ? player.previous : null,
               ),
               const SizedBox(width: 6),
+              // FLOW-RATTIL 05 [Frontend]: Player Qari ki tilawat chalata hai.
               IconButton.filled(
-                tooltip: _playing ? 'Pause' : 'Play',
-                onPressed: _toggle,
+                tooltip: player.loading ? 'Loading' : (player.playing ? 'Pause' : 'Play'),
+                onPressed: player.toggle,
                 iconSize: 30,
                 style: IconButton.styleFrom(
                   backgroundColor: AppColors.primary,
                   foregroundColor: AppColors.textOnPrimary,
                   fixedSize: const Size(56, 56),
                 ),
-                icon: Icon(_playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
+                icon: player.loading
+                    ? SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(strokeWidth: 2.4, color: AppColors.textOnPrimary),
+                      )
+                    : Icon(player.playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
               ),
               const SizedBox(width: 6),
               IconButton(
                 tooltip: 'Next ayah',
                 icon: const Icon(Icons.skip_next_rounded),
-                onPressed: hasMultiple && _clipIndex < widget.recitation.clips.length - 1 ? () => _skip(1) : null,
+                onPressed: player.index < last ? player.next : null,
               ),
               const SizedBox(width: 48),
             ],
           ),
+          if (player.error case final error?) ...[
+            const SizedBox(height: 4),
+            Semantics(
+              liveRegion: true,
+              child: Text(error, style: textTheme.bodySmall?.copyWith(color: AppColors.error)),
+            ),
+          ],
           const SizedBox(height: 6),
           Wrap(
             spacing: 6,
@@ -1219,10 +1079,14 @@ class _AudioExampleCardState extends State<_AudioExampleCard> {
                 (AfterClip.continueOn, 'Continue'),
                 (AfterClip.repeatOne, 'Repeat ayah'),
               ])
-                _Toggle(label: label, selected: _afterClip == mode, onTap: () => setState(() => _afterClip = mode)),
+                _Toggle(
+                  label: times != null && player.afterClip == mode ? '$label · $times left' : label,
+                  selected: player.afterClip == mode,
+                  onTap: () => player.setAfterClip(mode),
+                ),
               const SizedBox(width: 4),
               for (final s in QariSpeed.values)
-                _Toggle(label: s.label, selected: _speed == s, onTap: () => _setSpeed(s)),
+                _Toggle(label: s.label, selected: player.speed == s, onTap: () => player.setSpeed(s)),
             ],
           ),
         ],
@@ -1499,17 +1363,20 @@ class _ReciterRow extends StatelessWidget {
             decoration: BoxDecoration(border: Border(top: BorderSide(color: AppColors.divider))),
             child: Row(
               children: [
-                Container(
-                  width: 26,
-                  height: 26,
-                  decoration: BoxDecoration(color: AppColors.goldWash, shape: BoxShape.circle),
-                  alignment: Alignment.center,
-                  child: Text(
-                    q == null ? '؟' : q.nameArabic.characters.first,
-                    textDirection: TextDirection.rtl,
-                    style: AppTypography.arabicWord(fontSize: 13, color: AppColors.goldInk),
+                if (q != null)
+                  QariPortrait(qari: q, size: 32)
+                else
+                  Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(color: AppColors.goldWash, shape: BoxShape.circle),
+                    alignment: Alignment.center,
+                    child: Text(
+                      '؟',
+                      textDirection: TextDirection.rtl,
+                      style: AppTypography.arabicWord(fontSize: 13, color: AppColors.goldInk),
+                    ),
                   ),
-                ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text.rich(
@@ -1705,8 +1572,7 @@ class _PromptChip extends StatelessWidget {
 class _Composer extends StatelessWidget {
   final TextEditingController controller;
   final VoidCallback onSend;
-  final bool enabled;
-  const _Composer({required this.controller, required this.onSend, required this.enabled});
+  const _Composer({required this.controller, required this.onSend});
 
   @override
   Widget build(BuildContext context) {
@@ -1729,7 +1595,6 @@ class _Composer extends StatelessWidget {
               Expanded(
                 child: TextField(
                   controller: controller,
-                  enabled: enabled,
                   onSubmitted: (_) => onSend(),
                   textInputAction: TextInputAction.send,
                   minLines: 1,
@@ -1748,7 +1613,7 @@ class _Composer extends StatelessWidget {
               ),
               IconButton.filled(
                 tooltip: 'Send',
-                onPressed: enabled ? onSend : null,
+                onPressed: onSend,
                 style: IconButton.styleFrom(
                   backgroundColor: AppColors.primary,
                   foregroundColor: AppColors.textOnPrimary,

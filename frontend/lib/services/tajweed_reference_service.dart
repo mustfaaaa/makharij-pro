@@ -14,10 +14,8 @@ abstract class TajweedReferenceService {
   /// the ayah and counting the Basmala the reading page prepends. The backend
   /// converts to the table's own indexing.
   ///
-  /// Returns null when there is nothing to show — a Basmala word, or a server
-  /// without the reference table installed. Null rather than throwing because
-  /// every caller is decorative: a missing lookup should quietly show less,
-  /// never interrupt what the user was doing.
+  /// Returns null when there is nothing to show, a Basmala word. Throws when
+  /// the server could not be asked: that is not an answer, and is not kept.
   Future<TajweedWordInfo?> word({
     required int surah,
     required int ayah,
@@ -33,7 +31,7 @@ abstract class TajweedReferenceService {
 
   /// Every word of an ayah keyed by the app's own display index (0-based,
   /// Basmala counted), for the reading page's transliteration line and rule
-  /// highlighting. Empty when there is no reference to show.
+  /// highlighting. Throws when the server could not be asked.
   Future<Map<int, TajweedWordInfo>> ayahByDisplayIndex({required int surah, required int ayah});
 }
 
@@ -65,11 +63,9 @@ class ApiTajweedReferenceService implements TajweedReferenceService {
       final info = TajweedWordInfo.fromJson(json);
       _cache[key] = info;
       return info;
-    } on AppException {
-      // 404 for a Basmala word, 503 on a server without the table. Both mean
-      // "nothing to show here", which is not a failure worth surfacing.
-      _cache[key] = null;
-      return null;
+    } on AppException catch (e) {
+      if (e.statusCode != 404) rethrow;
+      return _cache[key] = null;
     }
   }
 
@@ -96,18 +92,13 @@ class ApiTajweedReferenceService implements TajweedReferenceService {
     final key = '$surah:$ayah';
     final cached = _ayahCache[key];
     if (cached != null) return cached;
-    try {
-      final json = await _client.get('/api/v1/tajweed/ayah/$surah/$ayah', authRequired: false);
-      // The table indexes words from 1 and leaves out the Basmala the app
-      // prepends to ayah 1; the response says how many words that prefix is.
-      final prefix = json['basmala_prefix_len'] as int? ?? 0;
-      final words = ((json['words'] as List?) ?? const []).cast<Map<String, dynamic>>().map(TajweedWordInfo.fromJson);
-      final map = {for (final w in words) w.wordIndex - 1 + prefix: w};
-      _ayahCache[key] = map;
-      return map;
-    } on AppException {
-      return const {};
-    }
+    final json = await _client.get('/api/v1/tajweed/ayah/$surah/$ayah', authRequired: false);
+    // The table leaves out the Basmala the app prepends to ayah 1 and the pause
+    // signs between the words, so the response says where each word stands.
+    return _ayahCache[key] = {
+      for (final w in ((json['words'] as List?) ?? const []).cast<Map<String, dynamic>>())
+        if (w['display_index'] case final int shown) shown: TajweedWordInfo.fromJson(w),
+    };
   }
 
   @override

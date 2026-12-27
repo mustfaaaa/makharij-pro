@@ -6,12 +6,16 @@ import '../../models/tajweed_error.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_typography.dart';
 import '../../theme/tajweed_rule_style.dart';
+import 'mushaf_text.dart';
 
 /// How the app talks about a flagged word: a patient teacher, not a red
 /// "WRONG". The headline names what to look at; the body is the backend's own
 /// explanation whenever it sent one, and these fallbacks only fill a gap.
 abstract class TajweedCopy {
-  static String headline(TajweedErrorType? rule) {
+  /// [explanation] is the server's own: a ghunnah that is flagged for being
+  /// made where none belongs must not be headed "may need more hold".
+  static String headline(TajweedErrorType? rule, [String? explanation]) {
+    if (rule == TajweedErrorType.ghunnah && (explanation ?? '').contains('(izhar)')) return 'No ghunnah here';
     switch (rule) {
       case TajweedErrorType.madd:
         return 'Review this Madd';
@@ -82,30 +86,56 @@ class RuleShapeSwatch extends StatelessWidget {
 /// separate mark beneath it. A text underline sits wherever the Quran font's
 /// deep descent puts it -- often through whatever comes next -- so standalone
 /// words draw the mark themselves, exactly the word's width.
+///
+/// With [drawAfter] the mark is drawn under the word that long after the word
+/// itself is there, from the right, as a teacher's pen would.
 class MarkedWord extends StatelessWidget {
   final String word;
   final TajweedErrorType? rule;
   final Color color;
   final double fontSize;
-  const MarkedWord({super.key, required this.word, required this.rule, required this.color, this.fontSize = 26});
+  final Duration? drawAfter;
+  const MarkedWord({
+    super.key,
+    required this.word,
+    required this.rule,
+    required this.color,
+    this.fontSize = 26,
+    this.drawAfter,
+  });
+
+  /// How long the pen takes.
+  static const _pen = 380;
 
   @override
   Widget build(BuildContext context) {
-    final mark = rule;
+    // A word that was never said is struck through: that is its mark.
+    final struck = rule == TajweedErrorType.skipped;
+    final mark = struck ? null : rule;
+    final wait = MediaQuery.disableAnimationsOf(context) ? null : drawAfter?.inMilliseconds;
     return IntrinsicWidth(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            word,
+            mushaf(word),
             textDirection: TextDirection.rtl,
             textAlign: TextAlign.center,
-            style: AppTypography.quran(fontSize: fontSize, color: color, height: 1.7),
+            style: AppTypography.quran(fontSize: fontSize, color: color, height: 1.7)
+                .copyWith(decoration: struck ? TextDecoration.lineThrough : null, decorationColor: color),
           ),
           if (mark != null)
             ExcludeSemantics(
-              child: CustomPaint(size: const Size.fromHeight(10), painter: _SwatchPainter(mark, color)),
+              child: wait == null
+                  ? CustomPaint(size: const Size.fromHeight(10), painter: _SwatchPainter(mark, color))
+                  : TweenAnimationBuilder<double>(
+                      tween: Tween(begin: 0, end: 1),
+                      duration: Duration(milliseconds: wait + _pen),
+                      curve: Interval(wait / (wait + _pen), 1, curve: Curves.easeOutCubic),
+                      builder: (context, drawn, _) =>
+                          CustomPaint(size: const Size.fromHeight(10), painter: _SwatchPainter(mark, color, drawn)),
+                    ),
             ),
         ],
       ),
@@ -116,10 +146,15 @@ class MarkedWord extends StatelessWidget {
 class _SwatchPainter extends CustomPainter {
   final TajweedErrorType rule;
   final Color color;
-  _SwatchPainter(this.rule, this.color);
+
+  /// How much of it is drawn, from the right.
+  final double drawn;
+  _SwatchPainter(this.rule, this.color, [this.drawn = 1]);
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (drawn <= 0) return;
+    if (drawn < 1) canvas.clipRect(Rect.fromLTRB(size.width * (1 - drawn), -4, size.width + 4, size.height + 4));
     final p = Paint()
       ..color = color
       ..strokeWidth = 2
@@ -155,7 +190,7 @@ class _SwatchPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_SwatchPainter old) => old.rule != rule || old.color != color;
+  bool shouldRepaint(_SwatchPainter old) => old.rule != rule || old.color != color || old.drawn != drawn;
 }
 
 /// A rule named in a pill: its shape, its name and optionally a count.

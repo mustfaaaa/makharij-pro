@@ -39,7 +39,7 @@ class RecentSessionCard extends StatelessWidget {
               ],
             ),
           ),
-          ScoreBadge(score: session.accuracyScore),
+          if (session.hasScore) ScoreBadge(score: session.accuracyScore),
         ],
       ),
     );
