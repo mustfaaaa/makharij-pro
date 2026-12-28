@@ -24,6 +24,20 @@
 	<string>????</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<!-- Sign in with Google: this app's own id, and the address Google comes back to. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.639830542253-811fs4qpn41kpc83gole7i0ve2doohqe</string>
+			</array>
+		</dict>
+	</array>
+	<key>GIDClientID</key>
+	<string>639830542253-811fs4qpn41kpc83gole7i0ve2doohqe.apps.googleusercontent.com</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>LSRequiresIPhoneOS</key>
