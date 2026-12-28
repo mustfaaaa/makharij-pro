@@ -110,7 +110,7 @@ class ClipPlayer {
   AudioPlayer? _player;
 
   /// Tests bring their own [player].
-  ClipPlayer({AudioPlayer? player}) : _player = player;
+  ClipPlayer({this._player});
 
   Completer<void>? _ended;
 
