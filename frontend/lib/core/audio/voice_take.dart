@@ -90,9 +90,28 @@ class VoiceTake {
   }
 }
 
+/// The type of an audio clip, read from its first bytes: a Quran word comes
+/// from the server as WAV, a Qaida recording as MP3 or M4A. Players that pick a
+/// decoder from the declared type (the web, iOS) fail on a wrong one.
+String audioMimeType(List<int> bytes) {
+  bool at(int offset, String tag) =>
+      bytes.length >= offset + tag.length &&
+      List.generate(tag.length, (i) => bytes[offset + i]).every((b) => b < 128) &&
+      String.fromCharCodes(bytes.sublist(offset, offset + tag.length)) == tag;
+  if (at(0, 'RIFF') && at(8, 'WAVE')) return 'audio/wav';
+  if (at(4, 'ftyp')) return 'audio/mp4';
+  if (at(0, 'OggS')) return 'audio/ogg';
+  if (at(0, 'fLaC')) return 'audio/flac';
+  return 'audio/mpeg';
+}
+
 /// Plays a clip that is already in memory.
 class ClipPlayer {
   AudioPlayer? _player;
+
+  /// Tests bring their own [player].
+  ClipPlayer({AudioPlayer? player}) : _player = player;
+
   Completer<void>? _ended;
 
   final Stopwatch _since = Stopwatch();
@@ -126,7 +145,7 @@ class ClipPlayer {
     try {
       await player.setPlaybackRate(rate);
       if (ended.isCompleted) return;                 // stopped before it began
-      await player.play(BytesSource(clip));
+      await player.play(BytesSource(clip, mimeType: audioMimeType(clip)));
       if (ended.isCompleted && _ended == null) await player.stop();
       await ended.future;
     } finally {

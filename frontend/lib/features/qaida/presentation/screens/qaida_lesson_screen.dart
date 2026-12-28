@@ -33,22 +33,6 @@ import '../widgets/qaida_result.dart';
 /// breath either side. The server refuses anything past twenty-two seconds.
 const _maxTake = Duration(seconds: 20);
 
-/// The type of an audio clip, read from its first bytes: a Quran word comes
-/// from the server as WAV, a Qaida recording as MP3 or M4A. Players that pick a
-/// decoder from the declared type (the web, iOS) fail on a wrong one.
-@visibleForTesting
-String audioMimeType(List<int> bytes) {
-  bool at(int offset, String tag) =>
-      bytes.length >= offset + tag.length &&
-      List.generate(tag.length, (i) => bytes[offset + i]).every((b) => b < 128) &&
-      String.fromCharCodes(bytes.sublist(offset, offset + tag.length)) == tag;
-  if (at(0, 'RIFF') && at(8, 'WAVE')) return 'audio/wav';
-  if (at(4, 'ftyp')) return 'audio/mp4';
-  if (at(0, 'OggS')) return 'audio/ogg';
-  if (at(0, 'fLaC')) return 'audio/flac';
-  return 'audio/mpeg';
-}
-
 enum _Mode { listen, visual, say }
 
 /// How a lesson is laid out: an item at a time, or the whole page (the takhti)

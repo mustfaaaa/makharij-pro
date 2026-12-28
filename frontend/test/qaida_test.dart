@@ -1,16 +1,20 @@
 // The Noorani Qaida: its bundled lessons, the rule that opens them in order,
 // and the head diagram that shows where each letter is made.
+import 'package:audioplayers/audioplayers.dart' show BytesSource;
+import 'package:flutter/foundation.dart' show Uint8List;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:frontend/core/audio/voice_take.dart';
 import 'package:frontend/data/makharij.dart';
 import 'package:frontend/features/qaida/data/qaida_content.dart';
 import 'package:frontend/features/qaida/data/qaida_service.dart';
-import 'package:frontend/features/qaida/presentation/screens/qaida_lesson_screen.dart' show audioMimeType;
 import 'package:frontend/features/qaida/presentation/widgets/qaida_result.dart';
 import 'package:frontend/shared/widgets/makhraj/makhraj_head.dart';
 import 'package:frontend/shared/widgets/makhraj/spoken_word.dart';
 import 'package:frontend/theme/app_theme.dart';
+
+import 'silent_player.dart';
 
 Map<String, dynamic> _answer({bool passed = false, String? message, String? reason}) => {
       'compared': reason == null,
@@ -130,6 +134,16 @@ void main() {
       expect(audioMimeType([...'ID3'.codeUnits, 4, 0]), 'audio/mpeg');
       expect(audioMimeType([0xFF, 0xFB, 0x90, 0x00]), 'audio/mpeg');
       expect(audioMimeType(const []), 'audio/mpeg');
+    });
+
+    // An iPhone plays nothing whose type it is not told: the clip is a file without a name to it.
+    test('and every clip in memory is played with it', () async {
+      final phone = SilentPlayer();
+      final playing = ClipPlayer(player: phone).play(Uint8List.fromList([...'RIFF'.codeUnits, 0, 0, 0, 0, ...'WAVE'.codeUnits]));
+      await pumpEventQueue();
+      expect((phone.last! as BytesSource).mimeType, 'audio/wav');
+      phone.ended.add(null);
+      await playing;
     });
   });
 

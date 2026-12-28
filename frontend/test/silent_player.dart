@@ -11,6 +11,7 @@ class SilentPlayer implements AudioPlayer {
   /// Set to keep a clip loading until the test lets it.
   Completer<void>? loading;
   bool broken = false;
+  Source? last;
 
   @override
   PlayerState state = PlayerState.stopped;
@@ -28,6 +29,7 @@ class SilentPlayer implements AudioPlayer {
       {double? volume, double? balance, AudioContext? ctx, Duration? position, PlayerMode? mode}) async {
     await loading?.future;
     if (broken) throw Exception('no such recording');
+    last = source;
     did.add('play ${source is UrlSource ? source.url : 'clip'}');
   }
 
