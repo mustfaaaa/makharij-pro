@@ -7,7 +7,7 @@ import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_radii.dart';
 import '../../../../theme/app_spacing.dart';
 
-const supportEmail = 'support@makharijpro.ai';
+const supportEmail = 'makharijpro.app@gmail.com';
 
 /// How to reach the team. There is no in-app message service yet, so this
 /// gives the address plainly rather than a form that only pretends to send.
