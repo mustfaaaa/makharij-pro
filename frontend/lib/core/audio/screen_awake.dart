@@ -11,7 +11,7 @@ class ScreenAwake {
     try {
       await _channel.invokeMethod<void>('keepOn', on);
     } catch (_) {
-      // Only Android has it; elsewhere the screen does as it is set to.
+      // Only the phones have it; elsewhere the screen does as it is set to.
     }
   }
 }

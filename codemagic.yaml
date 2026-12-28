@@ -1,0 +1,31 @@
+# Builds the iPhone app on Codemagic's Mac, since none of us has one. It is started by
+# hand on codemagic.io: each build uses up some of the free Mac minutes of the month.
+#
+# This one is unsigned and runs in the iPhone simulator (Codemagic's App Preview). For a
+# real iPhone, TestFlight and the App Store a paid Apple developer account is needed.
+workflows:
+  ios-simulator:
+    name: iPhone simulator
+    max_build_duration: 45
+    instance_type: mac_mini_m2
+    working_directory: frontend
+    environment:
+      flutter: 3.47.4
+      xcode: latest
+      cocoapods: default
+    cache:
+      cache_paths:
+        - $HOME/.pub-cache
+        - $HOME/Library/Caches/CocoaPods
+    scripts:
+      - name: Get the packages
+        script: flutter pub get
+      - name: Build
+        script: |
+          flutter build ios --simulator --debug \
+            --dart-define=API_BASE_URL=https://13-206-9-83.sslip.io
+          cd build/ios/iphonesimulator && zip -qry ../MakharijPro-simulator.zip Runner.app
+    artifacts:
+      - build/ios/iphonesimulator/Runner.app
+      - build/ios/MakharijPro-simulator.zip
+      - /tmp/xcodebuild_logs/*.log
