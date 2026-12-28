@@ -53,3 +53,11 @@ def verify_id_token(id_token: str) -> str:
         )
     decoded = firebase_auth.verify_id_token(id_token)
     return decoded["uid"]
+
+
+def delete_sign_in(uid: str) -> None:
+    """Removes the account from Firebase Authentication. One already gone is as wanted."""
+    try:
+        firebase_auth.delete_user(uid)
+    except firebase_auth.UserNotFoundError:
+        pass

@@ -159,6 +159,13 @@ somewhere that needs billing set up anyway; at that point, swap `quran_metadata`
 lookup for a Storage-signed-URL lookup in `rattil.py` — the retrieval endpoint's response shape
 doesn't need to change, just where the URL points.
 
+**Deleting an account** — `DELETE /api/v1/account`, signed-in. Deletes the profile, every
+recitation and report under it, and the sign-in itself. It cannot be undone, and asking twice is
+not an error.
+
+**Reporting an answer** — `POST /api/v1/rattil/report`, signed-in, body `{"question", "answer",
+"reason"}` with reason `wrong`, `offensive` or `other`. `python -m app.reports` lists them.
+
 **Rattil's assistant** — `POST /api/v1/rattil/chat`, signed-in. The app sends a message here only
 when its own parser cannot read it, so open-ended questions ("how do I fix my ghunnah?") get an
 answer while every request the parser handles stays instant, free and offline. Backed by Google

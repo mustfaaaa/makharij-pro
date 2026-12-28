@@ -33,6 +33,13 @@ class _Server implements RattilService {
   AppException? failure;
   AssistantAnswer answer = const AssistantAnswer(reply: 'An answer.');
   final List<List<Map<String, String>>> histories = [];
+  final List<(String, String, ReportReason)> reports = [];
+
+  @override
+  Future<void> reportAnswer({required String question, required String answer, required ReportReason reason}) async {
+    if (failure case final failure?) throw failure;
+    reports.add((question, answer, reason));
+  }
 
   @override
   Future<List<Qari>> getQaris() async {
@@ -211,6 +218,34 @@ void main() {
         {'role': 'user', 'text': 'which surah should I learn first'},
         {'role': 'model', 'text': 'An answer.'},
       ]);
+    });
+
+    testWidgets('an answer Google wrote can be reported, and the app\'s own cannot', (tester) async {
+      await open(tester);
+      await send(tester, 'what is ghunnah?');
+      expect(find.text('Report this answer'), findsNothing);
+      await send(tester, 'which surah should I learn first');
+      Future<void> tap(String text) async {
+        await tester.ensureVisible(find.text(text));
+        await tester.pump();
+        await tester.tap(find.text(text));
+        for (var i = 0; i < 8; i++) {
+          await tester.pump(const Duration(milliseconds: 80));
+        }
+      }
+
+      server.failure = const AppException('Your report could not be sent just now.');
+      await tap('Report this answer');
+      await tap('Offensive or harmful');
+      expect(find.text('Your report could not be sent just now.'), findsOneWidget);
+      expect(find.text('Reported'), findsNothing);
+      server.failure = null;
+      await tap('Report this answer');
+      await tap('Wrong about the Quran or Tajweed');
+      expect(server.reports, [('which surah should I learn first', 'An answer.', ReportReason.wrong)]);
+      expect(find.text('Reported'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 10));
     });
 
     testWidgets('a failure is told as it is', (tester) async {

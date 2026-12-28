@@ -19,6 +19,7 @@ import '../../../../services/api_config.dart';
 import '../../../../services/service_locator.dart';
 import '../../../../shared/audio/qari_player_controller.dart';
 import '../../../../shared/widgets/feedback/app_bottom_sheet.dart';
+import '../../../../shared/widgets/feedback/app_snackbar.dart';
 import '../../../../shared/ui/action_styles.dart';
 import '../../../../shared/ui/mixed_text.dart';
 import '../../../../shared/ui/ornaments.dart';
@@ -70,12 +71,17 @@ class _ChatMessage {
   /// Letters this message explains, drawn beneath it.
   final List<String> letters;
 
+  /// The question this answers, when Google's model wrote the answer: only
+  /// those can be reported. The app's own answers are fixed and tested.
+  final String? question;
+
   const _ChatMessage({
     required this.fromUser,
     required this.text,
     this.player,
     this.rule,
     this.letters = const [],
+    this.question,
   });
 }
 
@@ -122,6 +128,9 @@ class _AskAiScreenState extends State<AskAiScreen> {
 
   /// The player typed commands go to: the one last heard, or put on screen.
   QariPlayerController? _activePlayer;
+
+  /// The answers reported since the page was opened.
+  final Set<_ChatMessage> _reported = {};
 
   /// Waiting on Rattil's assistant.
   bool _thinking = false;
@@ -273,7 +282,7 @@ class _AskAiScreenState extends State<AskAiScreen> {
     if (answer == null || (answer.reply.isEmpty && answer.actions.isEmpty)) {
       return _say(_ChatMessage(fromUser: false, text: failure ?? fallback));
     }
-    if (answer.reply.isNotEmpty) _say(_ChatMessage(fromUser: false, text: answer.reply));
+    if (answer.reply.isNotEmpty) _say(_ChatMessage(fromUser: false, text: answer.reply, question: text));
     for (final action in answer.actions) {
       switch (action) {
         case PlayAction():
@@ -435,7 +444,12 @@ class _AskAiScreenState extends State<AskAiScreen> {
                 children: [
                   if (restingWithPrompts)
                     _RestingLead(qaris: _qaris, selected: _selectedQari, onQari: _pickQari, onPick: _send),
-                  for (final message in _messages) _Message(message: message),
+                  for (final message in _messages)
+                    _Message(
+                      message: message,
+                      reported: _reported.contains(message),
+                      onReport: () => _report(message),
+                    ),
                   if (_thinking)
                     Padding(
                       padding: const EdgeInsets.only(bottom: AppSpacing.md),
@@ -474,6 +488,47 @@ class _AskAiScreenState extends State<AskAiScreen> {
     final past = notification.metrics.pixels > 28;
     if (past != _collapsed) setState(() => _collapsed = past);
     return false;
+  }
+
+  Future<void> _report(_ChatMessage message) async {
+    final reason = await AppBottomSheet.show<ReportReason>(
+      context,
+      title: 'What is wrong with this answer?',
+      child: Builder(
+        builder: (sheetContext) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Your question and this answer are sent to the MakharijPro team.',
+              style: Theme.of(sheetContext).textTheme.bodyMedium,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            for (final reason in ReportReason.values)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(reason.label),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Navigator.of(sheetContext).pop(reason),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (reason == null) return;
+    try {
+      await _rattil.reportAnswer(question: message.question!, answer: message.text, reason: reason);
+      if (!mounted) return;
+      setState(() => _reported.add(message));
+      AppSnackbar.show(context, 'Thank you. The answer was reported.');
+    } catch (e) {
+      if (!mounted) return;
+      AppSnackbar.show(
+        context,
+        e is AppException ? e.message : 'Your report could not be sent just now. Try again in a moment.',
+        isError: true,
+      );
+    }
   }
 
   /// The three reciters, on demand. FR-16 unchanged: picking one makes them
@@ -798,7 +853,9 @@ class _StatusChip extends StatelessWidget {
 
 class _Message extends StatelessWidget {
   final _ChatMessage message;
-  const _Message({required this.message});
+  final bool reported;
+  final VoidCallback? onReport;
+  const _Message({required this.message, this.reported = false, this.onReport});
 
   @override
   Widget build(BuildContext context) {
@@ -863,6 +920,20 @@ class _Message extends StatelessWidget {
                 label: Text('Read about ${message.rule!.title.split(' (').first}'),
               ),
             ],
+            if (message.question != null)
+              Transform.translate(
+                offset: const Offset(-12, 0),              // its words line up with the answer's
+                child: TextButton.icon(
+                  onPressed: reported ? null : onReport,
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.textSecondary,
+                    textStyle: textTheme.bodySmall,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                  ),
+                  icon: Icon(reported ? Icons.check_rounded : Icons.flag_outlined, size: 16),
+                  label: Text(reported ? 'Reported' : 'Report this answer'),
+                ),
+              ),
           ],
         ),
       );

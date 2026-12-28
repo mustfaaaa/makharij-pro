@@ -9,13 +9,16 @@ Signed-in only: its tools read the user's own progress, and the free tier's
 limits are shared by everyone using this server.
 """
 import asyncio
+import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from .. import reports
 from ..auth import get_current_uid
 from ..rattil_assistant import MAX_HISTORY_TURNS, MAX_MESSAGE_CHARS, AssistantBusy, AssistantUnavailable
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
@@ -51,3 +54,20 @@ async def rattil_chat(request: Request, body: ChatRequest, uid: str = Depends(ge
     except AssistantUnavailable:
         raise HTTPException(status_code=503, detail="Rattil's assistant can't be reached right now.")
     return {"reply": reply.text, "actions": reply.actions}
+
+
+class ReportRequest(BaseModel):
+    question: str = Field(max_length=MAX_MESSAGE_CHARS)
+    answer: str = Field(min_length=1, max_length=8000)
+    reason: str = Field(pattern=f"^({'|'.join(reports.REASONS)})$")
+
+
+@router.post("/rattil/report")
+async def report_answer(body: ReportRequest, uid: str = Depends(get_current_uid)):
+    """An answer of the assistant's that someone found wrong or harmful. See app/reports.py."""
+    try:
+        await asyncio.to_thread(reports.save, uid, body.question, body.answer, body.reason)
+    except Exception:
+        logger.exception("A report could not be kept")
+        raise HTTPException(status_code=503, detail="Your report could not be sent just now. Try again in a moment.")
+    return {"reported": True}

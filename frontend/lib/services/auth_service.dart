@@ -3,7 +3,9 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:google_sign_in/google_sign_in.dart';
 
+import 'api_client.dart';
 import 'server_cache.dart';
+import 'service_locator.dart';
 
 abstract class AuthService {
   Stream<User?> get authStateChanges;
@@ -25,6 +27,11 @@ abstract class AuthService {
 
   Future<void> sendPasswordResetEmail(String email);
   Future<void> signOut();
+
+  /// Deletes the account and all that is kept about it, on the server and on
+  /// this phone, and signs out. Throws when the server did not delete it; the
+  /// account is then still there and still signed in.
+  Future<void> deleteAccount();
 
   /// Maps a thrown auth error to a user-facing message. Returns an empty
   /// string for a user-initiated cancellation (caller should show nothing).
@@ -153,6 +160,17 @@ class FirebaseAuthService implements AuthService {
     if (_googleInitialized) {
       await _googleSignIn.signOut();
     }
+  }
+
+  @override
+  Future<void> deleteAccount() async {
+    final uid = _auth.currentUser?.uid;
+    await const ApiClient().delete('/api/v1/account');
+    // It is deleted from here on, whatever becomes of the rest.
+    try {
+      if (uid != null) await Services.prefs.forgetAccount(uid);
+      await signOut();
+    } catch (_) {}
   }
 
   @override

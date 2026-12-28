@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../app/cubit/theme_cubit.dart';
 import '../../../../app/cubit/verse_text_size_cubit.dart';
+import '../../../../core/errors/app_exception.dart';
 import '../../../../models/qari.dart';
 import '../../../../routes/route_names.dart';
 import '../../../../services/api_config.dart';
@@ -74,6 +75,39 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (picked == null || picked.isEmpty) return;
     await Services.prefs.setPreferredQariId(picked);
     if (mounted) setState(() {});
+  }
+
+  bool _deleting = false;
+
+  /// Said plainly and asked once, since it cannot be taken back.
+  Future<void> _deleteAccount() async {
+    if (_deleting) return;
+    final confirmed = await AppDialogs.confirm(
+      context,
+      title: 'Delete your account?',
+      message: 'Your name, email, recitations, scores, Qaida progress and hasanah are deleted for good. '
+          'This cannot be undone.',
+      confirmLabel: 'Delete',
+      cancelLabel: 'Keep it',
+      isDestructive: true,
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _deleting = true);
+    try {
+      await Services.auth.deleteAccount();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _deleting = false);
+      AppSnackbar.show(
+        context,
+        e is AppException ? e.message : 'Your account could not be deleted just now. Try again in a moment.',
+        isError: true,
+      );
+      return;
+    }
+    if (!mounted) return;
+    AppSnackbar.show(context, 'Your account was deleted');
+    context.go(RoutePaths.welcome);
   }
 
   static String _themeLabel(ThemeMode mode) => switch (mode) {
@@ -307,8 +341,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
             icon: Icons.lock_outline_rounded,
             title: 'Change password',
             subtitle: 'We email you a secure link',
-            showDivider: false,
             onTap: () => context.push(RoutePaths.forgotPassword),
+          ),
+          ListRow(
+            icon: Icons.delete_outline_rounded,
+            title: 'Delete account',
+            subtitle: _deleting ? 'Deleting your account' : 'Your account and everything saved in it',
+            destructive: true,
+            showDivider: false,
+            trailing: _deleting
+                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                : null,
+            onTap: _deleting ? null : _deleteAccount,
           ),
           const SizedBox(height: AppSpacing.lg),
           const SectionHeader(title: 'Support'),

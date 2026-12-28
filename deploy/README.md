@@ -37,6 +37,11 @@ Firestore to Backblaze B2 every night at 3 (Pakistan). `sudo docker compose exec
 app.backup` makes one now, `journalctl -t makharij-backup` shows how the last ones went, and
 `python -m app.backup --restore <file>` says what a copy holds; with `--write` it puts it back.
 
+A copy still holds whoever deleted their account since it was made. Before the copies start, give the
+bucket a lifecycle rule that deletes files after 30 days, and say so on the privacy page
+(`legal_screen.dart`, then `test/site_pages_test.dart`). After putting a copy back, delete those
+accounts again.
+
 **Running since 2026-12-24:** AWS free plan, Mumbai (ap-south-1), server `makharij-api`,
 c7i-flex.large, Ubuntu 26.04, fixed address 13.206.9.83, at https://13-206-9-83.sslip.io.
 The fixed address (Elastic IP) keeps the app's address the same when the server is stopped and

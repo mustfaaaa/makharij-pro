@@ -43,6 +43,7 @@ import 'package:frontend/services/service_locator.dart';
 import 'package:frontend/services/session_service.dart';
 import 'package:frontend/services/user_service.dart';
 import 'package:frontend/shared/widgets/buttons/google_sign_in_button.dart';
+import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -63,7 +64,10 @@ class _User implements User {
 class _Auth implements AuthService {
   @override
   User? currentUser = _User('amna');
-  int google = 0, made = 0;
+  int google = 0, made = 0, deleted = 0;
+  bool deletes = true;
+  @override
+  Future<void> deleteAccount() async => deletes ? deleted++ : throw _away;
   @override
   Stream<User?> get authStateChanges => const Stream.empty();
   @override
@@ -456,6 +460,56 @@ void main() {
       await settle(tester);
       expect(find.text('Yasser Al-Dosari'), findsOneWidget);
       await close(tester);
+    });
+  });
+
+  group('Deleting the account', () {
+    testWidgets('is asked first, tells a failure, and ends on Welcome', (tester) async {
+      phone(tester);
+      final router = GoRouter(initialLocation: '/settings', routes: [
+        GoRoute(path: '/settings', builder: (c, s) => const SettingsScreen()),
+        GoRoute(path: RoutePaths.welcome, builder: (c, s) => const Text('Welcome page')),
+      ]);
+      addTearDown(router.dispose);
+      await tester.pumpWidget(MultiBlocProvider(
+        providers: [BlocProvider(create: (_) => ThemeCubit()), BlocProvider(create: (_) => VerseTextSizeCubit())],
+        child: MaterialApp.router(routerConfig: router),
+      ));
+      await settle(tester);
+      Future<void> choose(String answer) async {
+        await tester.scrollUntilVisible(find.text('Delete account'), 200, scrollable: find.byType(Scrollable).first);
+        await settle(tester);
+        await tester.tap(find.text('Delete account'));
+        await settle(tester);
+        await tester.tap(find.text(answer));
+        await settle(tester);
+      }
+
+      await choose('Keep it');
+      expect(auth.deleted, 0);
+      auth.deletes = false;
+      await choose('Delete');
+      expect(find.text('Could not reach the server.'), findsOneWidget);
+      expect(find.text('Welcome page'), findsNothing);
+      auth.deletes = true;
+      await tester.pump(const Duration(seconds: 6));
+      await settle(tester);
+      await choose('Delete');
+      expect(auth.deleted, 1);
+      expect(find.text('Welcome page'), findsOneWidget);
+      await close(tester);
+    });
+
+    test('takes what this phone kept of it, and nothing of anyone else\'s', () async {
+      SharedPreferences.setMockInitialValues({
+        'qaida.best.amna': '{}', 'qaida.visited.amna': <String>[], 'qaida.best.bilal': '{}', 'pref.themeMode': 'dark',
+      });
+      await Services.prefs.load();
+      await Services.prefs.openedBy('amna');
+      await Services.prefs.setLastRead(18, 10);
+      await Services.prefs.forgetAccount('amna');
+      final left = (await SharedPreferences.getInstance()).getKeys();
+      expect(left, {'qaida.best.bilal', 'pref.themeMode'});
     });
   });
 

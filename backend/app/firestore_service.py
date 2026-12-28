@@ -350,6 +350,30 @@ def invalidate_history(uid: str) -> None:
         _history_drops[uid] += 1
 
 
+def delete_everything(uid: str) -> int:
+    """Deletes all that is kept about [uid]: the profile and whatever is under it."""
+    db = get_firestore_client()
+
+    def gone(reference) -> int:
+        count = 0
+        for collection in reference.collections():
+            inner = list(collection.list_documents())
+            count += sum(gone(document) for document in inner)
+            for start in range(0, len(inner), 400):    # Firestore takes 500 at once
+                batch = db.batch()
+                for document in inner[start:start + 400]:
+                    batch.delete(document)
+                batch.commit()
+            count += len(inner)
+        return count
+
+    profile = db.collection("users").document(uid)
+    count = gone(profile)
+    profile.delete()
+    invalidate_history(uid)
+    return count + 1
+
+
 def _fetch_all_sessions(uid: str, limit: int | None = None, fields: tuple[str, ...] | None = None) -> list[dict]:
     db = get_firestore_client()
     query = (

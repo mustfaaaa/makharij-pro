@@ -122,13 +122,21 @@ const privacySections = [
     'Your name and email are not added to it. Google may use these messages to improve its products, so do not write '
         'anything private in them.',
   ]),
+  LegalSection('Answers you report', [
+    'If you report an answer of Rattil\'s, your question, that answer and the reason you chose are saved under your '
+        'account, for the project team to read.',
+  ]),
   LegalSection('Where it is kept, and who can see it', [
     'Your account and practice are stored in Google Firebase. Another user cannot open them. The project team can, to '
         'run the app and fix problems.',
+    'It is kept until you delete your account.',
     'Settings such as theme, text size and your last read ayah stay on your device.',
     'The app has no advertising and no advertising or analytics trackers, and we do not sell your data.',
   ]),
   LegalSection('Deleting your data', [
-    'Write to $supportEmail from the email address of your account, and ask us to delete it.',
+    'In the app, open Settings and tap Delete account. Your account and everything saved in it are deleted at once, '
+        'and cannot be brought back.',
+    'If you no longer have the app, write to $supportEmail from the email address of your account, and ask us to '
+        'delete it.',
   ]),
 ];

@@ -185,6 +185,18 @@ class ApiClient {
     return _decode(response);
   }
 
+  /// Deletes what [path] names. Asked again when the answer was lost: what is
+  /// already gone is not an error to the server.
+  Future<Map<String, dynamic>> delete(String path) async {
+    final headers = await _authHeader(required: true);
+    final response = await _send(
+      (base) => http.delete(Uri.parse('$base$path'), headers: headers),
+      idempotent: true,
+      timeout: const Duration(seconds: 60),
+    );
+    return _decode(response);
+  }
+
   /// A JSON body, for endpoints that take structure rather than form fields
   /// (Rattil's assistant takes a message plus the conversation so far).
   Future<Map<String, dynamic>> postJson(

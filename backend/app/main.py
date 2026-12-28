@@ -18,7 +18,7 @@ from .request_log import RequestLog
 from .analysis_metadata import ANALYSIS_VERSION, AUDIO_QUALITY_VERSION, PHONEME_MODEL_ID
 from .rattil_assistant import AssistantUnavailable, FirestoreAssistantData, GeminiClient, RattilAssistant
 from . import one_word, qaida_letters, second_listener
-from .routers import assistant, coach, live, qaida, rattil, sessions, tajweed
+from .routers import account, assistant, coach, live, qaida, rattil, sessions, tajweed
 
 logging.basicConfig(level=logging.INFO)
 
@@ -122,9 +122,10 @@ app.add_middleware(
 )
 
 # FLOW-START S1 [Backend]: Server start: saare endpoints (API ke darwaze) jorna.
-#   Har router ek feature hai: sessions, rattil, assistant, tajweed, qaida, live.
+#   Har router ek feature hai: sessions, account, rattil, assistant, tajweed, qaida, live.
 #   Agla: S2, main.py (upar lifespan mein)
 app.include_router(sessions.router, prefix="/api/v1")
+app.include_router(account.router, prefix="/api/v1")
 app.include_router(rattil.router, prefix="/api/v1")
 app.include_router(assistant.router, prefix="/api/v1")
 app.include_router(coach.router, prefix="/api/v1")

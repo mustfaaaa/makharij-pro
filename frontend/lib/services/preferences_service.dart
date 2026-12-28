@@ -175,6 +175,19 @@ class PreferencesService {
     if (before != null) await forgetLastRead();
   }
 
+  /// Forgets what this phone kept of [uid]'s, whose account was deleted. What
+  /// is kept for each account by itself has a key that ends with its id.
+  Future<void> forgetAccount(String uid) async {
+    final prefs = _prefs;
+    if (prefs == null) return;
+    for (final key in prefs.getKeys().where((k) => k.endsWith('.$uid')).toList()) {
+      await prefs.remove(key);
+    }
+    if (prefs.getString(_kLastReader) != uid) return;
+    await prefs.remove(_kLastReader);
+    await forgetLastRead();
+  }
+
   Future<void> forgetLastRead() async {
     await _prefs?.remove(_kLastReadSurah);
     await _prefs?.remove(_kLastReadAyah);
