@@ -106,7 +106,7 @@ class QariPicker extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final reduce = MediaQuery.disableAnimationsOf(context);
     final isSelected = q.qariId == selected?.qariId;
-    final coverage = q.availableSurahs.length >= totalSurahs ? 'Whole Quran' : '${q.availableSurahs.length} surahs';
+    final coverage = q.coverage;
     return Semantics(
       button: true,
       selected: isSelected,

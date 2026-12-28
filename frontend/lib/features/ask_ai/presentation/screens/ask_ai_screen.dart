@@ -1419,7 +1419,7 @@ class _ReciterRow extends StatelessWidget {
     final name = q == null ? 'a reciter' : RattilRequestParser.shortName(q);
     final coverage = q == null
         ? ''
-        : (q.availableSurahs.length >= totalSurahs ? 'Whole Quran' : '${q.availableSurahs.length} surahs');
+        : q.coverage;
     return Semantics(
       button: true,
       label: 'Reciter: $name, $coverage. Choose another.',
@@ -1498,7 +1498,7 @@ class _ReciterSheet extends StatelessWidget {
             builder: (context) {
               final isSelected = q.qariId == selected?.qariId;
               final coverage =
-                  q.availableSurahs.length >= totalSurahs ? 'Whole Quran' : '${q.availableSurahs.length} surahs';
+                  q.coverage;
               return Semantics(
                 button: true,
                 selected: isSelected,

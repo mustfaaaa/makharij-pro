@@ -942,7 +942,7 @@ class _SurahDetailsScreenState extends State<SurahDetailsScreen> with WidgetsBin
                   leading: _QariMonogram(qari: q, size: 44),
                   title: Text(q.nameEnglish),
                   subtitle: Text(q.availableSurahs.contains(surah)
-                      ? (q.availableSurahs.length >= 114 ? 'Whole Quran' : '${q.availableSurahs.length} surahs')
+                      ? q.coverage
                       : 'Does not have this surah'),
                   trailing: q.qariId == _qari?.qariId ? Icon(Icons.check_rounded, color: AppColors.primaryDark) : null,
                   onTap: () => Navigator.of(sheetContext).pop(q),

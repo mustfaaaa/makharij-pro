@@ -216,6 +216,8 @@ class SurahCartouche extends StatelessWidget {
         child: ClipRRect(
           borderRadius: BorderRadius.circular(6),
           child: Stack(
+            // The name is narrower than the frame, and stands in its middle.
+            alignment: Alignment.center,
             children: [
               Positioned.fill(child: GeometricPattern(color: AppColors.gold, opacity: 0.10, cellSize: 34)),
               Padding(

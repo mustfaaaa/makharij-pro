@@ -68,7 +68,7 @@ class AboutScreen extends StatelessWidget {
                   _Section(
                     title: 'Final year project',
                     lines: const [
-                      'Developed by Hammad Fareed & Syed Mustafa',
+                      'Developed by Hammad Fareed, Syed Mustafa and Hajra Khan',
                       'COMSATS University Islamabad, Abbottabad Campus',
                       'Supervisor: Aisha Ajmal Khan',
                     ],

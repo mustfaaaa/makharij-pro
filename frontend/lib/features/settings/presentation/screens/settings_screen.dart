@@ -69,7 +69,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       current: _qaris.where((q) => q.qariId == Services.prefs.preferredQariId).firstOrNull?.qariId ?? '',
       options: [
         for (final q in _qaris)
-          (q.qariId, q.nameEnglish, q.availableSurahs.length >= 114 ? 'Whole Quran' : '${q.availableSurahs.length} surahs'),
+          (q.qariId, q.nameEnglish, q.coverage),
       ],
     );
     if (picked == null || picked.isEmpty) return;

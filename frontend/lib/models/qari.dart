@@ -6,6 +6,13 @@ class Qari {
   final String nameArabic;
   final List<int> availableSurahs;
 
+  /// How much of the Quran this reciter has recorded, as the lists say it.
+  String get coverage => switch (availableSurahs.length) {
+        >= 114 => 'Whole Quran',
+        1 => '1 surah',
+        final n => '$n surahs',
+      };
+
   const Qari({
     required this.qariId,
     required this.nameEnglish,
