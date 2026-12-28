@@ -1,8 +1,10 @@
 # Builds the iPhone app on Codemagic's Mac, since none of us has one. It is started by
 # hand on codemagic.io: each build uses up some of the free Mac minutes of the month.
 #
-# This one is unsigned and runs in the iPhone simulator (Codemagic's App Preview). For a
-# real iPhone, TestFlight and the App Store a paid Apple developer account is needed.
+# This one is unsigned and runs only in the iPhone simulator. App Preview, which would show
+# it in the browser, is not in the free plan, so the Mac opens the app itself and leaves
+# pictures and a video of it. For a real iPhone, TestFlight and the App Store a paid Apple
+# developer account is needed.
 workflows:
   ios-simulator:
     name: iPhone simulator
@@ -25,7 +27,14 @@ workflows:
           flutter build ios --simulator --debug \
             --dart-define=API_BASE_URL=https://13-206-9-83.sslip.io
           cd build/ios/iphonesimulator && zip -qry ../MakharijPro-simulator.zip Runner.app
+          mkdir -p ../app && cp -R Runner.app ../app/
+      - name: Build the tour of the screens
+        script: |
+          flutter build ios --simulator --debug --target tool/iphone_tour.dart \
+            --dart-define=API_BASE_URL=https://13-206-9-83.sslip.io
+      - name: Pictures and a video
+        script: bash tool/iphone_pictures.sh build/ios/app/Runner.app build/ios/iphonesimulator/Runner.app
     artifacts:
-      - build/ios/iphonesimulator/Runner.app
+      - build/iphone/*
       - build/ios/MakharijPro-simulator.zip
       - /tmp/xcodebuild_logs/*.log
