@@ -7,12 +7,14 @@ APP="$1"; TOUR="$2"; ID=com.makharijpro.frontend; OUT=build/iphone
 mkdir -p "$OUT"
 
 PHONE=$(xcrun simctl list devices available -j | python3 -c '
-import json, sys
+import json, re, sys
 found = []
 for runtime, devices in json.load(sys.stdin)["devices"].items():
-    if ".iOS-" not in runtime:
+    # "...iOS-27-1", and for one model only "...iOS-27-1-iPhone19".
+    match = re.search(r"\.iOS-(\d+(?:-\d+)*)", runtime)
+    if not match:
         continue
-    version = [int(n) for n in runtime.split(".iOS-")[1].split("-")]
+    version = [int(n) for n in match.group(1).split("-")]
     found += [(version, "Pro" not in d["name"], d["name"], d["udid"]) for d in devices if d["name"].startswith("iPhone")]
 best = max(found)
 print(best[2], best[0], file=sys.stderr)
@@ -22,7 +24,14 @@ xcrun simctl bootstatus "$PHONE" -b
 
 xcrun simctl io "$PHONE" recordVideo --codec=h264 --force "$OUT/iphone.mp4" &
 VIDEO=$!
-trap 'kill -INT $VIDEO 2>/dev/null || true; wait $VIDEO 2>/dev/null || true; xcrun simctl shutdown "$PHONE" || true' EXIT
+finish() {
+  kill -INT $VIDEO 2>/dev/null || true
+  # It needs a moment to write the end of the file, but must not hold up the build.
+  for _ in $(seq 40); do kill -0 $VIDEO 2>/dev/null || break; sleep 0.5; done
+  kill -TERM $VIDEO 2>/dev/null || true
+  xcrun simctl shutdown "$PHONE" || true
+}
+trap finish EXIT
 
 # The real app, as someone who has just installed it sees it.
 xcrun simctl install "$PHONE" "$APP"
@@ -36,12 +45,13 @@ xcrun simctl spawn "$PHONE" launchctl list | grep $ID | tee "$OUT/still-running.
 xcrun simctl terminate "$PHONE" $ID || true
 
 xcrun simctl uninstall "$PHONE" $ID
+rm -f /tmp/tour.txt
 xcrun simctl install "$PHONE" "$TOUR"
 xcrun simctl launch "$PHONE" $ID
-SIGN="$(xcrun simctl get_app_container "$PHONE" $ID data)/tmp/tour.txt"
+DATA=$(xcrun simctl get_app_container "$PHONE" $ID data)
 last=""
 for _ in $(seq 400); do
-  now=$(cat "$SIGN" 2>/dev/null || true)
+  now=$(cat "$DATA/tmp/tour.txt" 2>/dev/null || cat /tmp/tour.txt 2>/dev/null || true)
   if [ -n "$now" ] && [ "$now" != "$last" ]; then
     [ "$now" = done ] && break
     xcrun simctl io "$PHONE" screenshot "$OUT/$now.png"
