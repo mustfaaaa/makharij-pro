@@ -1,6 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:google_sign_in/google_sign_in.dart';
 
 import 'api_client.dart';
@@ -43,10 +43,9 @@ class FirebaseAuthService implements AuthService {
   final GoogleSignIn _googleSignIn = GoogleSignIn.instance;
   bool _googleInitialized = false;
 
-  // The project's auto-created "Web client" OAuth id (client_type: 3 in
-  // google-services.json) — required by google_sign_in on web, where there's
-  // no google-services.json for it to read the id from automatically.
-  static const _webClientId = '639830542253-76krmb3ql1numt1fsbfae2qi5drkuol0.apps.googleusercontent.com';
+  /// The project's auto-created "Web client" OAuth id (client_type: 3 in
+  /// google-services.json).
+  static const webClientId = '639830542253-76krmb3ql1numt1fsbfae2qi5drkuol0.apps.googleusercontent.com';
 
   @override
   Stream<User?> get authStateChanges => _auth.authStateChanges();
@@ -61,9 +60,22 @@ class FirebaseAuthService implements AuthService {
         .asyncMap((event) => _completeGoogleSignIn((event as GoogleSignInAuthenticationEventSignIn).user));
   }
 
+  /// On Android the id is given here too: the plugin would look for it among the
+  /// app's resources, and the release build does not have it there.
+  /// The web takes no server id.
+  static ({String? clientId, String? serverClientId}) googleClientIds({
+    required bool isWeb,
+    required TargetPlatform platform,
+  }) =>
+      (
+        clientId: isWeb ? webClientId : null,
+        serverClientId: !isWeb && platform == TargetPlatform.android ? webClientId : null,
+      );
+
   Future<void> _ensureGoogleInitialized() async {
     if (_googleInitialized) return;
-    await _googleSignIn.initialize(clientId: kIsWeb ? _webClientId : null);
+    final ids = googleClientIds(isWeb: kIsWeb, platform: defaultTargetPlatform);
+    await _googleSignIn.initialize(clientId: ids.clientId, serverClientId: ids.serverClientId);
     _googleInitialized = true;
   }
 

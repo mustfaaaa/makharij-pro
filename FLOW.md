@@ -39,7 +39,7 @@ Pehle server chalta hai (S1 se S3), phir app (01 se 10).
 | 04 | Frontend | Pehli screen dikhana (Splash). | [main.dart:26](frontend/lib/main.dart#L26) |
 | 05 | Frontend | Splash faisla karta hai: login hai to Home, warna Welcome, pehli dafa ho to Onboarding. | [splash_screen.dart:28](frontend/lib/features/splash/presentation/screens/splash_screen.dart#L28) |
 | 06 | Frontend | User ne email aur password de kar Login dabaya. | [login_screen.dart:53](frontend/lib/features/authentication/presentation/screens/login_screen.dart#L53) |
-| 07 | Frontend | Password seedha Firebase check karta hai. Hamare server ko password kabhi nahi jata. | [auth_service.dart:68](frontend/lib/services/auth_service.dart#L68) |
+| 07 | Frontend | Password seedha Firebase check karta hai. Hamare server ko password kabhi nahi jata. | [auth_service.dart:87](frontend/lib/services/auth_service.dart#L87) |
 | 08 | Frontend | Login ka gate: bina login koi screen khole to Welcome par wapas. | [app_router.dart:81](frontend/lib/routes/app_router.dart#L81) |
 | 09 | Frontend | Har request ke saath login ka token (waqti pass) lagana. | [api_client.dart:62](frontend/lib/services/api_client.dart#L62) |
 | 10 | Backend | Server token check karta hai aur us mein se user ki id (uid) nikalta hai. | [auth.py:27](backend/app/auth.py#L27) |
